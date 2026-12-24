@@ -85,6 +85,7 @@ public final class Model {
                     res.text = a.text;
                     res.model = model;
                     Prefs.setLastGoodModel(model);
+                    Prefs.markGood(model);
                     return res;
                 }
                 if (a.badKey) {
@@ -101,6 +102,7 @@ public final class Model {
                     return res;
                 }
                 last = model + ": " + a.reason;
+                if (!a.modelProblem) Prefs.markBad(model);
                 if (a.modelProblem) break;
                 if (attempt < 2) {
                     long wait = a.retryAfterMs > 0 ? Math.min(a.retryAfterMs, 30000L) : (long) (900 * Math.pow(3, attempt));
@@ -350,10 +352,12 @@ public final class Model {
             if (a.ok) {
                 sb.append(model).append("  ok  ").append(ms).append("ms\n");
                 Prefs.setLastGoodModel(model);
+                Prefs.markGood(model);
             } else if (a.badKey) {
                 sb.append(model).append("  key refused").append(a.reason).append('\n');
                 break;
             } else {
+                if (!a.modelProblem) Prefs.markBad(model);
                 sb.append(model).append("  ").append(a.reason).append('\n');
             }
         }

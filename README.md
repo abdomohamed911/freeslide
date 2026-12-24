@@ -6,7 +6,7 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 
 ## What is different
 
-- **A busy model no longer ends the run.** 429 and 5xx are retried with a widening pause that honours `Retry-After`, and after two tries the next model in the chain is used without losing the conversation. Model ids come from Google's current model list, not from memory: `gemini-3.8-flash`, then `gemini-3.5-flash-lite`, `gemini-helium`, `gemini-4-hydrogen`, `gemini-3.6-flash`.
+- **A busy model no longer ends the run.** 429 and 5xx are retried with a widening pause that honours `Retry-After`, and after two tries the next model in the chain is used without losing the conversation. Model ids come from Google's current model list, not from memory. The chain starts fast: `gemini-3.5-flash-lite`, then `gemini-4-hydrogen`, `gemini-helium`, `gemini-3.6-flash`. A model that just refused or timed out goes to the back of the queue for an hour, so a 503 costs one pause instead of every step.
 - **Elements, not coordinates.** The screen is read once per turn as a numbered list (`#7 [Button] "Wi-Fi" click @540,1830`), and the model presses `#7`. Taps by pixel are still there for canvases, but the model no longer has to guess where a button is.
 - **It notices when nothing happened.** Every action is followed by a fingerprint of the screen. If the screen did not change, the result says `(no change on screen)`, and after two of those the next prompt says the agent is stuck and has to change approach.
 - **A pause instead of a dead end.** If no model answers at all, the run pauses with everything kept. Resume from the notification or the app, and it continues from the same step.
@@ -77,7 +77,7 @@ On HyperOS also turn Autostart on for Freeslide in App info.
 Any OpenAI-compatible endpoint works. For Gemini, which is what I use:
 
 - Base URL: `https://generativelanguage.googleapis.com/v1beta/openai`
-- Model: `gemini-3.8-flash` (or a comma-separated list; the next one is tried when one is busy)
+- Model: `gemini-3.5-flash-lite` (or a comma-separated list; the next one is tried when one is busy). If the fast model makes weak decisions, put `gemini-4-hydrogen` first.
 - Key: from [AI Studio](https://aistudio.google.com/apikey). The free tier works and needs no card.
 
 ## Build
