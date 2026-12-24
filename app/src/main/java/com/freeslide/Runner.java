@@ -23,6 +23,7 @@ public final class Runner implements Runnable {
     private int step = 0;
     private int blanks = 0;
     private byte[] shot = null;
+    private final java.util.Map<String, String> tried = new java.util.HashMap<>();
 
     private static final String SYSTEM =
             "You are Freeslide, an agent that operates the owner's own Android phone. You work only by writing commands, "
@@ -117,9 +118,8 @@ public final class Runner implements Runnable {
                 Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Prefs.maxSteps());
                 Overlay.showStatus(ctx(), "step " + step + " of " + Prefs.maxSteps());
 
-                final int turn = step;
                 final StringBuilder buf = new StringBuilder();
-                int perTurn = 0;
+                final int[] perTurn = {0};
                 Model.Result r = Model.send(msgs, new Model.Cb() {
                     @Override
                     public void onDelta(String s) {
@@ -151,10 +151,26 @@ public final class Runner implements Runnable {
                         if (t.startsWith("* ")) t = t.substring(2);
                         t = t.replace("`", "").trim();
                         if (t.isEmpty()) return;
-                        if (Actions.count() >= PER_TURN) {
+                        if (perTurn[0] >= PER_TURN) {
+                            if (perTurn[0] == PER_TURN) {
+                                perTurn[0]++;
+                                Journal.line("only " + PER_TURN + " commands per step, the rest were dropped");
+                                Actions.OBS.append("note: you wrote more than ").append(PER_TURN)
+                                        .append(" commands, so the rest of that answer was dropped. Write at most ")
+                                        .append(PER_TURN).append(".\n");
+                            }
                             return;
                         }
-                        Actions.exec(t);
+                        String before = tried.get(t);
+                        if (before != null && before.contains("no change on screen")) {
+                            perTurn[0]++;
+                            Journal.line("skipped a repeat: " + t);
+                            Actions.OBS.append("skipped \"").append(t)
+                                    .append("\": you already ran it and the screen did not change. Do something different.\n");
+                            return;
+                        }
+                        perTurn[0]++;
+                        tried.put(t, Actions.exec(t));
                     }
                 });
 
@@ -199,6 +215,7 @@ public final class Runner implements Runnable {
                 } else {
                     blanks = 0;
                 }
+                if (Actions.noChange == 0) tried.clear();
                 if (Actions.pendingShot) {
                     Actions.pendingShot = false;
                     Screen s = Screen.I;

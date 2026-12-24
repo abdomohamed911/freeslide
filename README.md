@@ -11,6 +11,11 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 - **It notices when nothing happened.** Every action is followed by a fingerprint of the screen. If the screen did not change, the result says `(no change on screen)`, and after two of those the next prompt says the agent is stuck and has to change approach.
 - **A pause instead of a dead end.** If no model answers at all, the run pauses with everything kept. Resume from the notification or the app, and it continues from the same step.
 - **Test connection.** One button asks every model in the list for a word and prints which ones answer and how fast, so a 503 is diagnosed in five seconds instead of five messages.
+- **Typing is checked, not assumed.** After a field is filled the app reads it back. If the text is not there it pastes it in, and if that fails it taps the field first and tries again, then says plainly that the field would not take the text.
+- **The app in front is tracked from window events**, not from whatever window happens to be on top. That is what made 1.0 ask for permission to act inside com.android.systemui right after launching Notes, and then act on the launcher's screen while thinking it was in Notes.
+- **A repeated command is refused.** If a command already ran and the screen did not change, running it again is skipped and the model is told to do something different.
+- **Dragging, for the home screen.** `drag` presses, holds and moves, which is how an icon moves into a folder or a widget onto a page.
+- **A control API.** Any app on the phone, or an AI behind a tunnel, can read the screen and act through a token, without the agent loop in the middle.
 - **Voice.** Say the task instead of typing it.
 - **A step budget and a clock.** 60 steps or 12 minutes, whichever comes first, so a confused run cannot spin forever.
 
@@ -71,6 +76,50 @@ Install the APK, then open the app and use **Setup and permissions**:
 4. **API key**: paste a key for any OpenAI-compatible endpoint on the main screen.
 
 On HyperOS also turn Autostart on for Freeslide in App info.
+
+## Control it from another app or an AI
+
+Switch on **Control API** in the app. It listens on `127.0.0.1:8765`, or on the whole Wi-Fi if the other switch is on. Every call needs the token shown on that screen:
+
+```
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/state
+```
+
+| Endpoint | What it does |
+| --- | --- |
+| `GET /` | the list below, as JSON |
+| `GET /health` | screen control on or off, is a task running, app in front |
+| `GET /state` | app in front, screen size, the numbered elements, the text tree |
+| `GET /shot` | the screen as a base64 JPEG |
+| `POST /tap {"x":540,"y":1830}` | tap a point |
+| `POST /press {"id":7}` | press element 7 from `/state` |
+| `POST /long {"id":7}` | long press element 7 |
+| `POST /type {"id":7,"text":"hello"}` | fill a field, `id` 0 for the focused one |
+| `POST /enter` | press enter in the focused field |
+| `POST /swipe {"x1":540,"y1":1800,"x2":540,"y2":600,"ms":300}` | swipe |
+| `POST /drag {"x1":200,"y1":800,"x2":600,"y2":1200,"ms":1200}` | press, hold and move |
+| `POST /scroll {"down":true}` | scroll the scrollable thing on screen |
+| `POST /key {"name":"back"}` | back, home, recents, notifications, quick, lock |
+| `POST /open {"package":"com.android.settings"}` | launch an app |
+| `POST /apps {"query":"notes"}` | find an installed app's package name |
+| `POST /notifications` | the last few notifications |
+| `POST /goal {"text":"open notes and write hello"}` | hand the whole task to the on-device agent |
+| `POST /stop` | stop the agent |
+
+New token on the same screen: the old one stops working at once. The server runs in a foreground service, so it stays up when the app is not in front.
+
+**An AI that is not on this phone needs a way in.** The phone is not reachable from the internet, so one of these has to exist: the AI runs on the same Wi-Fi with the network switch on, or something on a computer holds a tunnel (`cloudflared`, `tailscale`, `ngrok`) pointed at port 8765 and the AI calls the tunnel's address. The token is the only thing guarding it, so anyone who can reach the port and has the token can drive the phone. Keep the network switch off when nothing needs it.
+
+## Launcher, icons and widgets
+
+What works, through accessibility alone:
+
+- Reading the home screen and the app drawer as elements, pressing icons, opening the drawer (swipe up), paging between home screens (swipe sideways), opening a folder.
+- Moving an icon: `drag` from the icon to the target, and long press for the app's own menu (remove, app info, uninstall).
+- Adding a widget, when the launcher's widget picker exposes its items as elements: long press an empty spot, pick Widgets, press the widget, then drag it from where the picker put it to the spot wanted. Every launcher draws that last drag differently and some draw the picker with no accessible items at all, so this is the part that can fail and needs coordinates instead.
+- The notification shade, quick settings, recents and the keyboard: these are not apps, they are the system, and 1.2 stops asking for permission to touch them.
+
+What it cannot do: change the launcher's own settings that have no on-screen control, resize a widget (needs a drag on a resize handle that most launchers do not expose), or place something on a screen the launcher does not report. Nothing here can work on a locked phone, and a launcher that blocks accessibility (some third-party ones) cannot be read at all.
 
 ## Model
 
