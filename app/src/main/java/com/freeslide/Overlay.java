@@ -1,0 +1,214 @@
+package com.freeslide;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/** The pill at the top of the screen while a task runs, and the card that asks before anything risky. */
+public final class Overlay {
+
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private static LinearLayout root;
+    private static TextView status;
+    private static TextView ticker;
+    private static LinearLayout askBox;
+    private static TextView askText;
+    private static Button allow;
+    private static Button deny;
+
+    private static volatile CountDownLatch latch;
+    private static volatile AtomicBoolean answer;
+
+    private static int color(String hex) {
+        return Color.parseColor(hex);
+    }
+
+    private static boolean ensure(Context ctx) {
+        if (root != null) return true;
+        android.view.WindowManager wm = (android.view.WindowManager)
+                ctx.getSystemService(Context.WINDOW_SERVICE);
+        if (wm == null) return false;
+
+        LinearLayout box = new LinearLayout(ctx);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(28, 20, 28, 20);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setCornerRadius(34f);
+        bg.setColor(color("#F20B0D10"));
+        bg.setStroke(2, color("#3A7DD3FC"));
+        box.setBackground(bg);
+
+        LinearLayout row = new LinearLayout(ctx);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView brand = new TextView(ctx);
+        brand.setText("Freeslide");
+        brand.setTextColor(color("#7DD3FC"));
+        brand.setTextSize(12f);
+        brand.setPadding(0, 0, 18, 0);
+
+        TextView st = new TextView(ctx);
+        st.setText("idle");
+        st.setTextColor(Color.WHITE);
+        st.setTextSize(13f);
+        st.setSingleLine(true);
+
+        Button stop = new Button(ctx);
+        stop.setText("STOP");
+        stop.setTextSize(10f);
+        stop.setTextColor(color("#F87171"));
+        stop.setBackgroundColor(Color.TRANSPARENT);
+        stop.setOnClickListener(v -> SessionService.stopFromOverlay(ctx));
+
+        row.addView(brand, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.addView(st, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(stop, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        TextView tk = new TextView(ctx);
+        tk.setTextColor(color("#8A94A0"));
+        tk.setTextSize(11f);
+        tk.setSingleLine(true);
+
+        LinearLayout ask = new LinearLayout(ctx);
+        ask.setOrientation(LinearLayout.VERTICAL);
+        ask.setVisibility(View.GONE);
+        ask.setPadding(0, 14, 0, 0);
+
+        TextView at = new TextView(ctx);
+        at.setTextColor(color("#FBBF24"));
+        at.setTextSize(13f);
+
+        LinearLayout btns = new LinearLayout(ctx);
+        btns.setOrientation(LinearLayout.HORIZONTAL);
+        Button yes = new Button(ctx);
+        yes.setText("Allow");
+        yes.setTextSize(12f);
+        Button no = new Button(ctx);
+        no.setText("Deny");
+        no.setTextSize(12f);
+        btns.addView(yes, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btns.addView(no, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+        ask.addView(at);
+        ask.addView(btns);
+
+        box.addView(row);
+        box.addView(tk);
+        box.addView(ask);
+
+        android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT);
+        lp.gravity = Gravity.TOP;
+        lp.y = 24;
+        lp.x = 24;
+        lp.width = android.view.WindowManager.LayoutParams.MATCH_PARENT - 48;
+        try {
+            wm.addView(box, lp);
+        } catch (Throwable t) {
+            Journal.line("overlay unavailable: " + t.getClass().getSimpleName());
+            return false;
+        }
+        root = box;
+        status = st;
+        ticker = tk;
+        askBox = ask;
+        askText = at;
+        allow = yes;
+        deny = no;
+        return true;
+    }
+
+    public static void showStatus(Context ctx, String text) {
+        MAIN.post(() -> {
+            if (ensure(ctx) && status != null) status.setText(text);
+        });
+    }
+
+    public static void showLine(Context ctx, String text) {
+        MAIN.post(() -> {
+            if (ensure(ctx) && ticker != null) ticker.setText(text.length() > 110 ? text.substring(0, 110) : text);
+        });
+    }
+
+    public static void cancelAsk() {
+        AtomicBoolean a = answer;
+        CountDownLatch l = latch;
+        if (a != null) a.set(false);
+        if (l != null) l.countDown();
+        MAIN.post(() -> {
+            if (askBox != null) askBox.setVisibility(View.GONE);
+        });
+    }
+
+    /** Blocks the agent thread until the owner answers, or denies after 120s. */
+    public static boolean confirm(Context ctx, String reason) {
+        final CountDownLatch l = new CountDownLatch(1);
+        final AtomicBoolean yes = new AtomicBoolean(false);
+        latch = l;
+        answer = yes;
+        MAIN.post(() -> {
+            if (!ensure(ctx)) {
+                l.countDown();
+                return;
+            }
+            if (askText != null) askText.setText(reason);
+            if (askBox != null) askBox.setVisibility(View.VISIBLE);
+            if (allow != null) allow.setOnClickListener(v -> {
+                yes.set(true);
+                askBox.setVisibility(View.GONE);
+                l.countDown();
+            });
+            if (deny != null) deny.setOnClickListener(v -> {
+                yes.set(false);
+                askBox.setVisibility(View.GONE);
+                l.countDown();
+            });
+        });
+        try {
+            l.await(120, TimeUnit.SECONDS);
+        } catch (InterruptedException ignored) {
+        }
+        latch = null;
+        answer = null;
+        MAIN.post(() -> {
+            if (askBox != null) askBox.setVisibility(View.GONE);
+        });
+        return yes.get();
+    }
+
+    public static void hide() {
+        MAIN.post(() -> {
+            LinearLayout box = root;
+            if (box == null) return;
+            try {
+                android.view.WindowManager wm = (android.view.WindowManager)
+                        box.getContext().getSystemService(Context.WINDOW_SERVICE);
+                if (wm != null) wm.removeView(box);
+            } catch (Throwable ignored) {
+            }
+            root = null;
+            status = null;
+            ticker = null;
+            askBox = null;
+        });
+    }
+}
