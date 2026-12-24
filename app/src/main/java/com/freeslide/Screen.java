@@ -2,6 +2,8 @@ package com.freeslide;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.GestureDescription;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -15,6 +17,9 @@ import android.os.Looper;
 import android.view.Display;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayDeque;
@@ -54,8 +59,56 @@ public class Screen extends AccessibilityService {
         Journal.line("screen control on");
     }
 
+    private static volatile String lastPkg = "";
+    private static volatile long lastPkgAt = 0;
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event == null) return;
+        int type = event.getEventType();
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+            CharSequence p = event.getPackageName();
+            if (p != null && p.length() > 0) {
+                lastPkg = p.toString();
+                lastPkgAt = System.currentTimeMillis();
+            }
+        }
+    }
+
+    /** The app in front, from the newest window event, falling back to the window root. */
+    public String foreground() {
+        if (!lastPkg.isEmpty() && System.currentTimeMillis() - lastPkgAt < 15000) return lastPkg;
+        String p = frontPackage();
+        return p.isEmpty() ? lastPkg : p;
+    }
+
+    /** True for the parts of the phone that are not an app: the launcher, the shade, the keyboard. */
+    public boolean isSystemSurface(String pkg) {
+        if (pkg == null || pkg.isEmpty()) return true;
+        if (pkg.equals(getPackageName())) return true;
+        if (pkg.startsWith("com.android.systemui")) return true;
+        try {
+            Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+            ResolveInfo ri = getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri != null && ri.activityInfo != null && ri.activityInfo.packageName.equals(pkg)) return true;
+        } catch (Throwable ignored) {
+        }
+        String p = pkg.toLowerCase();
+        return p.contains("launcher") || p.contains("inputmethod") || p.contains(".home");
+    }
+
+    /** Waits for an app window to actually take the screen after it is started. */
+    public boolean waitForPackage(String pkg, int ms) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            String f = foreground();
+            if (f != null && f.startsWith(pkg)) return true;
+            String root = frontPackage();
+            if (root != null && root.startsWith(pkg)) return true;
+            sleep(150);
+        }
+        return false;
     }
 
     @Override
@@ -365,10 +418,86 @@ public class Screen extends AccessibilityService {
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
         try {
             f.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-            if (f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b)) return "typed";
+            f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
         } catch (Throwable ignored) {
         }
-        return "could not put text in #" + id;
+        sleep(200);
+        if (holds(text)) return "typed, and the field shows it";
+        if (paste(f, text) && holds(text)) return "typed by pasting, and the field shows it";
+        // Last try: tap the field first, then set the text again.
+        Rect r = new Rect();
+        f.getBoundsInScreen(r);
+        if (r.width() > 0) {
+            tap(r.centerX(), r.centerY());
+            sleep(400);
+            AccessibilityNodeInfo g = focusedEditable();
+            if (g != null && !g.isPassword()) {
+                try {
+                    g.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
+                } catch (Throwable ignored) {
+                }
+                sleep(250);
+                if (holds(text)) return "typed after tapping the field first";
+            }
+        }
+        return "could not type: the field did not take the text";
+    }
+
+    /** Reads the focused field back and looks for the text in it. */
+    private boolean holds(String text) {
+        AccessibilityNodeInfo f = focusedEditable();
+        if (f == null) return false;
+        CharSequence t = f.getText();
+        String got = t == null ? "" : t.toString();
+        String probe = text.length() > 24 ? text.substring(0, 24) : text;
+        return !probe.isEmpty() && got.contains(probe);
+    }
+
+    private boolean paste(AccessibilityNodeInfo f, String text) {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+            if (cm == null) return false;
+            cm.setPrimaryClip(ClipData.newPlainText("freeslide", text));
+            sleep(150);
+            f.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+            return f.performAction(AccessibilityNodeInfo.ACTION_PASTE);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** A press, hold and move: how an icon is dragged on the home screen or into a folder. */
+    public boolean drag(float x1, float y1, float x2, float y2, long ms) {
+        Path p = new Path();
+        p.moveTo(x1, y1);
+        p.lineTo(x1 + 4, y1 + 4);
+        p.lineTo(x2, y2);
+        return gesture(p, Math.max(900, ms));
+    }
+
+    /** The numbered elements as JSON, for the local control API. */
+    public synchronized String elementsJson() {
+        JSONArray arr = new JSONArray();
+        for (int i = 0; i < nodes.size(); i++) {
+            AccessibilityNodeInfo n = nodes.get(i);
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            JSONObject o = new JSONObject();
+            try {
+                o.put("id", i + 1);
+                o.put("class", n.getClassName() == null ? "" : n.getClassName().toString());
+                o.put("text", n.getText() == null ? "" : n.getText().toString());
+                o.put("desc", n.getContentDescription() == null ? "" : n.getContentDescription().toString());
+                o.put("x", r.centerX());
+                o.put("y", r.centerY());
+                o.put("clickable", n.isClickable());
+                o.put("editable", n.isEditable());
+                o.put("scrollable", n.isScrollable());
+                arr.put(o);
+            } catch (Throwable ignored) {
+            }
+        }
+        return arr.toString();
     }
 
     public synchronized String enter() {
@@ -406,7 +535,8 @@ public class Screen extends AccessibilityService {
             if (i == null) return "no app on this phone has the package " + pkg + "; use apps to look it up";
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
-            return "opened " + pkg;
+            boolean there = waitForPackage(pkg, 7000);
+            return there ? "opened " + pkg : "opened " + pkg + " but the screen is still " + foreground();
         } catch (Throwable t) {
             return "could not open " + pkg + ": " + t.getClass().getSimpleName();
         }

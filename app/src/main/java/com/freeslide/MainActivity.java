@@ -14,6 +14,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -35,6 +36,9 @@ public class MainActivity extends Activity {
     private Button start, stop, mic, save, test, setupBtn, setupRow;
     private TextView status, plan, log, chip, testResult, setupWarn, modelChip;
     private LinearLayout runs, setupCard;
+    private Switch apiSwitch, apiLan;
+    private TextView apiToken, apiHint;
+    private Button apiNew;
 
     private final Runnable refresh = this::render;
 
@@ -64,6 +68,30 @@ public class MainActivity extends Activity {
         setupWarn = findViewById(R.id.setupWarn);
         runs = findViewById(R.id.runs);
         setupCard = findViewById(R.id.setupCard);
+        apiSwitch = findViewById(R.id.apiSwitch);
+        apiLan = findViewById(R.id.apiLan);
+        apiToken = findViewById(R.id.apiToken);
+        apiHint = findViewById(R.id.apiHint);
+        apiNew = findViewById(R.id.apiNew);
+
+        apiSwitch.setOnCheckedChangeListener((v, on) -> {
+            if (on) startService(new Intent(this, ApiService.class));
+            else stopService(new Intent(this, ApiService.class));
+            render();
+        });
+        apiLan.setOnCheckedChangeListener((v, on) -> {
+            Prefs.setApiLan(on);
+            if (HttpApi.running()) {
+                stopService(new Intent(this, ApiService.class));
+                startService(new Intent(this, ApiService.class));
+            }
+            render();
+        });
+        apiNew.setOnClickListener(v -> {
+            Prefs.newApiToken();
+            render();
+            Toast.makeText(this, "New token. The old one stops working.", Toast.LENGTH_SHORT).show();
+        });
 
         baseUrl.setText(Prefs.baseUrl());
         model.setText(Prefs.model());
@@ -221,7 +249,19 @@ public class MainActivity extends Activity {
             if (!Prefs.hasKey()) sb.append(sb.length() > 0 ? " " : "").append("No API key saved.");
             setupWarn.setText(sb.toString());
         }
+        renderApi();
         renderRuns();
+    }
+
+    private void renderApi() {
+        boolean on = HttpApi.running();
+        if (apiSwitch.isChecked() != on) apiSwitch.setChecked(on);
+        if (apiLan.isChecked() != Prefs.apiLan()) apiLan.setChecked(Prefs.apiLan());
+        apiToken.setText(Prefs.apiToken());
+        String host = Prefs.apiLan() ? "the phone's Wi-Fi address" : "127.0.0.1";
+        apiHint.setText(on
+                ? "Listening on http://" + host + ":" + Prefs.apiPort() + ". Send Authorization: Bearer <the token above>. GET / lists every endpoint."
+                : "Off. Turn it on and another app, or an AI through a tunnel, can read the screen and act with this token.");
     }
 
     private String label(Journal.State s) {

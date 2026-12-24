@@ -147,6 +147,42 @@ public final class Prefs {
         return p().getInt("max_minutes", 12);
     }
 
+    public static String apiToken() {
+        String t = p().getString("api_token", "");
+        if (t == null || t.length() < 16) {
+            t = freshToken();
+            p().edit().putString("api_token", t).apply();
+        }
+        return t;
+    }
+
+    public static String newApiToken() {
+        String t = freshToken();
+        p().edit().putString("api_token", t).apply();
+        return t;
+    }
+
+    private static String freshToken() {
+        java.security.SecureRandom r = new java.security.SecureRandom();
+        byte[] b = new byte[24];
+        r.nextBytes(b);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+
+    public static boolean apiLan() {
+        return p().getBoolean("api_lan", false);
+    }
+
+    public static void setApiLan(boolean v) {
+        p().edit().putBoolean("api_lan", v).apply();
+    }
+
+    public static int apiPort() {
+        return p().getInt("api_port", 8765);
+    }
+
     public static String apiKey() {
         return decrypt(p().getString("api_key", null));
     }

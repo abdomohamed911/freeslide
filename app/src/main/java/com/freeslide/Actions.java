@@ -71,7 +71,7 @@ public final class Actions {
     }
 
     private static String gate(String cmd, String arg, int id, Screen svc) {
-        String pkg = svc.frontPackage();
+        String pkg = svc.foreground();
         String label = id > 0 ? svc.label(id) : "";
         if (firstApp) {
             firstApp = false;
@@ -92,7 +92,7 @@ public final class Actions {
         if ("open".equals(cmd) && !allowed.contains(arg)) {
             return "confirm:open " + arg + " for the first time in this session";
         }
-        if (!pkg.isEmpty() && !allowed.contains(pkg)) {
+        if (!pkg.isEmpty() && !svc.isSystemSurface(pkg) && !allowed.contains(pkg)) {
             return "confirm:act inside " + pkg + " for the first time in this session";
         }
         for (String m : MONEY) {
@@ -159,15 +159,15 @@ public final class Actions {
                 log(shown(cmd, text), r);
                 return r;
             }
-            String pkg = svc.frontPackage();
+            String pkg = svc.foreground();
             if (!pkg.isEmpty()) allowed.add(pkg);
             if ("open".equals(cmd)) allowed.add(text);
             Overlay.showStatus(svc, "working");
         }
 
         boolean acting = cmd.equals("press") || cmd.equals("long") || cmd.equals("type") || cmd.equals("tap")
-                || cmd.equals("swipe") || cmd.equals("scroll") || cmd.equals("key") || cmd.equals("open")
-                || cmd.equals("enter");
+                || cmd.equals("swipe") || cmd.equals("drag") || cmd.equals("scroll") || cmd.equals("key")
+                || cmd.equals("open") || cmd.equals("enter");
         String before = acting ? svc.signature() : null;
 
         String result = run(svc, cmd, text, id, arg);
@@ -222,6 +222,12 @@ public final class Actions {
                 if (p.length < 4) return "error: swipe needs x1 y1 x2 y2";
                 long ms = p.length > 4 ? p[4] : 300;
                 return svc.swipe(p[0], p[1], p[2], p[3], ms) ? "swiped" : "swipe did not go through";
+            }
+            case "drag": {
+                int[] p = nums(arg);
+                if (p.length < 4) return "error: drag needs x1 y1 x2 y2";
+                long ms = p.length > 4 ? p[4] : 1200;
+                return svc.drag(p[0], p[1], p[2], p[3], ms) ? "dragged" : "drag did not go through";
             }
             case "scroll":
                 return svc.scroll(!text.toLowerCase().startsWith("up"));
