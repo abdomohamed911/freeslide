@@ -108,7 +108,29 @@ curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8765/state
 
 New token on the same screen: the old one stops working at once. The server runs in a foreground service, so it stays up when the app is not in front.
 
-**An AI that is not on this phone needs a way in.** The phone is not reachable from the internet, so one of these has to exist: the AI runs on the same Wi-Fi with the network switch on, or something on a computer holds a tunnel (`cloudflared`, `tailscale`, `ngrok`) pointed at port 8765 and the AI calls the tunnel's address. The token is the only thing guarding it, so anyone who can reach the port and has the token can drive the phone. Keep the network switch off when nothing needs it.
+That API listens on the phone itself, so it only helps an app on the phone. For an AI that is somewhere else, use the relay below.
+
+## Reachable from anywhere: the relay
+
+The phone dials out and keeps a request open, so nothing has to be open on the phone and mobile data is enough. The relay is [freeslide-relay](https://github.com/abdomohamed911/freeslide-relay), running at `https://freeslide-relay.onrender.com`.
+
+In the app, turn on **Reachable through the relay** and paste the relay token. That is the whole setup, once. The app then reconnects by itself after a reboot or a dropped connection.
+
+An AI calls the relay with its own key, a different secret from the phone's, so a model holding the AI key cannot pretend to be the phone:
+
+```
+curl -s -X POST https://freeslide-relay.onrender.com/v1/do \
+  -H "Authorization: Bearer $AI_KEY" -H "Content-Type: application/json" \
+  -d '{"action":"state"}'
+
+curl -s -X POST https://freeslide-relay.onrender.com/v1/goal \
+  -H "Authorization: Bearer $AI_KEY" -H "Content-Type: application/json" \
+  -d '{"text":"open notes and write hello"}'
+```
+
+`/v1/do` waits up to 20 seconds for the phone's answer. `/v1/goal` hands the whole task to the on-device agent and returns at once. `GET /v1/status` says whether the phone is connected and what it is doing. The relay's front page shows the same thing to anyone who opens it, without the keys.
+
+The free plan sleeps after a quiet spell, so the first call after a pause can take about a minute while it wakes up.
 
 ## Launcher, icons and widgets
 

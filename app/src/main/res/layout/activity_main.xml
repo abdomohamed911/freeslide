@@ -326,6 +326,41 @@
                 android:layout_marginTop="8dp"
                 android:textColor="@color/dim"
                 android:textSize="12sp" />
+
+            <Switch
+                android:id="@+id/relaySwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Reachable through the relay"
+                android:textColor="@color/text"
+                android:textSize="14sp" />
+
+            <EditText
+                android:id="@+id/relayUrl"
+                style="@style/Field"
+                android:layout_marginTop="8dp"
+                android:inputType="textUri"
+                android:singleLine="true"
+                android:hint="https://your-relay.onrender.com"
+                android:importantForAutofill="no" />
+
+            <EditText
+                android:id="@+id/relayKey"
+                style="@style/Field"
+                android:layout_marginTop="8dp"
+                android:inputType="textPassword"
+                android:singleLine="true"
+                android:hint="relay token"
+                android:importantForAutofill="no" />
+
+            <TextView
+                android:id="@+id/relayHint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/dim"
+                android:textSize="12sp" />
         </LinearLayout>
 
         <LinearLayout

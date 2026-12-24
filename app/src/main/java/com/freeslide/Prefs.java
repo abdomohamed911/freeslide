@@ -27,6 +27,7 @@ public final class Prefs {
 
     public static final String DEF_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
     public static final String DEF_MODEL = "gemini-3.5-flash-lite";
+    public static final String DEF_RELAY = "https://freeslide-relay.onrender.com";
 
     /**
      * Tried in order when a model answers with an error that another model can survive
@@ -169,6 +170,24 @@ public final class Prefs {
         StringBuilder sb = new StringBuilder();
         for (byte x : b) sb.append(String.format("%02x", x));
         return sb.toString();
+    }
+
+    public static String relayUrl() {
+        String v = p().getString("relay_url", DEF_RELAY);
+        return v == null ? DEF_RELAY : v.trim();
+    }
+
+    public static void setRelayUrl(String v) {
+        p().edit().putString("relay_url", v.trim()).apply();
+    }
+
+    public static String relayKey() {
+        String v = p().getString("relay_key", "");
+        return v == null ? "" : v.trim();
+    }
+
+    public static void setRelayKey(String v) {
+        p().edit().putString("relay_key", v.trim()).apply();
     }
 
     public static boolean apiLan() {
