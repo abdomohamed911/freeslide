@@ -25,8 +25,8 @@ public final class Prefs {
     private static final String ALIAS = "freeslide_key";
     private static SharedPreferences sp;
 
-    public static final String DEF_BASE = "https://api.openai.com/v1";
-    public static final String DEF_MODEL = "gpt-4o-mini";
+    public static final String DEF_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
+    public static final String DEF_MODEL = "gemini-3.5-flash-lite";
 
     /**
      * Tried in order when a model answers with an error that another model can survive
@@ -34,12 +34,14 @@ public final class Prefs {
      * API; the app only uses them when the endpoint is Google's.
      */
     public static final String[] GEMINI_CHAIN = {
-            "gemini-3.8-flash",
             "gemini-3.5-flash-lite",
-            "gemini-helium",
             "gemini-4-hydrogen",
+            "gemini-helium",
             "gemini-3.6-flash"
     };
+
+    /** A model that just refused or timed out sits at the back of the queue for an hour. */
+    private static final long BAD_MS = 60 * 60 * 1000L;
 
     public static void init(Context c) {
         if (sp == null) sp = c.getApplicationContext().getSharedPreferences("freeslide", Context.MODE_PRIVATE);
@@ -72,16 +74,61 @@ public final class Prefs {
 
     /** The models to try, in order: what the owner typed (commas allowed), then the fallbacks. */
     public static List<String> chain() {
-        LinkedHashSet<String> out = new LinkedHashSet<>();
+        List<String> all = new ArrayList<>();
         for (String part : model().split(",")) {
             String m = part.trim();
-            if (!m.isEmpty()) out.add(m);
+            if (!m.isEmpty()) all.add(m);
         }
         if (baseUrl().contains("generativelanguage.googleapis.com")) {
-            for (String m : GEMINI_CHAIN) out.add(m);
+            for (String m : GEMINI_CHAIN) all.add(m);
         }
-        if (out.isEmpty()) out.add(DEF_MODEL);
-        return new ArrayList<>(out);
+        if (all.isEmpty()) all.add(DEF_MODEL);
+        LinkedHashSet<String> good = new LinkedHashSet<>();
+        LinkedHashSet<String> bad = new LinkedHashSet<>();
+        for (String m : all) {
+            if (isBad(m)) bad.add(m);
+            else good.add(m);
+        }
+        List<String> out = new ArrayList<>(good);
+        out.addAll(bad);
+        return out;
+    }
+
+    public static void markBad(String model) {
+        try {
+            JSONObject o = badMap();
+            o.put(model, System.currentTimeMillis());
+            p().edit().putString("bad_models", o.toString()).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    public static void markGood(String model) {
+        try {
+            JSONObject o = badMap();
+            if (o.has(model)) {
+                o.remove(model);
+                p().edit().putString("bad_models", o.toString()).apply();
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static JSONObject badMap() {
+        try {
+            return new JSONObject(p().getString("bad_models", "{}"));
+        } catch (Throwable t) {
+            return new JSONObject();
+        }
+    }
+
+    private static boolean isBad(String model) {
+        try {
+            long at = badMap().optLong(model, 0);
+            return at > 0 && System.currentTimeMillis() - at < BAD_MS;
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     public static String lastGoodModel() {
