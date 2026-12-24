@@ -1,0 +1,281 @@
+package com.freeslide;
+
+import android.content.Context;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.util.HashSet;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** Turns one line of the model's reply into one thing done on the phone. */
+public final class Actions {
+
+    static final StringBuilder OBS = new StringBuilder();
+    static boolean pendingShot = false;
+    static boolean finished = false;
+    static boolean failed = false;
+    static String closing = "";
+
+    private static int count = 0;
+    static int noChange = 0;
+    private static final int MAX_ACTIONS = 240;
+
+    static int count() {
+        return count;
+    }
+
+    private static final Set<String> allowed = new HashSet<>();
+    private static boolean firstApp = true;
+
+    private static final Pattern SENDS = Pattern.compile(
+            "(?i)\\b(send|pay|buy|order|book|delete|remove|transfer|purchase|subscribe|call|post|publish|confirm|install)\\b");
+    private static final String[] MONEY = {
+            "bank", "wallet", "paypal", "instapay", "fawry", "binance", "vodafone", "etisalat", "stc", "paymob"
+    };
+
+    static void reset() {
+        OBS.setLength(0);
+        pendingShot = false;
+        finished = false;
+        failed = false;
+        closing = "";
+        count = 0;
+        noChange = 0;
+        allowed.clear();
+        firstApp = true;
+    }
+
+    private static String unquote(String s) {
+        String t = s.trim();
+        if (t.length() >= 2 && t.startsWith("\"") && t.endsWith("\"")) t = t.substring(1, t.length() - 1);
+        return t;
+    }
+
+    private static int[] nums(String s) {
+        String[] parts = s.trim().split("[\\s,]+");
+        int[] out = new int[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            try {
+                out[i] = Math.round(Float.parseFloat(parts[i]));
+            } catch (Throwable t) {
+                out[i] = Integer.MIN_VALUE;
+            }
+        }
+        return out;
+    }
+
+    private static void log(String shown, String result) {
+        String line = shown + " -> " + result;
+        Journal.line(line);
+        if (SessionService.overlayReady()) Overlay.showLine(SessionService.ctx(), shown);
+    }
+
+    private static String gate(String cmd, String arg, int id, Screen svc) {
+        String pkg = svc.frontPackage();
+        String label = id > 0 ? svc.label(id) : "";
+        if (firstApp) {
+            firstApp = false;
+            if (!pkg.isEmpty()) allowed.add(pkg);
+        }
+        if ("type".equals(cmd) && svc.isPasswordFocused()) {
+            return "hard:the field that has focus is a password field";
+        }
+        if ("type".equals(cmd) && id > 0 && label.toLowerCase().contains("password")) {
+            return "hard:element #" + id + " is a password field";
+        }
+        if (("press".equals(cmd) || "long".equals(cmd)) && SENDS.matcher(label).find()) {
+            return "confirm:\"" + trim(label, 60) + "\" may send, pay, book, call or delete something";
+        }
+        if ("tap".equals(cmd) && id == 0 && SENDS.matcher(arg).find()) {
+            return "confirm:that tap may send, pay, book, call or delete something";
+        }
+        if ("open".equals(cmd) && !allowed.contains(arg)) {
+            return "confirm:open " + arg + " for the first time in this session";
+        }
+        if (!pkg.isEmpty() && !allowed.contains(pkg)) {
+            return "confirm:act inside " + pkg + " for the first time in this session";
+        }
+        for (String m : MONEY) {
+            if (pkg.toLowerCase().contains(m)) {
+                return "confirm:" + pkg + " looks like a banking or payment app";
+            }
+        }
+        if ("key".equals(cmd) && "lock".equals(arg.toLowerCase())) {
+            return "confirm:lock the screen now";
+        }
+        return null;
+    }
+
+    private static String trim(String s, int n) {
+        return s.length() <= n ? s : s.substring(0, n) + "…";
+    }
+
+    /** Runs one line. Returns the result text, which is also kept for the next prompt. */
+    static String exec(String raw) {
+        String line = raw.trim();
+        if (line.isEmpty()) return "";
+        if (!Runner.running) return "stopped";
+        Screen svc = Screen.I;
+        if (svc == null) return "error: screen control is off";
+
+        int space = line.indexOf(' ');
+        String cmd = (space < 0 ? line : line.substring(0, space)).toLowerCase();
+        String arg = space < 0 ? "" : line.substring(space + 1).trim();
+        if (cmd.endsWith(":")) cmd = cmd.substring(0, cmd.length() - 1);
+
+        int id = 0;
+        if (("press".equals(cmd) || "long".equals(cmd)) && !arg.isEmpty()) {
+            try {
+                id = Integer.parseInt(arg.split("\\s+")[0]);
+            } catch (Throwable ignored) {
+            }
+        }
+        if ("type".equals(cmd)) {
+            String first = arg.split("\\s+", 2)[0];
+            if (first.matches("\\d+")) {
+                id = Integer.parseInt(first);
+                arg = arg.substring(first.length()).trim();
+            }
+        }
+        String text = unquote(arg);
+
+        if (count >= MAX_ACTIONS) return "error: action limit for this session reached";
+        count++;
+
+        String g = gate(cmd, text, id, svc);
+        if (g != null) {
+            if (g.startsWith("hard:")) {
+                String r = "blocked: " + g.substring(5);
+                log(shown(cmd, text), r);
+                return r;
+            }
+            String reason = g.substring(8);
+            if (!Runner.running) return "stopped";
+            Overlay.showStatus(svc, "waiting for you");
+            boolean ok = Overlay.confirm(svc, reason);
+            if (!Runner.running) return "stopped";
+            if (!ok) {
+                String r = "denied by the owner: " + reason;
+                log(shown(cmd, text), r);
+                return r;
+            }
+            String pkg = svc.frontPackage();
+            if (!pkg.isEmpty()) allowed.add(pkg);
+            if ("open".equals(cmd)) allowed.add(text);
+            Overlay.showStatus(svc, "working");
+        }
+
+        boolean acting = cmd.equals("press") || cmd.equals("long") || cmd.equals("type") || cmd.equals("tap")
+                || cmd.equals("swipe") || cmd.equals("scroll") || cmd.equals("key") || cmd.equals("open")
+                || cmd.equals("enter");
+        String before = acting ? svc.signature() : null;
+
+        String result = run(svc, cmd, text, id, arg);
+
+        if (acting && !result.startsWith("error") && !result.startsWith("blocked") && !result.startsWith("denied")) {
+            Screen.sleep(cmd.equals("open") ? 900 : 260);
+            String after = svc.signature();
+            if (before != null && before.equals(after)) {
+                noChange++;
+                result = result + " (no change on screen)";
+            } else if (before != null) {
+                noChange = 0;
+                result = result + " (screen changed)";
+            }
+        }
+        log(shown(cmd, text), result);
+        OBS.append(shown(cmd, text)).append(" -> ").append(trim(result, 200)).append('\n');
+        return result;
+    }
+
+    private static String shown(String cmd, String text) {
+        if (cmd.equals("type")) return "type [" + text.length() + " chars]";
+        return (cmd + " " + text).trim();
+    }
+
+    private static String run(Screen svc, String cmd, String text, int id, String arg) {
+        switch (cmd) {
+            case "observe":
+                return "screen read";
+            case "shot":
+                pendingShot = true;
+                return "screenshot will be attached to the next view";
+            case "press":
+                if (id <= 0) return "error: press needs an element number";
+                return svc.press(id, false);
+            case "long":
+                if (id <= 0) return "error: long needs an element number";
+                return svc.press(id, true);
+            case "type":
+                if (text.isEmpty()) return "error: type needs text";
+                return svc.type(id, text);
+            case "enter":
+                return svc.enter();
+            case "tap": {
+                int[] p = nums(arg);
+                if (p.length < 2 || p[0] == Integer.MIN_VALUE || p[1] == Integer.MIN_VALUE)
+                    return "error: tap needs x y";
+                return svc.tap(p[0], p[1]) ? "tapped" : "tap did not go through";
+            }
+            case "swipe": {
+                int[] p = nums(arg);
+                if (p.length < 4) return "error: swipe needs x1 y1 x2 y2";
+                long ms = p.length > 4 ? p[4] : 300;
+                return svc.swipe(p[0], p[1], p[2], p[3], ms) ? "swiped" : "swipe did not go through";
+            }
+            case "scroll":
+                return svc.scroll(!text.toLowerCase().startsWith("up"));
+            case "key": {
+                int a;
+                switch (text.toLowerCase()) {
+                    case "back": a = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK; break;
+                    case "home": a = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME; break;
+                    case "recents": a = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_RECENTS; break;
+                    case "notifications": a = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS; break;
+                    case "quick":
+                    case "quicksettings": a = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_QUICK_SETTINGS; break;
+                    case "lock": a = android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_LOCK_SCREEN; break;
+                    default: return "error: unknown key " + text;
+                }
+                return svc.key(a) ? "pressed " + text : "key did not go through";
+            }
+            case "open":
+                if (text.isEmpty()) return "error: open needs a package name";
+                return svc.openApp(text);
+            case "apps":
+                return svc.apps(text);
+            case "notifications":
+                return NotifSvc.ready() ? "recent:\n" + NotifSvc.dump() : "notification access is off";
+            case "wait": {
+                long ms;
+                try {
+                    ms = Long.parseLong(text.isEmpty() ? "800" : text.split("\\s+")[0]);
+                } catch (Throwable t) {
+                    ms = 800;
+                }
+                ms = Math.max(100, Math.min(6000, ms));
+                Screen.sleep(ms);
+                return "waited " + ms + "ms";
+            }
+            case "say":
+                Overlay.showStatus(svc, trim(text, 90));
+                return "shown to the owner";
+            case "plan":
+                Journal.plan = trim(text, 120);
+                Journal.line("plan: " + trim(text, 120));
+                return "plan set";
+            case "note":
+                return "noted";
+            case "done":
+                finished = true;
+                closing = text;
+                return "DONE";
+            case "fail":
+                failed = true;
+                closing = text;
+                return "FAIL";
+            default:
+                return "error: unknown command \"" + cmd + "\"";
+        }
+    }
+}

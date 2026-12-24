@@ -1,0 +1,183 @@
+package com.freeslide;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.security.KeyStore;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
+
+/** Everything the app remembers, including the API key, which stays in the Android keystore. */
+public final class Prefs {
+
+    private static final String ALIAS = "freeslide_key";
+    private static SharedPreferences sp;
+
+    public static final String DEF_BASE = "https://api.openai.com/v1";
+    public static final String DEF_MODEL = "gpt-4o-mini";
+
+    /**
+     * Tried in order when a model answers with an error that another model can survive
+     * (busy, gone, not on the plan). These are the ids Google lists today for the Gemini
+     * API; the app only uses them when the endpoint is Google's.
+     */
+    public static final String[] GEMINI_CHAIN = {
+            "gemini-3.8-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-helium",
+            "gemini-4-hydrogen",
+            "gemini-3.6-flash"
+    };
+
+    public static void init(Context c) {
+        if (sp == null) sp = c.getApplicationContext().getSharedPreferences("freeslide", Context.MODE_PRIVATE);
+    }
+
+    private static SharedPreferences p() {
+        return sp;
+    }
+
+    public static String baseUrl() {
+        String v = p().getString("base_url", DEF_BASE);
+        if (v == null) v = DEF_BASE;
+        v = v.trim();
+        while (v.endsWith("/")) v = v.substring(0, v.length() - 1);
+        return v.isEmpty() ? DEF_BASE : v;
+    }
+
+    public static void setBaseUrl(String v) {
+        p().edit().putString("base_url", v.trim()).apply();
+    }
+
+    public static String model() {
+        String v = p().getString("model", DEF_MODEL);
+        return v == null ? DEF_MODEL : v.trim();
+    }
+
+    public static void setModel(String v) {
+        p().edit().putString("model", v.trim()).apply();
+    }
+
+    /** The models to try, in order: what the owner typed (commas allowed), then the fallbacks. */
+    public static List<String> chain() {
+        LinkedHashSet<String> out = new LinkedHashSet<>();
+        for (String part : model().split(",")) {
+            String m = part.trim();
+            if (!m.isEmpty()) out.add(m);
+        }
+        if (baseUrl().contains("generativelanguage.googleapis.com")) {
+            for (String m : GEMINI_CHAIN) out.add(m);
+        }
+        if (out.isEmpty()) out.add(DEF_MODEL);
+        return new ArrayList<>(out);
+    }
+
+    public static String lastGoodModel() {
+        return p().getString("last_good", "");
+    }
+
+    public static void setLastGoodModel(String m) {
+        p().edit().putString("last_good", m).apply();
+    }
+
+    public static int maxSteps() {
+        return p().getInt("max_steps", 60);
+    }
+
+    public static int maxMinutes() {
+        return p().getInt("max_minutes", 12);
+    }
+
+    public static String apiKey() {
+        return decrypt(p().getString("api_key", null));
+    }
+
+    public static void setApiKey(String v) {
+        p().edit().putString("api_key", encrypt(v == null ? "" : v.trim())).apply();
+    }
+
+    public static boolean hasKey() {
+        return !apiKey().isEmpty();
+    }
+
+    // ---- run history ----
+
+    public static void addRun(String goal, String outcome, int steps, long seconds) {
+        try {
+            JSONArray arr = runs();
+            JSONObject o = new JSONObject();
+            o.put("goal", goal.length() > 90 ? goal.substring(0, 90) : goal);
+            o.put("outcome", outcome);
+            o.put("steps", steps);
+            o.put("seconds", seconds);
+            o.put("at", System.currentTimeMillis());
+            JSONArray out = new JSONArray();
+            out.put(o);
+            for (int i = 0; i < arr.length() && i < 19; i++) out.put(arr.get(i));
+            p().edit().putString("runs", out.toString()).apply();
+        } catch (Throwable t) {
+            // history is a nicety, never a reason to fail a run
+        }
+    }
+
+    public static JSONArray runs() {
+        try {
+            String s = p().getString("runs", "[]");
+            return new JSONArray(s == null ? "[]" : s);
+        } catch (Throwable t) {
+            return new JSONArray();
+        }
+    }
+
+    // ---- the key ----
+
+    private static SecretKey secret() throws Exception {
+        KeyStore ks = KeyStore.getInstance("AndroidKeyStore");
+        ks.load(null);
+        KeyStore.Entry e = ks.getEntry(ALIAS, null);
+        if (e instanceof KeyStore.SecretKeyEntry) return ((KeyStore.SecretKeyEntry) e).getSecretKey();
+        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+        kg.init(new KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .build());
+        return kg.generateKey();
+    }
+
+    private static String encrypt(String plain) {
+        if (plain.isEmpty()) return "";
+        try {
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.ENCRYPT_MODE, secret());
+            return Base64.encodeToString(c.getIV(), Base64.NO_WRAP) + ":" +
+                    Base64.encodeToString(c.doFinal(plain.getBytes("UTF-8")), Base64.NO_WRAP);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static String decrypt(String stored) {
+        if (stored == null || stored.isEmpty()) return "";
+        try {
+            String[] parts = stored.split(":");
+            if (parts.length != 2) return "";
+            Cipher c = Cipher.getInstance("AES/GCM/NoPadding");
+            c.init(Cipher.DECRYPT_MODE, secret(), new GCMParameterSpec(128, Base64.decode(parts[0], Base64.NO_WRAP)));
+            return new String(c.doFinal(Base64.decode(parts[1], Base64.NO_WRAP)), "UTF-8");
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+}

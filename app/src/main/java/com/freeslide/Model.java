@@ -1,0 +1,363 @@
+package com.freeslide;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Talks to any OpenAI-compatible endpoint and refuses to let one bad answer end a run.
+ * A model that is busy, rate limited or gone is retried with a widening pause, then the
+ * next model in the chain is tried. Only a rejected key stops everything.
+ */
+public final class Model {
+
+    public static class Msg {
+        public final String role;
+        public final String text;
+        public final byte[] image;
+
+        public Msg(String role, String text, byte[] image) {
+            this.role = role;
+            this.text = text;
+            this.image = image;
+        }
+    }
+
+    public interface Cb {
+        void onDelta(String s);
+
+        void onNote(String s);
+
+        boolean stopped();
+    }
+
+    public static class Result {
+        public String text = "";
+        public String error;
+        public boolean fatal;
+        public String model = "";
+        public long ms;
+    }
+
+    private static class Attempt {
+        boolean ok;
+        String text = "";
+        String reason = "";
+        boolean modelProblem;
+        boolean badKey;
+        boolean partial;
+        long retryAfterMs;
+    }
+
+    private static volatile HttpURLConnection current;
+
+    public static void cancel() {
+        HttpURLConnection c = current;
+        if (c != null) {
+            try {
+                c.disconnect();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    public static Result send(List<Msg> msgs, Cb cb) {
+        Result res = new Result();
+        List<String> chain = Prefs.chain();
+        long start = System.currentTimeMillis();
+        String last = "the endpoint did not answer";
+        for (int mi = 0; mi < chain.size(); mi++) {
+            if (cb.stopped()) break;
+            String model = chain.get(mi);
+            Journal.model = model;
+            for (int attempt = 0; attempt < 3 && !cb.stopped(); attempt++) {
+                Attempt a = once(model, msgs, cb, true);
+                res.ms = System.currentTimeMillis() - start;
+                if (a.ok) {
+                    res.text = a.text;
+                    res.model = model;
+                    Prefs.setLastGoodModel(model);
+                    return res;
+                }
+                if (a.badKey) {
+                    res.error = a.reason;
+                    res.fatal = true;
+                    res.model = model;
+                    return res;
+                }
+                if (a.partial) {
+                    // Commands already ran on the phone; asking again would repeat them.
+                    res.text = a.text;
+                    res.error = a.reason;
+                    res.model = model;
+                    return res;
+                }
+                last = model + ": " + a.reason;
+                if (a.modelProblem) break;
+                if (attempt < 2) {
+                    long wait = a.retryAfterMs > 0 ? Math.min(a.retryAfterMs, 30000L) : (long) (900 * Math.pow(3, attempt));
+                    cb.onNote(model + " " + a.reason + ", trying again in " + Math.max(1, wait / 1000) + "s");
+                    if (!pause(wait, cb)) break;
+                }
+            }
+            if (cb.stopped()) break;
+            if (mi < chain.size() - 1) {
+                cb.onNote("switching to " + chain.get(mi + 1));
+            }
+        }
+        res.error = last;
+        res.fatal = true;
+        res.ms = System.currentTimeMillis() - start;
+        return res;
+    }
+
+    private static boolean pause(long ms, Cb cb) {
+        long end = System.currentTimeMillis() + ms;
+        while (System.currentTimeMillis() < end) {
+            if (cb.stopped()) return false;
+            try {
+                Thread.sleep(120);
+            } catch (InterruptedException e) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static JSONObject body(String model, List<Msg> msgs, boolean stream) throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("model", model);
+        body.put("stream", stream);
+        JSONArray arr = new JSONArray();
+        for (Msg m : msgs) {
+            JSONObject o = new JSONObject();
+            o.put("role", m.role);
+            if (m.image != null && m.image.length > 0) {
+                JSONArray parts = new JSONArray();
+                parts.put(new JSONObject().put("type", "text").put("text", m.text));
+                String b64 = android.util.Base64.encodeToString(m.image, android.util.Base64.NO_WRAP);
+                parts.put(new JSONObject().put("type", "image_url")
+                        .put("image_url", new JSONObject().put("url", "data:image/jpeg;base64," + b64)));
+                o.put("content", parts);
+            } else {
+                o.put("content", m.text);
+            }
+            arr.put(o);
+        }
+        body.put("messages", arr);
+        return body;
+    }
+
+    private static Attempt once(String model, List<Msg> msgs, Cb cb, boolean stream) {
+        Attempt a = new Attempt();
+        HttpURLConnection conn = null;
+        StringBuilder got = new StringBuilder();
+        try {
+            String base = Prefs.baseUrl();
+            if (!base.startsWith("https://")) {
+                a.reason = "the endpoint must start with https://";
+                a.modelProblem = true;
+                return a;
+            }
+            URL url = new URL(base + "/chat/completions");
+            conn = (HttpURLConnection) url.openConnection();
+            current = conn;
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(20000);
+            conn.setReadTimeout(100000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Authorization", "Bearer " + Prefs.apiKey());
+            conn.setRequestProperty("Accept", stream ? "text/event-stream" : "application/json");
+            byte[] payload = body(model, msgs, stream).toString().getBytes("UTF-8");
+            OutputStream os = conn.getOutputStream();
+            os.write(payload);
+            os.flush();
+            os.close();
+
+            int code = conn.getResponseCode();
+            if (code < 200 || code > 299) {
+                a.text = got.toString();
+                a.reason = "HTTP " + code + tail(errorText(conn), 220);
+                a.retryAfterMs = retryAfterMs(conn);
+                if (code == 401) {
+                    a.badKey = true;
+                } else if (code == 429 || code == 500 || code == 502 || code == 503 || code == 504 || code == 408) {
+                    a.modelProblem = false;
+                } else {
+                    a.modelProblem = true;
+                }
+                if (got.length() > 0) a.partial = true;
+                return a;
+            }
+
+            String type = conn.getContentType();
+            if (type != null && type.contains("application/json")) {
+                String all = readAll(conn.getInputStream());
+                JSONObject o = new JSONObject(all);
+                String content = extract(o);
+                if (content == null) {
+                    a.reason = "the answer had no text in it";
+                    a.modelProblem = true;
+                    return a;
+                }
+                got.append(content);
+                cb.onDelta(content);
+                a.ok = true;
+                a.text = got.toString();
+                return a;
+            }
+
+            BufferedReader r = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) {
+                if (cb.stopped()) {
+                    a.text = got.toString();
+                    a.reason = "stopped";
+                    return a;
+                }
+                if (!line.startsWith("data:")) continue;
+                String data = line.substring(5).trim();
+                if (data.isEmpty() || data.equals("[DONE]")) continue;
+                try {
+                    JSONObject o = new JSONObject(data);
+                    if (o.has("error")) {
+                        a.text = got.toString();
+                        a.reason = tail(o.optJSONObject("error") != null ? o.getJSONObject("error").toString() : data, 220);
+                        a.modelProblem = true;
+                        if (got.length() > 0) a.partial = true;
+                        return a;
+                    }
+                    JSONArray choices = o.optJSONArray("choices");
+                    if (choices == null || choices.length() == 0) continue;
+                    JSONObject ch = choices.getJSONObject(0);
+                    JSONObject delta = ch.optJSONObject("delta");
+                    String piece = delta == null ? "" : delta.optString("content", "");
+                    if (piece == null || piece.isEmpty()) {
+                        JSONObject msg = ch.optJSONObject("message");
+                        if (msg != null) piece = msg.optString("content", "");
+                    }
+                    if (piece != null && !piece.isEmpty()) {
+                        got.append(piece);
+                        cb.onDelta(piece);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            r.close();
+            a.ok = true;
+            a.text = got.toString();
+            return a;
+        } catch (Throwable t) {
+            a.text = got.toString();
+            String name = t.getClass().getSimpleName();
+            String m = t.getMessage();
+            a.reason = "network: " + name + (m == null ? "" : " " + tail(m, 120));
+            if (got.length() > 0) a.partial = true;
+            return a;
+        } finally {
+            current = null;
+            if (conn != null) {
+                try {
+                    conn.disconnect();
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    private static String extract(JSONObject o) {
+        try {
+            JSONArray choices = o.optJSONArray("choices");
+            if (choices == null || choices.length() == 0) return null;
+            JSONObject ch = choices.getJSONObject(0);
+            JSONObject msg = ch.optJSONObject("message");
+            if (msg != null) return msg.optString("content", null);
+            JSONObject delta = ch.optJSONObject("delta");
+            if (delta != null) return delta.optString("content", null);
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static String errorText(HttpURLConnection conn) {
+        try {
+            InputStream es = conn.getErrorStream();
+            if (es == null) return "";
+            return readAll(es);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    private static long retryAfterMs(HttpURLConnection conn) {
+        try {
+            String v = conn.getHeaderField("Retry-After");
+            if (v == null) return 0;
+            return Long.parseLong(v.trim()) * 1000L;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static String readAll(InputStream in) throws Exception {
+        BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        String line;
+        while ((line = r.readLine()) != null) sb.append(line).append(' ');
+        r.close();
+        return sb.toString();
+    }
+
+    static String tail(String s, int n) {
+        if (s == null) return "";
+        String t = s.replace('\n', ' ').trim();
+        if (t.length() <= n) return t.isEmpty() ? "" : ": " + t;
+        return ": " + t.substring(t.length() - n);
+    }
+
+    /** One short call per model, so the owner can see which ones answer right now. */
+    public static String test() {
+        List<String> chain = Prefs.chain();
+        List<Msg> msgs = new ArrayList<>();
+        msgs.add(new Msg("user", "Reply with the single word: ok", null));
+        StringBuilder sb = new StringBuilder();
+        for (String model : chain) {
+            long t0 = System.currentTimeMillis();
+            Attempt a = once(model, msgs, new Cb() {
+                @Override
+                public void onDelta(String s) {
+                }
+
+                @Override
+                public void onNote(String s) {
+                }
+
+                @Override
+                public boolean stopped() {
+                    return false;
+                }
+            }, false);
+            long ms = System.currentTimeMillis() - t0;
+            if (a.ok) {
+                sb.append(model).append("  ok  ").append(ms).append("ms\n");
+                Prefs.setLastGoodModel(model);
+            } else if (a.badKey) {
+                sb.append(model).append("  key refused").append(a.reason).append('\n');
+                break;
+            } else {
+                sb.append(model).append("  ").append(a.reason).append('\n');
+            }
+        }
+        String out = sb.toString().trim();
+        return out.isEmpty() ? "no answer" : out;
+    }
+}

@@ -1,0 +1,282 @@
+package com.freeslide;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.speech.RecognizerIntent;
+import android.text.InputType;
+import android.view.View;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+public class MainActivity extends Activity {
+
+    private static final int REQ_SPEECH = 7;
+    private static final int REQ_NOTIFY = 8;
+
+    private EditText goal, baseUrl, model, key;
+    private Button start, stop, mic, save, test, setupBtn, setupRow;
+    private TextView status, plan, log, chip, testResult, setupWarn, modelChip;
+    private LinearLayout runs, setupCard;
+
+    private final Runnable refresh = this::render;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        Prefs.init(this);
+        setContentView(R.layout.activity_main);
+
+        goal = findViewById(R.id.goal);
+        baseUrl = findViewById(R.id.baseUrl);
+        model = findViewById(R.id.model);
+        key = findViewById(R.id.key);
+        start = findViewById(R.id.start);
+        stop = findViewById(R.id.stop);
+        mic = findViewById(R.id.mic);
+        save = findViewById(R.id.save);
+        test = findViewById(R.id.test);
+        setupBtn = findViewById(R.id.setupBtn);
+        setupRow = findViewById(R.id.setupRow);
+        status = findViewById(R.id.status);
+        plan = findViewById(R.id.plan);
+        log = findViewById(R.id.log);
+        chip = findViewById(R.id.chip);
+        modelChip = findViewById(R.id.modelChip);
+        testResult = findViewById(R.id.testResult);
+        setupWarn = findViewById(R.id.setupWarn);
+        runs = findViewById(R.id.runs);
+        setupCard = findViewById(R.id.setupCard);
+
+        baseUrl.setText(Prefs.baseUrl());
+        model.setText(Prefs.model());
+        if (Prefs.hasKey()) {
+            key.setText("saved");
+            key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        }
+
+        start.setOnClickListener(v -> begin());
+        stop.setOnClickListener(v -> SessionService.stop(this));
+        mic.setOnClickListener(v -> speak());
+        save.setOnClickListener(v -> saveSettings());
+        test.setOnClickListener(v -> runTest());
+        View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
+        setupBtn.setOnClickListener(openSetup);
+        setupRow.setOnClickListener(openSetup);
+
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+        }
+        render();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Journal.addListener(refresh);
+        render();
+    }
+
+    @Override
+    protected void onPause() {
+        Journal.removeListener(refresh);
+        super.onPause();
+    }
+
+    private void begin() {
+        String g = goal.getText().toString().trim();
+        if (Journal.state == Journal.State.PAUSED && Runner.current() != null) {
+            SessionService.resume(this);
+            return;
+        }
+        if (g.isEmpty()) {
+            Toast.makeText(this, "Write what you want it to do first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!Prefs.hasKey()) {
+            Toast.makeText(this, "Add an API key below first.", Toast.LENGTH_SHORT).show();
+            startActivity(new Intent(this, SetupActivity.class));
+            return;
+        }
+        if (!Setup.screenOn(this) || Screen.I == null) {
+            Toast.makeText(this, "Turn on Freeslide screen control first.", Toast.LENGTH_SHORT).show();
+            Setup.openScreen(this);
+            return;
+        }
+        InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (im != null) im.hideSoftInputFromWindow(goal.getWindowToken(), 0);
+        Journal.clear();
+        SessionService.start(this, g);
+        render();
+    }
+
+    private void speak() {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Say what to do on the phone");
+        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toString());
+        try {
+            startActivityForResult(i, REQ_SPEECH);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "This phone has no speech recogniser.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_SPEECH && resultCode == RESULT_OK && data != null) {
+            ArrayList<String> words = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (words != null && !words.isEmpty()) {
+                String said = words.get(0);
+                String already = goal.getText().toString().trim();
+                goal.setText(already.isEmpty() ? said : already + " " + said);
+                goal.setSelection(goal.getText().length());
+            }
+        }
+    }
+
+    private void saveSettings() {
+        Prefs.setBaseUrl(baseUrl.getText().toString());
+        Prefs.setModel(model.getText().toString());
+        String k = key.getText().toString().trim();
+        if (!k.isEmpty() && !k.equals("saved")) Prefs.setApiKey(k);
+        key.setText(Prefs.hasKey() ? "saved" : "");
+        Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show();
+        render();
+    }
+
+    private void runTest() {
+        saveSettings();
+        test.setEnabled(false);
+        testResult.setText("asking each model in the list...");
+        new Thread(() -> {
+            final String out = Model.test();
+            runOnUiThread(() -> {
+                testResult.setText(out);
+                test.setEnabled(true);
+                render();
+            });
+        }, "test").start();
+    }
+
+    private void render() {
+        Journal.State s = Journal.state;
+        chip.setText(label(s));
+        int color;
+        switch (s) {
+            case RUNNING:
+            case WAITING:
+                color = getColor(R.color.accent);
+                break;
+            case DONE:
+                color = getColor(R.color.good);
+                break;
+            case FAILED:
+                color = getColor(R.color.bad);
+                break;
+            case PAUSED:
+                color = getColor(R.color.warn);
+                break;
+            default:
+                color = getColor(R.color.dim);
+        }
+        chip.setTextColor(color);
+        status.setText(Journal.status == null || Journal.status.isEmpty() ? "Nothing running." : Journal.status);
+        plan.setText(Journal.plan == null ? "" : Journal.plan);
+        List<String> lines = Journal.tail(16);
+        log.setText(lines.isEmpty() ? "Nothing yet." : join(lines));
+        String m = Journal.model;
+        if (m == null || m.isEmpty()) m = Prefs.lastGoodModel();
+        modelChip.setText(m == null || m.isEmpty() ? "" : m);
+
+        boolean busy = s == Journal.State.RUNNING || s == Journal.State.WAITING;
+        start.setText(s == Journal.State.PAUSED ? "Resume" : "Start");
+        start.setEnabled(!busy);
+        stop.setEnabled(busy || s == Journal.State.PAUSED);
+
+        boolean ok = Setup.screenOn(this) && Prefs.hasKey();
+        setupCard.setVisibility(ok ? View.GONE : View.VISIBLE);
+        if (!ok) {
+            StringBuilder sb = new StringBuilder();
+            if (!Setup.screenOn(this)) sb.append("Screen control is off.");
+            if (!Prefs.hasKey()) sb.append(sb.length() > 0 ? " " : "").append("No API key saved.");
+            setupWarn.setText(sb.toString());
+        }
+        renderRuns();
+    }
+
+    private String label(Journal.State s) {
+        switch (s) {
+            case RUNNING:
+                return "running";
+            case WAITING:
+                return "waiting";
+            case PAUSED:
+                return "paused";
+            case DONE:
+                return "done";
+            case FAILED:
+                return "failed";
+            case STOPPED:
+                return "stopped";
+            default:
+                return "idle";
+        }
+    }
+
+    private static String join(List<String> lines) {
+        StringBuilder sb = new StringBuilder();
+        for (String s : lines) sb.append(s).append('\n');
+        return sb.toString().trim();
+    }
+
+    private void renderRuns() {
+        JSONArray arr = Prefs.runs();
+        runs.removeAllViews();
+        if (arr.length() == 0) {
+            TextView t = new TextView(this);
+            t.setText("Nothing yet.");
+            t.setTextColor(getColor(R.color.dim));
+            t.setTextSize(12f);
+            runs.addView(t);
+            return;
+        }
+        SimpleDateFormat f = new SimpleDateFormat("d MMM, HH:mm", Locale.US);
+        for (int i = 0; i < arr.length() && i < 6; i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            TextView t = new TextView(this);
+            String when = f.format(new Date(o.optLong("at", System.currentTimeMillis())));
+            t.setText(o.optString("goal") + "\n" + o.optString("outcome") + "  ·  "
+                    + o.optInt("steps") + " steps  ·  " + o.optLong("seconds") + "s  ·  " + when);
+            t.setTextSize(12f);
+            t.setTextColor(getColor(R.color.dim));
+            t.setBackgroundResource(R.drawable.bg_row);
+            int p = (int) (10 * getResources().getDisplayMetrics().density);
+            t.setPadding(p, p, p, p);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = p / 2;
+            runs.addView(t, lp);
+        }
+    }
+}

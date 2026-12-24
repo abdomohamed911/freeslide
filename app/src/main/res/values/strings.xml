@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Freeslide</string>
+    <string name="setup_title">Setup</string>
+    <string name="a11y_label">Freeslide screen control</string>
+    <string name="a11y_description">Lets Freeslide read the screen, take a screenshot and tap, swipe and type on this phone while a task is running. It runs only on this device and every action is logged.</string>
+    <string name="notif_label">Freeslide notifications</string>
+</resources>
