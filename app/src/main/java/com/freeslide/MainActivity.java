@@ -36,9 +36,10 @@ public class MainActivity extends Activity {
     private Button start, stop, mic, save, test, setupBtn, setupRow;
     private TextView status, plan, log, chip, testResult, setupWarn, modelChip;
     private LinearLayout runs, setupCard;
-    private Switch apiSwitch, apiLan;
-    private TextView apiToken, apiHint;
+    private Switch apiSwitch, apiLan, relaySwitch;
+    private TextView apiToken, apiHint, relayHint;
     private Button apiNew;
+    private EditText relayUrl, relayKey;
 
     private final Runnable refresh = this::render;
 
@@ -73,6 +74,21 @@ public class MainActivity extends Activity {
         apiToken = findViewById(R.id.apiToken);
         apiHint = findViewById(R.id.apiHint);
         apiNew = findViewById(R.id.apiNew);
+        relaySwitch = findViewById(R.id.relaySwitch);
+        relayUrl = findViewById(R.id.relayUrl);
+        relayKey = findViewById(R.id.relayKey);
+        relayHint = findViewById(R.id.relayHint);
+        relayUrl.setText(Prefs.relayUrl());
+        if (!Prefs.relayKey().isEmpty()) {
+            relayKey.setText(Prefs.relayKey());
+        }
+        relaySwitch.setOnCheckedChangeListener((v, on) -> {
+            Prefs.setRelayUrl(relayUrl.getText().toString());
+            Prefs.setRelayKey(relayKey.getText().toString());
+            if (on) startService(new Intent(this, RelayService.class));
+            else stopService(new Intent(this, RelayService.class));
+            render();
+        });
 
         apiSwitch.setOnCheckedChangeListener((v, on) -> {
             if (on) startService(new Intent(this, ApiService.class));
@@ -126,6 +142,9 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         Journal.removeListener(refresh);
+        Prefs.setRelayUrl(relayUrl.getText().toString());
+        String k = relayKey.getText().toString().trim();
+        if (!k.isEmpty()) Prefs.setRelayKey(k);
         super.onPause();
     }
 
@@ -250,7 +269,20 @@ public class MainActivity extends Activity {
             setupWarn.setText(sb.toString());
         }
         renderApi();
+        renderRelay();
         renderRuns();
+    }
+
+    private void renderRelay() {
+        boolean on = Relay.running();
+        if (relaySwitch.isChecked() != on) relaySwitch.setChecked(on);
+        if (on) {
+            relayHint.setText(Relay.connected()
+                    ? "Connected to " + Prefs.relayUrl().replace("https://", "") + ". An AI with the relay key can drive this phone now."
+                    : "Dialling " + Prefs.relayUrl().replace("https://", "") + (Relay.lastError().isEmpty() ? "" : " (" + Relay.lastError() + ")"));
+        } else {
+            relayHint.setText("Off. Turn it on once and the phone stays reachable from anywhere, on mobile data too.");
+        }
     }
 
     private void renderApi() {

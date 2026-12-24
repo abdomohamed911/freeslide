@@ -129,7 +129,7 @@ public final class HttpApi {
         }
     }
 
-    private static String route(Context ctx, String method, String path, String body) {
+    public static String route(Context ctx, String method, String path, String body) {
         Screen s = Screen.I;
         JSONObject in = new JSONObject();
         try {
