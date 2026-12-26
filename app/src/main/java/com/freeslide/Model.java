@@ -102,7 +102,9 @@ public final class Model {
                     return res;
                 }
                 last = model + ": " + a.reason;
-                if (!a.modelProblem) Prefs.markBad(model);
+                // A model that answered with an error, a 429 or a 5xx is busy, not broken: retrying it is
+                // cheap, and demoting it for an hour pushed every run onto a slower model.
+                if (a.modelProblem) Prefs.markBad(model);
                 if (a.modelProblem) break;
                 if (attempt < 2) {
                     long wait = a.retryAfterMs > 0 ? Math.min(a.retryAfterMs, 30000L) : (long) (900 * Math.pow(3, attempt));

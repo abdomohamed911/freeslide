@@ -164,8 +164,15 @@ public final class Actions {
         String result = run(svc, cmd, text, id, arg);
 
         if (acting && !result.startsWith("error") && !result.startsWith("blocked") && !result.startsWith("denied")) {
-            Screen.sleep(cmd.equals("open") ? 900 : 260);
+            // Wait for the screen to react instead of always sleeping: a tap usually lands in about
+            // a tenth of a second, and a flat 260ms per command added seconds to every task.
+            long deadline = System.currentTimeMillis() + (cmd.equals("open") ? 1200 : 700);
             String after = svc.signature();
+            while (System.currentTimeMillis() < deadline) {
+                if (before != null && !before.equals(after)) break;
+                Screen.sleep(80);
+                after = svc.signature();
+            }
             if (before != null && before.equals(after)) {
                 noChange++;
                 result = result + " (no change on screen)";

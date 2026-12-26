@@ -36,9 +36,10 @@ public final class Prefs {
      */
     public static final String[] GEMINI_CHAIN = {
             "gemini-3.5-flash-lite",
-            "gemini-4-hydrogen",
+            "gemini-3.1-flash-lite",
+            "gemini-3.6-flash",
             "gemini-helium",
-            "gemini-3.6-flash"
+            "gemini-4-hydrogen"
     };
 
     /** A model that just refused or timed out sits at the back of the queue for an hour. */

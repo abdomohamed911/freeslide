@@ -118,6 +118,7 @@ public final class Runner implements Runnable {
                 Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Prefs.maxSteps());
                 Overlay.showStatus(ctx(), "step " + step + " of " + Prefs.maxSteps());
 
+                final long tStep = System.currentTimeMillis();
                 final StringBuilder buf = new StringBuilder();
                 final int[] perTurn = {0};
                 Model.Result r = Model.send(msgs, new Model.Cb() {
@@ -173,6 +174,11 @@ public final class Runner implements Runnable {
                         tried.put(t, Actions.exec(t));
                     }
                 });
+
+                // Numbers the owner can read on screen: how long this step took and on which model.
+                long stepMs = System.currentTimeMillis() - tStep;
+                Journal.line("step " + step + ": " + (stepMs / 1000.0) + "s on "
+                        + (r.model == null || r.model.isEmpty() ? Prefs.model() : r.model));
 
                 if (stop) {
                     outcome = "stopped by the owner";
@@ -277,10 +283,28 @@ public final class Runner implements Runnable {
         return sb.toString();
     }
 
+    private static final int OLD_KEEP = 700;
+
+    /**
+     * Keeps the conversation small enough to answer fast. The newest two steps stay whole, older
+     * ones keep their first lines and lose the screen dump, which is what the model needed then
+     * and not now. Without this every step re-sent up to twelve full screens.
+     */
     private void trim() {
         while (msgs.size() > 12) {
             if (msgs.size() > 3) msgs.remove(2);
             else break;
+        }
+        int keepFrom = Math.max(2, msgs.size() - 2);
+        for (int i = 2; i < keepFrom; i++) {
+            Model.Msg m = msgs.get(i);
+            if (m.image != null) {
+                msgs.set(i, new Model.Msg(m.role, m.text, null));
+                continue;
+            }
+            if (m.text != null && m.text.length() > OLD_KEEP) {
+                msgs.set(i, new Model.Msg(m.role, m.text.substring(0, OLD_KEEP) + "\n(older step, cut)", null));
+            }
         }
     }
 }
