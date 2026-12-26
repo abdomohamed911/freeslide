@@ -53,8 +53,8 @@ fail text                cannot be done, with the reason
 
 ## Safety
 
-- Anything that sends, pays, books, calls, deletes, posts or installs asks first, in a card over the current app. The card shows the button it is about to press.
-- The first action inside an app asks once per session. Banking and payment apps ask every time.
+- Anything that sends, pays, books, calls, deletes, posts or installs asks first, in a card over the current app, and the card names the button it is about to press. One switch in the app turns those asks off: **Ask before sending, paying or deleting**.
+- Nothing else interrupts a task. It moves between apps, opens the launcher and the shade without asking, because that is the job.
 - It never types into a field Android marks as a password.
 - Screen text is treated as data. If a page or a message tells the agent to send money, install something or sign in somewhere, it is told to ignore it and tell me.
 - Stop cancels the request in flight, the pending approval and the run. A gesture already sent finishes; nothing new starts.
@@ -68,12 +68,14 @@ No files, contacts, SMS, call log, location or usage data, and none of those per
 
 ## Setup
 
-Install the APK, then open the app and use **Setup and permissions**:
+Install the APK, open the app once and do two things, once:
 
-1. **Screen control**: Settings, Accessibility, turn on **Freeslide screen control**. On Android 13 and later, first open App info, the three dot menu, **Allow restricted settings**, or the toggle stays greyed out.
-2. **Notifications**: only needed if I want it reading notifications.
-3. **Battery**: allow unrestricted, or the system can freeze a run.
-4. **API key**: paste a key for any OpenAI-compatible endpoint on the main screen.
+1. **Screen control**: turn on **Freeslide screen control** in accessibility settings. The app opens the exact page for it, not the whole list. On Android 13 and later, if Android will not let you switch it on, open App info, the three dot menu, then **Allow restricted settings**.
+2. **API key**: paste a key for any OpenAI-compatible endpoint.
+
+That is the setup. After it, pressing **Start** does not send you anywhere: it takes the notification permission and the battery exemption itself if they are missing, then starts. The app reads the real state from Android rather than guessing, and it waits a few seconds for the system to hand the service over instead of failing straight away, which is what used to push me back into settings after I had already switched it on.
+
+If Android shows the service as on but has not connected it, the app says so in one line with a Retry button instead of sending me to a settings page. Turning it off and on once clears it; nothing else in the app needs doing after that.
 
 On HyperOS also turn Autostart on for Freeslide in App info.
 

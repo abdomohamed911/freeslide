@@ -34,7 +34,7 @@ public class SetupActivity extends Activity {
         boolean screen = Setup.screenOn(this) && Screen.I != null;
         row("Screen control",
                 screen ? "on, this app can read the screen and tap"
-                        : "off. Android needs this before any task can run",
+                        : "off. Android needs this before any task can run. If Android will not let you switch it on, open App info, the three dot menu, then Allow restricted settings.",
                 screen ? null : "Turn on",
                 () -> Setup.openScreen(this),
                 screen);

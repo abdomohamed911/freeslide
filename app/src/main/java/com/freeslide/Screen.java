@@ -1,6 +1,7 @@
 package com.freeslide;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -56,7 +57,22 @@ public class Screen extends AccessibilityService {
     public void onServiceConnected() {
         super.onServiceConnected();
         I = this;
+        applyInfo();
+        // Some systems drop the connection right after the toggle; a second pass settles it.
+        main.postDelayed(this::applyInfo, 1200);
         Journal.line("screen control on");
+    }
+
+    private void applyInfo() {
+        try {
+            AccessibilityServiceInfo info = getServiceInfo();
+            if (info == null) return;
+            info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+                    | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+                    | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            setServiceInfo(info);
+        } catch (Throwable ignored) {
+        }
     }
 
     private static volatile String lastPkg = "";

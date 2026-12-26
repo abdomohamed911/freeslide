@@ -190,6 +190,22 @@ public final class Prefs {
         p().edit().putString("relay_key", v.trim()).apply();
     }
 
+    public static boolean askRisky() {
+        return p().getBoolean("ask_risky", true);
+    }
+
+    public static void setAskRisky(boolean v) {
+        p().edit().putBoolean("ask_risky", v).apply();
+    }
+
+    public static boolean askedBattery() {
+        return p().getBoolean("asked_battery", false);
+    }
+
+    public static void setAskedBattery(boolean v) {
+        p().edit().putBoolean("asked_battery", v).apply();
+    }
+
     public static boolean apiLan() {
         return p().getBoolean("api_lan", false);
     }

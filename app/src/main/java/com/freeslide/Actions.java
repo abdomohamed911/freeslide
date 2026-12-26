@@ -89,12 +89,7 @@ public final class Actions {
         if ("tap".equals(cmd) && id == 0 && SENDS.matcher(arg).find()) {
             return "confirm:that tap may send, pay, book, call or delete something";
         }
-        if ("open".equals(cmd) && !allowed.contains(arg)) {
-            return "confirm:open " + arg + " for the first time in this session";
-        }
-        if (!pkg.isEmpty() && !svc.isSystemSurface(pkg) && !allowed.contains(pkg)) {
-            return "confirm:act inside " + pkg + " for the first time in this session";
-        }
+        if (!Prefs.askRisky()) return null;
         for (String m : MONEY) {
             if (pkg.toLowerCase().contains(m)) {
                 return "confirm:" + pkg + " looks like a banking or payment app";

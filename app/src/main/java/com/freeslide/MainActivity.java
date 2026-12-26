@@ -36,12 +36,17 @@ public class MainActivity extends Activity {
     private Button start, stop, mic, save, test, setupBtn, setupRow;
     private TextView status, plan, log, chip, testResult, setupWarn, modelChip;
     private LinearLayout runs, setupCard;
-    private Switch apiSwitch, apiLan, relaySwitch;
+    private Switch apiSwitch, apiLan, relaySwitch, askRisky;
     private TextView apiToken, apiHint, relayHint;
     private Button apiNew;
     private EditText relayUrl, relayKey;
 
     private final Runnable refresh = this::render;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean pendingStart = false;
+    private boolean notifyAsked = false;
+    private boolean awaitingBattery = false;
+    private String pendingGoal = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -122,8 +127,22 @@ public class MainActivity extends Activity {
         save.setOnClickListener(v -> saveSettings());
         test.setOnClickListener(v -> runTest());
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
-        setupBtn.setOnClickListener(openSetup);
         setupRow.setOnClickListener(openSetup);
+        setupBtn.setOnClickListener(v -> {
+            if (!Prefs.hasKey()) {
+                startActivity(new Intent(this, SetupActivity.class));
+            } else if (!Setup.screenOn(this)) {
+                Setup.openScreenDetail(this);
+            } else if (!Setup.connected()) {
+                Journal.setState(Journal.State.IDLE, "Checking again...");
+                checkScreen(20);
+            } else {
+                startActivity(new Intent(this, SetupActivity.class));
+            }
+        });
+        askRisky = findViewById(R.id.askRisky);
+        askRisky.setChecked(Prefs.askRisky());
+        askRisky.setOnCheckedChangeListener((v, on) -> Prefs.setAskRisky(on));
 
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
@@ -136,6 +155,18 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Journal.addListener(refresh);
+        if (pendingStart && awaitingBattery) {
+            awaitingBattery = false;
+            permissionsThenStart();
+            return;
+        }
+        boolean quiet = Journal.state == Journal.State.IDLE || Journal.state == Journal.State.DONE
+                || Journal.state == Journal.State.FAILED || Journal.state == Journal.State.STOPPED;
+        if (quiet && Setup.screenOn(this) && !Setup.connected()) {
+            Journal.setState(Journal.State.IDLE, "Screen control is on, waiting for Android to connect it...");
+            checkScreen(20);
+            return;
+        }
         render();
     }
 
@@ -149,11 +180,11 @@ public class MainActivity extends Activity {
     }
 
     private void begin() {
-        String g = goal.getText().toString().trim();
         if (Journal.state == Journal.State.PAUSED && Runner.current() != null) {
             SessionService.resume(this);
             return;
         }
+        String g = goal.getText().toString().trim();
         if (g.isEmpty()) {
             Toast.makeText(this, "Write what you want it to do first.", Toast.LENGTH_SHORT).show();
             return;
@@ -163,16 +194,72 @@ public class MainActivity extends Activity {
             startActivity(new Intent(this, SetupActivity.class));
             return;
         }
-        if (!Setup.screenOn(this) || Screen.I == null) {
-            Toast.makeText(this, "Turn on Freeslide screen control first.", Toast.LENGTH_SHORT).show();
-            Setup.openScreen(this);
+        if (!Setup.screenOn(this)) {
+            // Only when it is really off. The setup screen says so in one line.
+            Journal.setState(Journal.State.IDLE, "Screen control is off. Turn it on once, then press Start.");
+            startActivity(new Intent(this, SetupActivity.class));
             return;
         }
         InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (im != null) im.hideSoftInputFromWindow(goal.getWindowToken(), 0);
-        Journal.clear();
-        SessionService.start(this, g);
-        render();
+        pendingGoal = g;
+        permissionsThenStart();
+    }
+
+    /** Everything the run needs, taken here, so nothing stops it in the middle. */
+    private void permissionsThenStart() {
+        if (Build.VERSION.SDK_INT >= 33 && !notifyAsked
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            notifyAsked = true;
+            pendingStart = true;
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
+            return;
+        }
+        if (!Setup.batteryFree(this) && !Prefs.askedBattery()) {
+            Prefs.setAskedBattery(true);
+            awaitingBattery = true;
+            pendingStart = true;
+            Setup.askBattery(this);
+            return;
+        }
+        startWhenReady(24);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] granted) {
+        super.onRequestPermissionsResult(code, perms, granted);
+        if (code == REQ_NOTIFY && pendingStart) {
+            pendingStart = false;
+            permissionsThenStart();
+        }
+    }
+
+    /** Android hands the service over a moment after the toggle, so wait instead of sending him back. */
+    private void startWhenReady(int tries) {
+        if (Setup.connected()) {
+            pendingStart = false;
+            Journal.clear();
+            SessionService.start(this, pendingGoal);
+            render();
+            return;
+        }
+        if (tries <= 0 || !Setup.screenOn(this)) {
+            pendingStart = false;
+            Journal.setState(Journal.State.IDLE,
+                    "Screen control is on but Android has not connected it. Tap Retry, or turn it off and on once.");
+            render();
+            return;
+        }
+        handler.postDelayed(() -> startWhenReady(tries - 1), 250);
+    }
+
+    /** Re-checks for a few seconds, then redraws. Used by Retry and when coming back from Settings. */
+    private void checkScreen(final int tries) {
+        if (Setup.connected() || tries <= 0 || !Setup.screenOn(this)) {
+            render();
+            return;
+        }
+        handler.postDelayed(() -> checkScreen(tries - 1), 250);
     }
 
     private void speak() {
@@ -260,13 +347,21 @@ public class MainActivity extends Activity {
         start.setEnabled(!busy);
         stop.setEnabled(busy || s == Journal.State.PAUSED);
 
-        boolean ok = Setup.screenOn(this) && Prefs.hasKey();
-        setupCard.setVisibility(ok ? View.GONE : View.VISIBLE);
-        if (!ok) {
+        boolean on = Setup.screenOn(this);
+        boolean live = Setup.connected();
+        boolean key = Prefs.hasKey();
+        boolean need = !on || !live || !key;
+        setupCard.setVisibility(need ? View.VISIBLE : View.GONE);
+        if (need) {
             StringBuilder sb = new StringBuilder();
-            if (!Setup.screenOn(this)) sb.append("Screen control is off.");
-            if (!Prefs.hasKey()) sb.append(sb.length() > 0 ? " " : "").append("No API key saved.");
-            setupWarn.setText(sb.toString());
+            if (!key) sb.append("No API key saved. ");
+            if (!on) {
+                sb.append("Screen control is off. Turn it on once and come back; the app picks it up by itself.");
+            } else if (!live) {
+                sb.append("Screen control is on but Android has not connected it yet. Tap Retry, or turn it off and on once.");
+            }
+            setupWarn.setText(sb.toString().trim());
+            setupBtn.setText(!on ? "Turn on" : (!live ? "Retry" : "Setup"));
         }
         renderApi();
         renderRelay();
