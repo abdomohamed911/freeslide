@@ -49,8 +49,8 @@ public class Screen extends AccessibilityService {
     private final List<AccessibilityNodeInfo> nodes = new ArrayList<>();
     private final List<String> labels = new ArrayList<>();
 
-    private static final int MAX_ELEMENTS = 90;
-    private static final int MAX_CHARS = 5200;
+    private static final int MAX_ELEMENTS = 120;
+    private static final int MAX_CHARS = 7000;
     private static final int MAX_DEPTH = 12;
 
     @Override

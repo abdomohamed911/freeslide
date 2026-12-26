@@ -14,7 +14,7 @@ public final class Runner implements Runnable {
     public static volatile boolean running = false;
     private static volatile Runner current;
 
-    private static final int PER_TURN = 6;
+    private static final int PER_TURN = 3;
 
     private final String goal;
     private final List<Model.Msg> msgs = new ArrayList<>();
@@ -24,6 +24,8 @@ public final class Runner implements Runnable {
     private int blanks = 0;
     private byte[] shot = null;
     private final java.util.Map<String, String> tried = new java.util.HashMap<>();
+    /** Every command this task has run, oldest first, with a one line result. */
+    private final java.util.List<String> ledger = new java.util.ArrayList<>();
 
     private static final String SYSTEM =
             "You are Freeslide, an agent that operates the owner's own Android phone. You work only by writing commands, "
@@ -52,7 +54,12 @@ public final class Runner implements Runnable {
                     + "How to work:\n"
                     + "- The screen below is the phone right now. It lists elements as #N. Use press N rather than tap X Y: "
                     + "numbers point at real controls, coordinates drift.\n"
-                    + "- Write at most four commands, then stop. You get the screen back after them, with what each one did.\n"
+                    + "- Write at most three commands, then stop. You cannot see what a command did before you write the next one, "
+                    + "so keep it short: one press, then look. You get the screen back after them, with what each one did.\n"
+                    + "- Most apps have a search field. Typing the name of the setting you want into it is faster and far more "
+                    + "reliable than walking down menus. In Android Settings the search field is at the top.\n"
+                    + "- Read the list of everything you have run so far. If you see the same command twice, or the same screen "
+                    + "coming back, do not run it again: change approach or write fail and say what is blocking you.\n"
                     + "- If a result says \"no change on screen\" the phone did not react. Do not repeat that command. Read the "
                     + "screen and pick a different element.\n"
                     + "- If the same idea fails twice, change approach: scroll to find the control, use the app's own search, "
@@ -171,7 +178,12 @@ public final class Runner implements Runnable {
                             return;
                         }
                         perTurn[0]++;
-                        tried.put(t, Actions.exec(t));
+                        String res = Actions.exec(t);
+                        tried.put(t, res);
+                        String short1 = res == null ? "" : res.replace('\n', ' ');
+                        if (short1.length() > 90) short1 = short1.substring(0, 90);
+                        ledger.add(t + " -> " + short1);
+                        if (ledger.size() > 40) ledger.remove(0);
                     }
                 });
 
@@ -279,6 +291,16 @@ public final class Runner implements Runnable {
             sb.append("stuck: the last ").append(Actions.noChange).append(" actions changed nothing on screen. ")
                     .append("Change approach now: scroll to find the control, use the app's own search, go back, ")
                     .append("or open the app again. Do not repeat what you already tried.\n");
+        }
+        if (!ledger.isEmpty()) {
+            sb.append("everything you have run so far, newest last:\n");
+            int from = Math.max(0, ledger.size() - 14);
+            for (int i = from; i < ledger.size(); i++) sb.append("- ").append(ledger.get(i)).append('\n');
+        }
+        if (step >= Prefs.maxSteps() - 8) {
+            sb.append("you are near the step limit (").append(step).append(" of ").append(Prefs.maxSteps())
+                    .append("). If the task is not nearly done, stop and write fail with what is blocking you, ")
+                    .append("or write done if it is finished.\n");
         }
         return sb.toString();
     }

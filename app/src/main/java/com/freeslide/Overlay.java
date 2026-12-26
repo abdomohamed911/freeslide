@@ -36,11 +36,18 @@ public final class Overlay {
         return Color.parseColor(hex);
     }
 
-    private static boolean ensure(Context ctx) {
+    private static long lastFailAt = 0;
+    private static boolean failLogged = false;
+
+    private static boolean ensure(Context given) {
         if (root != null) return true;
+        // TYPE_ACCESSIBILITY_OVERLAY can only be added by the accessibility service itself. Adding it
+        // from the task service threw BadTokenException on every journal line.
+        final Context ctx = Screen.I != null ? Screen.I : given;
         android.view.WindowManager wm = (android.view.WindowManager)
                 ctx.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return false;
+        if (lastFailAt > 0 && System.currentTimeMillis() - lastFailAt < 15000) return false;
 
         LinearLayout box = new LinearLayout(ctx);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -124,7 +131,12 @@ public final class Overlay {
         try {
             wm.addView(box, lp);
         } catch (Throwable t) {
-            Journal.line("overlay unavailable: " + t.getClass().getSimpleName());
+            lastFailAt = System.currentTimeMillis();
+            if (!failLogged) {
+                failLogged = true;
+                Journal.line("overlay unavailable: " + t.getClass().getSimpleName()
+                        + " (the card is skipped, the task carries on)");
+            }
             return false;
         }
         root = box;
