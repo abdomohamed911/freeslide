@@ -54,13 +54,27 @@ public class Screen extends AccessibilityService {
     private static final int MAX_DEPTH = 12;
 
     @Override
+    public void onCreate() {
+        super.onCreate();
+        Crash.install(this);
+    }
+
+    @Override
     public void onServiceConnected() {
-        super.onServiceConnected();
-        I = this;
-        applyInfo();
-        // Some systems drop the connection right after the toggle; a second pass settles it.
-        main.postDelayed(this::applyInfo, 1200);
-        Journal.line("screen control on");
+        try {
+            super.onServiceConnected();
+            I = this;
+            applyInfo();
+            // Some systems drop the connection right after the toggle; a second pass settles it.
+            main.postDelayed(this::applyInfo, 1200);
+            Journal.line("screen control on");
+        } catch (Throwable t) {
+            // Never let this throw: Android marks a service that throws here as malfunctioning and
+            // will not hand it over again until the owner toggles it off and on.
+            I = this;
+            Crash.record(this, t);
+            Journal.line("screen control started with an error: " + Crash.firstLine(t));
+        }
     }
 
     private void applyInfo() {

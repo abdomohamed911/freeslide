@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Prefs.init(this);
+        Crash.install(this);
         setContentView(R.layout.activity_main);
 
         goal = findViewById(R.id.goal);
@@ -140,11 +141,15 @@ public class MainActivity extends Activity {
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
         setupRow.setOnClickListener(openSetup);
         setupBtn.setOnClickListener(v -> {
+            int sc = Setup.state(this);
             if (!Prefs.hasKey()) {
                 startActivity(new Intent(this, SetupActivity.class));
-            } else if (!Setup.screenOn(this)) {
+            } else if (sc == Setup.REFUSED) {
+                Setup.openAppInfo(this);
+            } else if (sc == Setup.OFF) {
                 Setup.openScreenDetail(this);
-            } else if (!Setup.connected()) {
+            } else if (sc == Setup.STARTING) {
+                Crash.clear(this);
                 Journal.setState(Journal.State.IDLE, "Checking again...");
                 checkScreen(20);
             } else {
@@ -174,7 +179,7 @@ public class MainActivity extends Activity {
         boolean quiet = Journal.state == Journal.State.IDLE || Journal.state == Journal.State.DONE
                 || Journal.state == Journal.State.FAILED || Journal.state == Journal.State.STOPPED;
         if (quiet && Setup.screenOn(this) && !Setup.connected()) {
-            Journal.setState(Journal.State.IDLE, "Screen control is on, waiting for Android to connect it...");
+            Journal.setState(Journal.State.IDLE, Setup.explain(this));
             checkScreen(20);
             return;
         }
@@ -256,8 +261,7 @@ public class MainActivity extends Activity {
         }
         if (tries <= 0 || !Setup.screenOn(this)) {
             pendingStart = false;
-            Journal.setState(Journal.State.IDLE,
-                    "Screen control is on but Android has not connected it. Tap Retry, or turn it off and on once.");
+            Journal.setState(Journal.State.IDLE, Setup.explain(this));
             render();
             return;
         }
@@ -358,21 +362,21 @@ public class MainActivity extends Activity {
         start.setEnabled(!busy);
         stop.setEnabled(busy || s == Journal.State.PAUSED);
 
-        boolean on = Setup.screenOn(this);
-        boolean live = Setup.connected();
+        int sc = Setup.state(this);
+        boolean on = sc != Setup.OFF;
+        boolean live = sc == Setup.LIVE;
         boolean key = Prefs.hasKey();
         boolean need = !on || !live || !key;
         setupCard.setVisibility(need ? View.VISIBLE : View.GONE);
         if (need) {
             StringBuilder sb = new StringBuilder();
             if (!key) sb.append("No API key saved. ");
-            if (!on) {
-                sb.append("Screen control is off. Turn it on once and come back; the app picks it up by itself.");
-            } else if (!live) {
-                sb.append("Screen control is on but Android has not connected it yet. Tap Retry, or turn it off and on once.");
-            }
+            if (sc != Setup.LIVE) sb.append(Setup.explain(this));
+            sb.append("\n").append(Setup.diagnostic(this));
+            String last = Crash.last(this);
+            if (!last.isEmpty()) sb.append("\nLast error: ").append(last);
             setupWarn.setText(sb.toString().trim());
-            setupBtn.setText(!on ? "Turn on" : (!live ? "Retry" : "Setup"));
+            setupBtn.setText(sc == Setup.REFUSED ? "App info" : (sc == Setup.OFF ? "Turn on" : (sc == Setup.STARTING ? "Retry" : "Setup")));
         }
         renderApi();
         renderRelay();
