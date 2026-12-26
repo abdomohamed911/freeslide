@@ -170,3 +170,20 @@ Google prohibits using the accessibility API for an app that plans and executes 
 ## Limits
 
 Apps that block accessibility (most banking apps, DRM video, some games) cannot be read. Nothing inside another app's private storage. The screen has to be on and unlocked. HyperOS can still kill the service if Autostart is off.
+
+## Signing
+
+Every build has to be signed with the same key, or Android refuses to install the new one over
+the old one ("package conflicts with an existing package"). The keystore is not in this repo on
+purpose: a signing key in a public repo lets anyone publish an update that Android accepts as this
+app. Keep it next to the checkout at `../signing/freeslide.jks`, or point `FREESLIDE_KEYSTORE` at
+it. `build.sh` refuses to build without it.
+
+The certificate every release here is signed with, SHA-256:
+
+```
+7de1c1370c4618ae3a104c4be64d5f075fa39661cdd3d5a1e2c7d3b1a92cee19
+```
+
+Check any APK against it with `apksigner verify --print-certs <file>.apk`. A build with a
+different digest will not install over the last one.

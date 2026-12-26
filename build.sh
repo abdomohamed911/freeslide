@@ -60,11 +60,21 @@ find "$OUT/classes" -name '*.class' > "$OUT/classes.txt"
 python3 tools/adddex.py "$OUT"
 
 echo "sign"
-[ -f debug.keystore ] || keytool -genkeypair -keystore debug.keystore -storepass android -keypass android \
-  -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
+# One keystore for the life of the app, so every build installs over the last one.
+# It is deliberately outside the repo: a signing key in a public repo lets anyone publish an
+# update that Android will accept as this app. Point FREESLIDE_KEYSTORE at it, or keep it at
+# ../signing/freeslide.jks next to the checkout.
+KEYSTORE="${FREESLIDE_KEYSTORE:-$PWD/../signing/freeslide.jks}"
+if [ ! -f "$KEYSTORE" ]; then
+  echo "no keystore at $KEYSTORE" >&2
+  echo "make one once and keep it, then set FREESLIDE_KEYSTORE" >&2
+  exit 1
+fi
+KS_ALIAS="${FREESLIDE_KEY_ALIAS:-androiddebugkey}"
+keytool -list -keystore "$KEYSTORE" -storepass android 2>/dev/null | grep -q "$KS_ALIAS" || KS_ALIAS=freeslide
 "$BT/zipalign" -f 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
-"$BT/apksigner" sign --ks debug.keystore --ks-pass pass:android --key-pass pass:android \
-  --ks-key-alias androiddebugkey --out "$OUT/$NAME" "$OUT/aligned.apk"
+"$BT/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android --key-pass pass:android \
+  --ks-key-alias "$KS_ALIAS" --out "$OUT/$NAME" "$OUT/aligned.apk"
 "$BT/apksigner" verify "$OUT/$NAME"
 
 echo
