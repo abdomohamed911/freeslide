@@ -26,6 +26,9 @@ public final class Runner implements Runnable {
     private final java.util.Map<String, String> tried = new java.util.HashMap<>();
     /** Every command this task has run, oldest first, with a one line result. */
     private final java.util.List<String> ledger = new java.util.ArrayList<>();
+    /** For progress detection: the same screen coming back means nothing is happening. */
+    private String lastSig = "";
+    private int sameSig = 0;
 
     private static final String SYSTEM =
             "You are Freeslide, an agent that operates the owner's own Android phone. You work only by writing commands, "
@@ -108,13 +111,14 @@ public final class Runner implements Runnable {
         msgs.add(new Model.Msg("user", "TASK: " + goal, null));
         try {
             while (!stop) {
-                if (step >= Prefs.maxSteps()) {
-                    outcome = "stopped at the step limit";
+                if (Prefs.maxSteps() > 0 && step >= Prefs.maxSteps()) {
+                    outcome = "stopped at the runaway ceiling of " + Prefs.maxSteps()
+                            + " steps. Raise it or turn it off in Setup.";
                     end = Journal.State.FAILED;
                     break;
                 }
-                if (System.currentTimeMillis() - t0 > Prefs.maxMinutes() * 60000L) {
-                    outcome = "stopped at the time limit";
+                if (Prefs.maxMinutes() > 0 && System.currentTimeMillis() - t0 > Prefs.maxMinutes() * 60000L) {
+                    outcome = "stopped at the time ceiling of " + Prefs.maxMinutes() + " minutes.";
                     end = Journal.State.FAILED;
                     break;
                 }
@@ -123,7 +127,7 @@ public final class Runner implements Runnable {
                 msgs.add(new Model.Msg("user", observation(t0), shot));
                 shot = null;
                 Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Prefs.maxSteps());
-                Overlay.showStatus(ctx(), "step " + step + " of " + Prefs.maxSteps());
+                Overlay.showStatus(ctx(), Prefs.maxSteps() > 0 ? "step " + step + " of " + Prefs.maxSteps() : "step " + step);
 
                 final long tStep = System.currentTimeMillis();
                 final StringBuilder buf = new StringBuilder();
@@ -191,6 +195,30 @@ public final class Runner implements Runnable {
                 long stepMs = System.currentTimeMillis() - tStep;
                 Journal.line("step " + step + ": " + (stepMs / 1000.0) + "s on "
                         + (r.model == null || r.model.isEmpty() ? Prefs.model() : r.model));
+
+                // Progress, not a step count, is what ends a run.
+                Screen sc = Screen.I;
+                if (sc != null) {
+                    String sig = sc.signature();
+                    if (sig != null && sig.equals(lastSig)) {
+                        sameSig++;
+                    } else {
+                        sameSig = 0;
+                        lastSig = sig;
+                    }
+                }
+                if (sameSig >= 4) {
+                    outcome = "stopped: no progress. The screen stayed the same for " + (sameSig + 1)
+                            + " steps in a row, so the task cannot be done this way.";
+                    end = Journal.State.FAILED;
+                    break;
+                }
+                if (Actions.noChange >= 5) {
+                    outcome = "stopped: no progress. " + Actions.noChange
+                            + " actions in a row changed nothing on screen.";
+                    end = Journal.State.FAILED;
+                    break;
+                }
 
                 if (stop) {
                     outcome = "stopped by the owner";
@@ -278,7 +306,8 @@ public final class Runner implements Runnable {
         Screen s = Screen.I;
         StringBuilder sb = new StringBuilder();
         long secs = (System.currentTimeMillis() - t0) / 1000;
-        sb.append("step ").append(step).append(" of ").append(Prefs.maxSteps());
+        sb.append("step ").append(step);
+        if (Prefs.maxSteps() > 0) sb.append(" of ").append(Prefs.maxSteps());
         sb.append(" | app: ").append(s == null ? "screen control off" : s.frontPackage());
         if (s != null) sb.append(" | screen ").append(s.screenSize());
         sb.append(" | ").append(secs).append("s into the task\n");
@@ -297,7 +326,7 @@ public final class Runner implements Runnable {
             int from = Math.max(0, ledger.size() - 14);
             for (int i = from; i < ledger.size(); i++) sb.append("- ").append(ledger.get(i)).append('\n');
         }
-        if (step >= Prefs.maxSteps() - 8) {
+        if (Prefs.maxSteps() > 0 && step >= Prefs.maxSteps() - 8) {
             sb.append("you are near the step limit (").append(step).append(" of ").append(Prefs.maxSteps())
                     .append("). If the task is not nearly done, stop and write fail with what is blocking you, ")
                     .append("or write done if it is finished.\n");

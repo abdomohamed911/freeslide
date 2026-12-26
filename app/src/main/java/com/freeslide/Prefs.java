@@ -141,12 +141,22 @@ public final class Prefs {
         p().edit().putString("last_good", m).apply();
     }
 
+    /** The runaway ceiling. 0 means no ceiling at all: the run goes until the task is done or it stops itself. */
     public static int maxSteps() {
-        return p().getInt("max_steps", 60);
+        return p().getInt("max_steps", 400);
     }
 
+    public static void setMaxSteps(int v) {
+        p().edit().putInt("max_steps", Math.max(0, v)).apply();
+    }
+
+    /** The other half of the runaway guard, in minutes. 0 means no time ceiling. */
     public static int maxMinutes() {
-        return p().getInt("max_minutes", 12);
+        return p().getInt("max_minutes", 0);
+    }
+
+    public static void setMaxMinutes(int v) {
+        p().edit().putInt("max_minutes", Math.max(0, v)).apply();
     }
 
     public static String apiToken() {

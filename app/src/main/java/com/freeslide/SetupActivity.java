@@ -61,6 +61,13 @@ public class SetupActivity extends Activity {
                         : "not set. Paste a key on the main screen",
                 null, null, key);
 
+        int cap = Prefs.maxSteps();
+        row("Runaway ceiling",
+                cap == 0
+                        ? "off. A task runs until it is finished or until it stops itself for making no progress. Stop is the brake."
+                        : cap + " steps, a guard only. A task usually stops earlier, on its own, when it stops making progress. Each step is one model call, so a runaway run spends your quota.",
+                "Change", () -> askCeiling(), true);
+
         row("App info",
                 "Autostart and battery live here on HyperOS. Turn Autostart on.",
                 "Open", () -> Setup.openAppInfo(this), true);
@@ -68,6 +75,29 @@ public class SetupActivity extends Activity {
         row("Screen on",
                 "A task needs the screen on and unlocked. Locking the phone stops it.",
                 null, null, true);
+    }
+
+    private void askCeiling() {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        in.setText(String.valueOf(Prefs.maxSteps()));
+        in.setHint("0 turns it off");
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Runaway ceiling")
+                .setMessage("A task stops on its own when it stops making progress: the same screen for four steps, "
+                        + "or five actions in a row that change nothing. This number is the hard guard on top of that, "
+                        + "for when something goes wrong. 0 removes it. Every step is one model call, so on a free key a "
+                        + "long run uses up the daily allowance.")
+                .setView(in)
+                .setPositiveButton("Save", (d, w) -> {
+                    try {
+                        Prefs.setMaxSteps(Integer.parseInt(in.getText().toString().trim()));
+                    } catch (Throwable ignored) {
+                    }
+                    build();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void row(String title, String state, String action, Runnable onClick, boolean good) {
