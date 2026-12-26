@@ -1,0 +1,146 @@
+package com.freeslide;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * A second, small opinion on the fastest model in the list. It answers three bounded questions
+ * and nothing else: is the task done, is this next action risky, has the plan gone stale. It never
+ * rewrites the plan, it runs off to the side while the planner is thinking, and if it fails the run
+ * carries on without it.
+ */
+public final class Decider {
+
+    public static final class Say {
+        public final int step;
+        public final boolean done;
+        public final boolean risky;
+        public final boolean stale;
+        public final String why;
+
+        Say(int step, boolean done, boolean risky, boolean stale, String why) {
+            this.step = step;
+            this.done = done;
+            this.risky = risky;
+            this.stale = stale;
+            this.why = why == null ? "" : why;
+        }
+    }
+
+    private static final ExecutorService EX = Executors.newSingleThreadExecutor();
+    private static volatile Say latest;
+    private static volatile int fails = 0;
+    private static volatile long offUntil = 0;
+
+    private static final String PROMPT =
+            "You answer three questions about an Android phone task. Answer with one JSON object and nothing else, "
+                    + "no prose, no code fence: {\"done\":true|false,\"risky\":true|false,\"stale\":true|false,\"why\":\"six words at most\"}. "
+                    + "done: is the task in the goal finished, judging only from the screen shown? "
+                    + "risky: would the next action spend money, send a message, delete something, or change a system setting? "
+                    + "stale: does the screen have nothing to do with the goal?";
+
+    public static boolean on() {
+        return Prefs.decider() && System.currentTimeMillis() > offUntil;
+    }
+
+    public static Say forStep(int step) {
+        Say s = latest;
+        return s != null && s.step == step ? s : null;
+    }
+
+    /** Fire and forget: the answer is picked up at the start of the next step. */
+    public static void ask(Context c, final int step, final String goal, final String screen, final String commands) {
+        if (!on()) return;
+        final String base = Prefs.baseUrl();
+        final String key = Prefs.apiKey();
+        List<String> chain = Prefs.chain();
+        final String model = chain.isEmpty() ? Prefs.model() : chain.get(0);
+        EX.submit(() -> {
+            try {
+                Say s = call(base, key, model, step, goal, screen, commands);
+                if (s != null) {
+                    latest = s;
+                    fails = 0;
+                }
+            } catch (Throwable t) {
+                fails++;
+                // Three failures in a row and it steps aside for ten minutes: the run matters more.
+                if (fails >= 3) {
+                    offUntil = System.currentTimeMillis() + 10 * 60 * 1000L;
+                    Journal.line("second opinion is resting: " + t.getClass().getSimpleName());
+                }
+            }
+        });
+    }
+
+    private static Say call(String base, String key, String model, int step, String goal, String screen, String commands)
+            throws Exception {
+        JSONObject body = new JSONObject();
+        body.put("model", model);
+        body.put("stream", false);
+        body.put("max_tokens", 60);
+        JSONArray msgs = new JSONArray();
+        msgs.put(new JSONObject().put("role", "system").put("content", PROMPT));
+        msgs.put(new JSONObject().put("role", "user").put("content",
+                "goal: " + cut(goal, 300)
+                        + "\nscreen: " + cut(screen, 900)
+                        + "\ncommands just run: " + cut(commands, 300)));
+        body.put("messages", msgs);
+
+        HttpURLConnection conn = (HttpURLConnection) new URL(base + "/chat/completions").openConnection();
+        try {
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(8000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json");
+            conn.setRequestProperty("Authorization", "Bearer " + key);
+            byte[] payload = body.toString().getBytes("UTF-8");
+            OutputStream os = conn.getOutputStream();
+            os.write(payload);
+            os.flush();
+            os.close();
+            int code = conn.getResponseCode();
+            if (code < 200 || code > 299) throw new IllegalStateException("HTTP " + code);
+            InputStream in = conn.getInputStream();
+            StringBuilder sb = new StringBuilder();
+            BufferedReader r = new BufferedReader(new InputStreamReader(in, "UTF-8"));
+            String line;
+            while ((line = r.readLine()) != null) sb.append(line);
+            r.close();
+            return parse(step, sb.toString());
+        } finally {
+            conn.disconnect();
+        }
+    }
+
+    private static Say parse(int step, String raw) {
+        int a = raw.indexOf('{');
+        int b = raw.lastIndexOf('}');
+        if (a < 0 || b <= a) return null;
+        try {
+            JSONObject o = new JSONObject(raw.substring(a, b + 1));
+            return new Say(step, o.optBoolean("done", false), o.optBoolean("risky", false),
+                    o.optBoolean("stale", false), o.optString("why", ""));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static String cut(String s, int n) {
+        if (s == null) return "";
+        return s.length() <= n ? s : s.substring(0, n);
+    }
+}

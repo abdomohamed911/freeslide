@@ -68,6 +68,16 @@ public class SetupActivity extends Activity {
                         : cap + " steps, a guard only. A task usually stops earlier, on its own, when it stops making progress. Each step is one model call, so a runaway run spends your quota.",
                 "Change", () -> askCeiling(), true);
 
+        boolean dec = Prefs.decider();
+        row("Second opinion",
+                dec
+                        ? "on. One extra small call per step to the fastest model, answering only: is it done, is this risky, has it gone off track. It cannot rewrite the plan, and the run carries on if it fails. It doubles the requests a task makes."
+                        : "off. One request per step. Turning it on adds a second small request per step, and ends tasks that forget to say they are finished.",
+                "Change", () -> {
+                    Prefs.setDecider(!Prefs.decider());
+                    build();
+                }, dec);
+
         row("App info",
                 "Autostart and battery live here on HyperOS. Turn Autostart on.",
                 "Open", () -> Setup.openAppInfo(this), true);

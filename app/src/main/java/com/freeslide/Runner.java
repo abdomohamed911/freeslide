@@ -29,6 +29,8 @@ public final class Runner implements Runnable {
     /** For progress detection: the same screen coming back means nothing is happening. */
     private String lastSig = "";
     private int sameSig = 0;
+    /** What the second opinion wants the planner to know on the next step. */
+    private String hint = "";
 
     private static final String SYSTEM =
             "You are Freeslide, an agent that operates the owner's own Android phone. You work only by writing commands, "
@@ -124,6 +126,26 @@ public final class Runner implements Runnable {
                 }
                 step++;
                 Journal.step = step;
+
+                Decider.Say say = Decider.forStep(step - 1);
+                hint = "";
+                if (say != null) {
+                    if (say.done) {
+                        // Only end it on the second opinion when the planner is already stuck; otherwise
+                        // just tell it, so a wrong call cannot close a task that is still moving.
+                        if (blanks > 0 || sameSig >= 2 || Actions.noChange >= 1) {
+                            outcome = say.why.isEmpty() ? "done, according to the second opinion" : say.why;
+                            end = Journal.State.DONE;
+                            break;
+                        }
+                        hint = "the second opinion thinks the task is finished. If it is, write done now.\n";
+                    }
+                    if (say.stale) hint += "the second opinion says the screen has nothing to do with the task: go back to where the task starts.\n";
+                    if (say.risky) {
+                        Journal.line("second opinion: the next action may spend, send or delete");
+                        hint += "the second opinion flags the next action as risky. The app's own gate still applies.\n";
+                    }
+                }
                 msgs.add(new Model.Msg("user", observation(t0), shot));
                 shot = null;
                 Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Prefs.maxSteps());
@@ -261,6 +283,12 @@ public final class Runner implements Runnable {
                 } else {
                     blanks = 0;
                 }
+                // Off to the side, on the fastest model, while the planner is busy with the next step.
+                if (Decider.on()) {
+                    String tail = ledger.isEmpty() ? "" : ledger.get(ledger.size() - 1);
+                    String screenNow = Screen.I == null ? "" : Screen.I.frontPackage();
+                    Decider.ask(ctx(), step, goal, screenNow + " | " + Actions.OBS, tail);
+                }
                 if (Actions.noChange == 0) tried.clear();
                 if (Actions.pendingShot) {
                     Actions.pendingShot = false;
@@ -321,6 +349,7 @@ public final class Runner implements Runnable {
                     .append("Change approach now: scroll to find the control, use the app's own search, go back, ")
                     .append("or open the app again. Do not repeat what you already tried.\n");
         }
+        if (!hint.isEmpty()) sb.append(hint);
         if (!ledger.isEmpty()) {
             sb.append("everything you have run so far, newest last:\n");
             int from = Math.max(0, ledger.size() - 14);

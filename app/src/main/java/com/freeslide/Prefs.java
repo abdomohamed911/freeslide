@@ -141,6 +141,15 @@ public final class Prefs {
         p().edit().putString("last_good", m).apply();
     }
 
+    /** A second, small model that answers only: done, risky, stale. On unless the owner turns it off. */
+    public static boolean decider() {
+        return p().getBoolean("decider", true);
+    }
+
+    public static void setDecider(boolean v) {
+        p().edit().putBoolean("decider", v).apply();
+    }
+
     /** The runaway ceiling. 0 means no ceiling at all: the run goes until the task is done or it stops itself. */
     public static int maxSteps() {
         return p().getInt("max_steps", 400);

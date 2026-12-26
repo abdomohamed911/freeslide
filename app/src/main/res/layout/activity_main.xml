@@ -88,7 +88,7 @@
             <EditText
                 android:id="@+id/goal"
                 style="@style/Field"
-                android:hint="open Settings, turn on dark mode and tell me it is done"
+                android:hint="Type what you want it to do, then press Start"
                 android:minLines="3"
                 android:maxLines="6"
                 android:inputType="textMultiLine|textCapSentences"
@@ -105,7 +105,7 @@
                     style="@style/Btn"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="Speak" />
+                    android:text="Speak instead" />
 
                 <Button
                     android:id="@+id/start"
