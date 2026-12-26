@@ -37,7 +37,7 @@ public class MainActivity extends Activity {
     private TextView status, plan, log, chip, testResult, setupWarn, modelChip;
     private LinearLayout runs, setupCard;
     private Switch apiSwitch, apiLan, relaySwitch, askRisky;
-    private TextView apiToken, apiHint, relayHint;
+    private TextView apiToken, apiHint, relayHint, aiKeyView;
     private Button apiNew;
     private EditText relayUrl, relayKey;
 
@@ -83,6 +83,17 @@ public class MainActivity extends Activity {
         relayUrl = findViewById(R.id.relayUrl);
         relayKey = findViewById(R.id.relayKey);
         relayHint = findViewById(R.id.relayHint);
+        aiKeyView = findViewById(R.id.aiKeyView);
+        aiKeyView.setText(Prefs.aiKey());
+        findViewById(R.id.revoke).setOnClickListener(v -> {
+            Prefs.rotateAiKey();
+            stopService(new Intent(this, RelayService.class));
+            relaySwitch.setChecked(false);
+            aiKeyView.setText(Prefs.aiKey());
+            Journal.line("relay cut off and the AI key replaced");
+            Toast.makeText(this, "Cut off. The old key stops working, a new one is on screen.", Toast.LENGTH_LONG).show();
+            render();
+        });
         relayUrl.setText(Prefs.relayUrl());
         if (!Prefs.relayKey().isEmpty()) {
             relayKey.setText(Prefs.relayKey());
@@ -378,6 +389,7 @@ public class MainActivity extends Activity {
         } else {
             relayHint.setText("Off. Turn it on once and the phone stays reachable from anywhere, on mobile data too.");
         }
+        if (aiKeyView != null && !Prefs.aiKey().equals(aiKeyView.getText().toString())) aiKeyView.setText(Prefs.aiKey());
     }
 
     private void renderApi() {

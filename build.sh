@@ -35,7 +35,7 @@ fi
 ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 BT="$SDK/build-tools/35.0.0"
 OUT=build
-NAME=freeslide-1.4.0-debug.apk
+NAME=freeslide-1.5.0-debug.apk
 
 rm -rf "$OUT"
 mkdir -p "$OUT/res" "$OUT/gen" "$OUT/classes" "$OUT/dex"
@@ -48,7 +48,7 @@ echo "resources"
   "$OUT/res/resources.zip" \
   --java "$OUT/gen" \
   --min-sdk-version 30 --target-sdk-version 35 \
-  --version-code 5 --version-name 1.4.0
+  --version-code 6 --version-name 1.5.0
 
 echo "java"
 find app/src/main/java "$OUT/gen" -name '*.java' > "$OUT/sources.txt"

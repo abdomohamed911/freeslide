@@ -370,6 +370,34 @@
                 android:layout_marginTop="8dp"
                 android:textColor="@color/dim"
                 android:textSize="12sp" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Key an AI must present"
+                android:textColor="@color/dim"
+                android:textSize="11sp" />
+
+            <TextView
+                android:id="@+id/aiKeyView"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_row"
+                android:padding="10dp"
+                android:fontFamily="monospace"
+                android:textSize="11sp"
+                android:textColor="@color/text"
+                android:textIsSelectable="true" />
+
+            <Button
+                android:id="@+id/revoke"
+                style="@style/BtnDanger"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Revoke AI access" />
         </LinearLayout>
 
         <LinearLayout

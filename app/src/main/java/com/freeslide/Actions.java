@@ -25,6 +25,7 @@ public final class Actions {
     }
 
     private static final Set<String> allowed = new HashSet<>();
+    private static final Set<String> approvedCategories = new HashSet<>();
     private static boolean firstApp = true;
 
     private static final Pattern SENDS = Pattern.compile(
@@ -42,6 +43,7 @@ public final class Actions {
         count = 0;
         noChange = 0;
         allowed.clear();
+        approvedCategories.clear();
         firstApp = true;
     }
 
@@ -83,22 +85,15 @@ public final class Actions {
         if ("type".equals(cmd) && id > 0 && label.toLowerCase().contains("password")) {
             return "hard:element #" + id + " is a password field";
         }
-        if (("press".equals(cmd) || "long".equals(cmd)) && SENDS.matcher(label).find()) {
-            return "confirm:\"" + trim(label, 60) + "\" may send, pay, book, call or delete something";
+        boolean acts = cmd.equals("press") || cmd.equals("long") || cmd.equals("tap") || cmd.equals("type");
+        if (!acts) return null;
+        Guard.Decision d = Guard.check(label, pkg);
+        if (d.verdict == Guard.Verdict.OK) return null;
+        if (approvedCategories.contains(d.category)) return null;
+        if (!Prefs.askRisky()) {
+            return "hard:" + d.category + " is blocked (" + trim(d.what, 50) + ") and the ask switch is off";
         }
-        if ("tap".equals(cmd) && id == 0 && SENDS.matcher(arg).find()) {
-            return "confirm:that tap may send, pay, book, call or delete something";
-        }
-        if (!Prefs.askRisky()) return null;
-        for (String m : MONEY) {
-            if (pkg.toLowerCase().contains(m)) {
-                return "confirm:" + pkg + " looks like a banking or payment app";
-            }
-        }
-        if ("key".equals(cmd) && "lock".equals(arg.toLowerCase())) {
-            return "confirm:lock the screen now";
-        }
-        return null;
+        return "confirm:" + d.category + " (" + trim(d.what, 50) + "). Allow it for this session?";
     }
 
     private static String trim(String s, int n) {
@@ -145,6 +140,7 @@ public final class Actions {
                 return r;
             }
             String reason = g.substring(8);
+            String category = reason.contains(" (") ? reason.substring(0, reason.indexOf(" (")) : reason;
             if (!Runner.running) return "stopped";
             Overlay.showStatus(svc, "waiting for you");
             boolean ok = Overlay.confirm(svc, reason);
@@ -156,7 +152,7 @@ public final class Actions {
             }
             String pkg = svc.foreground();
             if (!pkg.isEmpty()) allowed.add(pkg);
-            if ("open".equals(cmd)) allowed.add(text);
+            approvedCategories.add(category);
             Overlay.showStatus(svc, "working");
         }
 

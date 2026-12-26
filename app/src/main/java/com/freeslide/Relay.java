@@ -107,6 +107,7 @@ public final class Relay {
             c.setConnectTimeout(20000);
             c.setReadTimeout(readTimeout);
             c.setRequestProperty("Authorization", "Bearer " + key);
+            c.setRequestProperty("X-Freeslide-AI", Prefs.aiKey());
             if (body != null) {
                 c.setDoOutput(true);
                 c.setRequestProperty("Content-Type", "application/json");

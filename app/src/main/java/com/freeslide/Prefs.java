@@ -172,6 +172,22 @@ public final class Prefs {
         return sb.toString();
     }
 
+    /** The key an AI must present. The phone is the authority: revoking it here cuts callers off. */
+    public static String aiKey() {
+        String k = p().getString("ai_key", "");
+        if (k == null || k.length() < 16) {
+            k = freshToken();
+            p().edit().putString("ai_key", k).apply();
+        }
+        return k;
+    }
+
+    public static String rotateAiKey() {
+        String k = freshToken();
+        p().edit().putString("ai_key", k).apply();
+        return k;
+    }
+
     public static String relayUrl() {
         String v = p().getString("relay_url", DEF_RELAY);
         return v == null ? DEF_RELAY : v.trim();

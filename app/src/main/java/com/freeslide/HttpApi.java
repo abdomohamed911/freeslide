@@ -161,6 +161,16 @@ public final class HttpApi {
                 else o.put("error", "screenshot failed, the screen may be off or locked");
                 return o.toString();
             }
+            String act = path.startsWith("/") ? path.substring(1) : path;
+            boolean presses = act.equals("press") || act.equals("long") || act.equals("type");
+            if (presses || act.equals("tap")) {
+                if (presses) s.dump();
+                String label = presses ? s.label(in.optInt("id", 0)) : "";
+                Guard.Decision d = Guard.check(label, s.foreground());
+                if (d.verdict != Guard.Verdict.OK) {
+                    return err("blocked: " + d.category + " (" + d.what + "). Nothing is watching this screen, so a headless call cannot do it. Run it as a task in the app, where it can ask.");
+                }
+            }
             if (path.equals("/tap")) return done("tap", s.tap(in.optInt("x"), in.optInt("y")));
             if (path.equals("/press")) return text(s.press(in.optInt("id"), false));
             if (path.equals("/long")) return text(s.press(in.optInt("id"), true));
