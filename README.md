@@ -68,9 +68,9 @@ fail text                cannot be done, with the reason
 
 ## What it sends
 
-Only the model request: the goal I typed, and - when a Tavily key is saved and the message is a question - that question to tavily.com so it can return the article links; otherwise the search query goes to Google News, Bing or Wikipedia.  the foreground package, the numbered screen with text cut to 80 characters and at most 90 elements, the result of the last commands, a screenshot only when the model asks for one, and the last notifications only when it asks for those.
+Only the model request: the goal I typed, the foreground package, the numbered screen with text cut to 80 characters and at most 90 elements, the result of the last commands, a screenshot only when the model asks for one, and the last notifications only when it asks for those.
 
-No files, contacts, SMS, call log, location or usage data, and none of those permissions are in the manifest. The key is stored encrypted with the Android keystore, goes in the `Authorization` header only, and is never logged.
+When the message is a question, the search query goes to Google News, Bing or Wikipedia, and to tavily.com instead when a Tavily key is saved. Nothing else leaves the phone for a search. No files, contacts, SMS, call log, location or usage data, and none of those permissions are in the manifest. The key is stored encrypted with the Android keystore, goes in the `Authorization` header only, and is never logged.
 
 ## Setup
 
