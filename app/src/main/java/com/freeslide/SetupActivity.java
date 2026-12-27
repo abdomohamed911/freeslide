@@ -21,6 +21,22 @@ public class SetupActivity extends Activity {
     private Button apiNew;
     private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
 
+    /** Notifications are how a question about "my last message" can be answered without opening anything. */
+    private void notifAccess() {
+        android.widget.TextView state = findViewById(R.id.notifState);
+        state.setText(NotifSvc.ready()
+                ? "Notifications: on. It can read what just arrived when you ask."
+                : "Notifications: off. Turn this on so it can read what just arrived when you ask.");
+        findViewById(R.id.notifAccess).setOnClickListener(v -> {
+            try {
+                startActivity(new android.content.Intent(android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+            } catch (Throwable t) {
+                android.widget.Toast.makeText(this, "This phone has no notification access screen.",
+                        android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
     /** One fixed task, so we can see whether the model answers in the shape the parser reads. */
     private void selfTest() {
         final android.widget.Button run = findViewById(R.id.testModel);
@@ -93,6 +109,7 @@ public class SetupActivity extends Activity {
         MainActivity.applyInsets(findViewById(R.id.root));
         rows = findViewById(R.id.rows);
         selfTest();
+        notifAccess();
         android.widget.Switch ask = findViewById(R.id.askRisky);
         ask.setChecked(Prefs.askRisky());
         ask.setOnCheckedChangeListener((v, on) -> Prefs.setAskRisky(on));

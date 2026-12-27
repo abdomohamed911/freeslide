@@ -44,6 +44,16 @@ public class NotifSvc extends NotificationListenerService {
         return I != null;
     }
 
+    /** The newest few, for answering a question about what just arrived. */
+    public static String digest(int n) {
+        synchronized (RECENT) {
+            if (RECENT.isEmpty()) return "(nothing yet)";
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < RECENT.size() && i < n; i++) sb.append(RECENT.get(i)).append('\n');
+            return sb.toString().trim();
+        }
+    }
+
     public static String dump() {
         synchronized (RECENT) {
             if (RECENT.isEmpty()) return "(no notifications read yet)";

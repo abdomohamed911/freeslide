@@ -41,6 +41,30 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp">
 
+            <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Access" />
+
+            <TextView
+                android:id="@+id/notifState"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:textColor="@color/dim"
+                android:textSize="12sp" />
+
+            <Button
+                android:id="@+id/notifAccess"
+                style="@style/Btn"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Notification access" />
+        </LinearLayout>
+
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp">
+
             <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Self test" />
 
             <TextView

@@ -111,6 +111,13 @@ public class MainActivity extends Activity {
                 render();
                 return;
             }
+            if (isJustFinished(open, t)) {
+                Chats.add(open, "agent", "That task finished a moment ago: " + Runner.lastDoneOutcome
+                        + ". If you want it again, say what should be different this time.");
+                goal.setText("");
+                render();
+                return;
+            }
             goal.setText("");
             boolean busy = Runner.running || Journal.state == Journal.State.RUNNING
                     || Journal.state == Journal.State.WAITING || Journal.state == Journal.State.PAUSED;
@@ -269,13 +276,33 @@ public class MainActivity extends Activity {
         return "Hi. Tell me what to do on the phone and I will do it.";
     }
 
+    /** The same task, in the same chat, right after it finished. */
+    private boolean isJustFinished(String chatId, String goal) {
+        if (Runner.lastDoneAt == 0) return false;
+        if (System.currentTimeMillis() - Runner.lastDoneAt > 5 * 60 * 1000L) return false;
+        if (!chatId.equals(Runner.lastDoneChat)) return false;
+        return goal.trim().equalsIgnoreCase(Runner.lastDoneGoal == null ? "" : Runner.lastDoneGoal.trim());
+    }
+
+    /** A question about messages or notifications gets the phone's own notifications in front of it. */
+    private static boolean wantsNotifications(String t) {
+        String l = t.toLowerCase(Locale.US);
+        return l.contains("message") || l.contains("notif") || l.contains("unread") || l.contains("check")
+                || l.contains("رسالة") || l.contains("اشعار") || l.contains("إشعار") || l.contains("رسايل");
+    }
+
     /** Asks the model whether this is a task or just talk, so a greeting never becomes a run. */
     private void think(final String chatId, final String t) {
         Journal.setState(Journal.State.IDLE, "reading that");
         render();
         new Thread(() -> {
-            final String facts = Device.facts(MainActivity.this);
-            final Model.Ask a = Model.triage(t, facts);
+            String f = Device.facts(MainActivity.this);
+            if (wantsNotifications(t)) {
+                f += NotifSvc.ready()
+                        ? "\nrecent notifications:\n" + NotifSvc.digest(6)
+                        : "\nnotification access is off, so notifications cannot be read right now.";
+            }
+            final Model.Ask a = Model.triage(t, f);
             if ("search".equals(a.kind)) {
                 runOnUiThread(() -> Journal.setState(Journal.State.IDLE, "looking it up"));
                 List<Web.Hit> hits = Web.search(a.query.isEmpty() ? t : a.query);
