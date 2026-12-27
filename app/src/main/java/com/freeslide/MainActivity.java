@@ -30,17 +30,18 @@ import java.util.Locale;
 
 public class MainActivity extends Activity {
 
-    private static final int REQ_SPEECH = 7;
+    private static final int REQ_MIC = 7;
     private static final int REQ_NOTIFY = 8;
 
     private EditText goal;
-    private Button send, stop, mic, setupBtn, setupRow;
-    private TextView status, plan, log, chip, setupWarn, modelChip;
-    private LinearLayout runs, setupCard, chatList, chatsList;
-    private android.widget.ScrollView chatScroll, chatsScroll;
-    private TextView chatTitle;
+    private Button send, stop, mic, setupBtn;
+    private TextView chip, setupWarn, chatTitle;
+    private LinearLayout setupCard, chatList, drawerChats;
+    private android.widget.ScrollView chatScroll;
+    private View drawer, scrim;
     private String chatLines = "";
-    private boolean showingChats = false;
+    private boolean drawerOpen = false;
+    private boolean thinking = false;
 
     private final Runnable refresh = this::render;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -57,37 +58,40 @@ public class MainActivity extends Activity {
         Chats.init(this);
         Crash.install(this);
         setContentView(R.layout.activity_main);
-        applyInsets(findViewById(R.id.root));
+        applyInsets(findViewById(R.id.content));
+        applyInsets(findViewById(R.id.drawer));
 
         goal = findViewById(R.id.goal);
         send = findViewById(R.id.send);
         chatList = findViewById(R.id.chatList);
         chatScroll = findViewById(R.id.chatScroll);
-        chatsList = findViewById(R.id.chatsList);
-        chatsScroll = findViewById(R.id.chatsScroll);
+        drawerChats = findViewById(R.id.drawerChats);
+        drawer = findViewById(R.id.drawer);
+        scrim = findViewById(R.id.scrim);
         chatTitle = findViewById(R.id.chatTitle);
-        chatTitle.setOnClickListener(v -> showChats(!showingChats));
-        findViewById(R.id.newChat).setOnClickListener(v -> {
-            Chats.newChat();
-            showChats(false);
-            render();
-        });
         stop = findViewById(R.id.stop);
         mic = findViewById(R.id.mic);
         setupBtn = findViewById(R.id.setupBtn);
-        setupRow = findViewById(R.id.setupRow);
-        status = findViewById(R.id.status);
-        plan = findViewById(R.id.plan);
-        log = findViewById(R.id.log);
         chip = findViewById(R.id.chip);
-        modelChip = findViewById(R.id.modelChip);
         setupWarn = findViewById(R.id.setupWarn);
-        runs = findViewById(R.id.runs);
         setupCard = findViewById(R.id.setupCard);
 
-        findViewById(R.id.tabChat).setOnClickListener(v -> showTab(true));
-        findViewById(R.id.tabLogs).setOnClickListener(v -> showTab(false));
-        findViewById(R.id.tabSettings).setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
+        drawer.post(() -> drawer.setTranslationX(-drawer.getWidth() - 40));
+        findViewById(R.id.menu).setOnClickListener(v -> openDrawer(true));
+        scrim.setOnClickListener(v -> openDrawer(false));
+        findViewById(R.id.newChat).setOnClickListener(v -> {
+            Chats.newChat();
+            openDrawer(false);
+            render();
+        });
+        findViewById(R.id.menuLogs).setOnClickListener(v -> {
+            openDrawer(false);
+            startActivity(new Intent(this, LogsActivity.class));
+        });
+        findViewById(R.id.menuSettings).setOnClickListener(v -> {
+            openDrawer(false);
+            startActivity(new Intent(this, SetupActivity.class));
+        });
 
         // One input, one button. It talks to a running task, or starts a new one.
         send.setOnClickListener(v -> {
@@ -116,9 +120,8 @@ public class MainActivity extends Activity {
             }
         });
         stop.setOnClickListener(v -> SessionService.stop(this));
-        mic.setOnClickListener(v -> speak());
+        mic.setOnClickListener(v -> talk());
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
-        setupRow.setOnClickListener(openSetup);
         setupBtn.setOnClickListener(v -> {
             int sc = Setup.state(this);
             if (!Prefs.hasKey()) {
@@ -167,10 +170,26 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
-    /** Chat is home. Logs is the same journal he had, one tab over. */
-    private void showTab(boolean chatTab) {
-        findViewById(R.id.chatSection).setVisibility(chatTab ? View.VISIBLE : View.GONE);
-        findViewById(R.id.logsSection).setVisibility(chatTab ? View.GONE : View.VISIBLE);
+    /** The drawer, the way ChatGPT does it: chats, then Logs and Settings as their own screens. */
+    private void openDrawer(boolean open) {
+        drawerOpen = open;
+        if (open) {
+            renderChats();
+            scrim.setVisibility(View.VISIBLE);
+            drawer.animate().translationX(0f).setDuration(180).start();
+        } else {
+            drawer.animate().translationX(-drawer.getWidth() - 40).setDuration(160).start();
+            scrim.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (drawerOpen) {
+            openDrawer(false);
+            return;
+        }
+        super.onBackPressed();
     }
 
     private void begin(String chatId, String g) {
@@ -318,41 +337,53 @@ public class MainActivity extends Activity {
         handler.postDelayed(() -> checkScreen(tries - 1), 250);
     }
 
-    private void speak() {
-        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(RecognizerIntent.EXTRA_PROMPT, "Say what to do on the phone");
-        i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toString());
-        try {
-            startActivityForResult(i, REQ_SPEECH);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(this, "This phone has no speech recogniser.", Toast.LENGTH_SHORT).show();
+    /** Speak inside the app: record here, let the model write what was said, put it in the box. */
+    private void talk() {
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+            return;
         }
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQ_SPEECH && resultCode == RESULT_OK && data != null) {
-            ArrayList<String> words = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (words != null && !words.isEmpty()) {
-                String said = words.get(0);
-                String already = goal.getText().toString().trim();
-                goal.setText(already.isEmpty() ? said : already + " " + said);
-                goal.setSelection(goal.getText().length());
+        if (Voice.recording()) {
+            final byte[] wav = Voice.stop();
+            mic.setText("Speak");
+            if (wav == null) {
+                Toast.makeText(this, "That was too short. Try again and speak for a second.", Toast.LENGTH_SHORT).show();
+                return;
             }
+            mic.setEnabled(false);
+            mic.setText("…");
+            new Thread(() -> {
+                final String said = Model.transcribe(wav);
+                runOnUiThread(() -> {
+                    mic.setEnabled(true);
+                    mic.setText("Speak");
+                    if (said == null || said.trim().isEmpty()) {
+                        Toast.makeText(this, "I could not hear that. Try again, or type it.", Toast.LENGTH_LONG).show();
+                        return;
+                    }
+                    goal.setText(said);
+                    goal.setSelection(goal.getText().length());
+                    goal.requestFocus();
+                });
+            }, "voice").start();
+            return;
         }
+        if (!Voice.start()) {
+            Toast.makeText(this, "The microphone did not open. Check the permission in Settings.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        mic.setText("Stop");
+        Toast.makeText(this, "Recording. Tap Stop when you are done.", Toast.LENGTH_SHORT).show();
     }
-
-
 
     private void render() {
         Journal.State s = Journal.state;
         chip.setText(label(s));
         Chats.Chat open = Chats.open();
-        chatTitle.setText(showingChats ? "Chats" : (open == null ? "Freeslide" : open.shownTitle()));
-        if (showingChats) renderChats();
-        else renderChat();
+        chatTitle.setText(open == null ? "Freeslide" : open.shownTitle());
+        renderChat();
+        if (drawerOpen) renderChats();
         int color;
         switch (s) {
             case RUNNING:
@@ -372,14 +403,6 @@ public class MainActivity extends Activity {
                 color = getColor(R.color.dim);
         }
         chip.setTextColor(color);
-        status.setText(Journal.status == null || Journal.status.isEmpty() ? "Nothing running." : Journal.status);
-        plan.setText(Journal.plan == null ? "" : Journal.plan);
-        List<String> lines = Journal.tail(16);
-        log.setText(lines.isEmpty() ? "Nothing yet." : join(lines));
-        String m = Journal.model;
-        if (m == null || m.isEmpty()) m = Prefs.lastGoodModel();
-        modelChip.setText(m == null || m.isEmpty() ? "" : m);
-
         boolean busy = s == Journal.State.RUNNING || s == Journal.State.WAITING;
         stop.setEnabled(busy || s == Journal.State.PAUSED);
         stop.setVisibility(busy || s == Journal.State.PAUSED ? View.VISIBLE : View.GONE);
@@ -400,7 +423,6 @@ public class MainActivity extends Activity {
             setupWarn.setText(sb.toString().trim());
             setupBtn.setText(sc == Setup.REFUSED ? "App info" : (sc == Setup.OFF ? "Turn on" : (sc == Setup.STARTING ? "Retry" : "Setup")));
         }
-        renderRuns();
     }
 
 
@@ -424,11 +446,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private static String join(List<String> lines) {
-        StringBuilder sb = new StringBuilder();
-        for (String s : lines) sb.append(s).append('\n');
-        return sb.toString().trim();
-    }
+
 
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
@@ -436,7 +454,6 @@ public class MainActivity extends Activity {
 
     /** The chat is the product: what he said, what it is doing, what happened. */
     private void renderChat() {
-        if (showingChats) return;
         List<Chats.Msg> msgs = Journal.chat(120);
         StringBuilder sig = new StringBuilder();
         for (Chats.Msg m : msgs) sig.append(m.at).append(m.who).append(m.text.length()).append('|');
@@ -477,15 +494,9 @@ public class MainActivity extends Activity {
         return t;
     }
 
-    /** The chats, newest first. Tapping one opens it; long-pressing offers rename and delete. */
+    /** The chats, newest first, in the drawer. Tap to open, long-press to rename or delete. */
     private void renderChats() {
-        chatsList.removeAllViews();
-        TextView hint = new TextView(this);
-        hint.setText("Tap a chat to open it. Long-press one to rename or delete it.");
-        hint.setTextColor(getColor(R.color.dim));
-        hint.setTextSize(12f);
-        hint.setPadding(dp(4), dp(2), dp(4), dp(10));
-        chatsList.addView(hint);
+        drawerChats.removeAllViews();
         for (final Chats.Chat c : Chats.all()) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
@@ -515,7 +526,7 @@ public class MainActivity extends Activity {
 
             row.setOnClickListener(v -> {
                 Chats.open(c.id);
-                showChats(false);
+                openDrawer(false);
                 render();
             });
             row.setOnLongClickListener(v -> {
@@ -525,21 +536,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
             lp.bottomMargin = dp(8);
-            chatsList.addView(row, lp);
-        }
-    }
-
-    private void showChats(boolean on) {
-        showingChats = on;
-        chatsScroll.setVisibility(on ? View.VISIBLE : View.GONE);
-        chatScroll.setVisibility(on ? View.GONE : View.VISIBLE);
-        Chats.Chat open = Chats.open();
-        chatTitle.setText(on ? "Chats" : (open == null ? "Freeslide" : open.shownTitle()));
-        if (on) {
-            renderChats();
-        } else {
-            chatLines = "";
-            renderChat();
+            drawerChats.addView(row, lp);
         }
     }
 
@@ -579,41 +576,11 @@ public class MainActivity extends Activity {
                 .setMessage(c.shownTitle() + "\n\nIts messages are removed from this phone. This cannot be undone.")
                 .setPositiveButton("Delete", (d, w) -> {
                     Chats.remove(c.id);
-                    showChats(true);
+                    openDrawer(true);
                     render();
                 })
                 .setNegativeButton("Cancel", null)
                 .show();
     }
 
-    private void renderRuns() {
-        JSONArray arr = Prefs.runs();
-        runs.removeAllViews();
-        if (arr.length() == 0) {
-            TextView t = new TextView(this);
-            t.setText("Nothing yet.");
-            t.setTextColor(getColor(R.color.dim));
-            t.setTextSize(12f);
-            runs.addView(t);
-            return;
-        }
-        SimpleDateFormat f = new SimpleDateFormat("d MMM, HH:mm", Locale.US);
-        for (int i = 0; i < arr.length() && i < 6; i++) {
-            JSONObject o = arr.optJSONObject(i);
-            if (o == null) continue;
-            TextView t = new TextView(this);
-            String when = f.format(new Date(o.optLong("at", System.currentTimeMillis())));
-            t.setText(o.optString("goal") + "\n" + o.optString("outcome") + "  ·  "
-                    + o.optInt("steps") + " steps  ·  " + o.optLong("seconds") + "s  ·  " + when);
-            t.setTextSize(12f);
-            t.setTextColor(getColor(R.color.dim));
-            t.setBackgroundResource(R.drawable.bg_row);
-            int p = (int) (10 * getResources().getDisplayMetrics().density);
-            t.setPadding(p, p, p, p);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = p / 2;
-            runs.addView(t, lp);
-        }
-    }
 }

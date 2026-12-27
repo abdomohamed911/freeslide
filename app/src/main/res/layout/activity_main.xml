@@ -1,49 +1,48 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
     android:background="@color/bg">
 
     <LinearLayout
+        android:id="@+id/content"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:paddingLeft="18dp"
-        android:paddingRight="18dp"
-        android:paddingTop="14dp">
+        android:layout_height="match_parent"
+        android:orientation="vertical">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="horizontal"
-            android:gravity="center_vertical">
+            android:gravity="center_vertical"
+            android:paddingLeft="10dp"
+            android:paddingRight="14dp"
+            android:paddingTop="8dp">
+
+            <Button
+                android:id="@+id/menu"
+                style="@style/Btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:minWidth="0dp"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:text="☰"
+                android:textSize="17sp" />
 
             <TextView
                 android:id="@+id/chatTitle"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
+                android:layout_marginLeft="8dp"
                 android:text="Freeslide"
                 android:textColor="@color/text"
-                android:textSize="22sp"
+                android:textSize="19sp"
                 android:textStyle="bold"
-                android:letterSpacing="-0.02"
                 android:singleLine="true"
-                android:ellipsize="end"
-                android:paddingRight="8dp" />
-
-            <Button
-                android:id="@+id/newChat"
-                style="@style/Btn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:minHeight="36dp"
-                android:paddingLeft="10dp"
-                android:paddingRight="10dp"
-                android:text="New"
-                android:textSize="12sp" />
+                android:ellipsize="end" />
 
             <TextView
                 android:id="@+id/chip"
@@ -60,44 +59,13 @@
         </LinearLayout>
 
         <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/tabChat"
-                style="@style/Btn"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="wrap_content"
-                android:text="Chat" />
-
-            <Button
-                android:id="@+id/tabLogs"
-                style="@style/Btn"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
-                android:text="Logs" />
-
-            <Button
-                android:id="@+id/tabSettings"
-                style="@style/Btn"
-                android:layout_width="0dp"
-                android:layout_weight="1"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="8dp"
-                android:text="Settings" />
-        </LinearLayout>
-
-        <LinearLayout
             android:id="@+id/setupCard"
             style="@style/Card"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
+            android:layout_marginLeft="14dp"
+            android:layout_marginRight="14dp"
+            android:layout_marginTop="6dp"
             android:visibility="gone">
 
             <TextView
@@ -117,34 +85,6 @@
                 android:layout_marginTop="8dp"
                 android:text="Fix" />
         </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/chatSection"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
-
-        <ScrollView
-            android:id="@+id/chatsScroll"
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1"
-            android:visibility="gone"
-            android:paddingLeft="18dp"
-            android:paddingRight="18dp"
-            android:clipToPadding="false"
-            android:scrollbars="none">
-
-            <LinearLayout
-                android:id="@+id/chatsList"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:orientation="vertical"
-                android:paddingTop="10dp"
-                android:paddingBottom="10dp" />
-        </ScrollView>
 
         <ScrollView
             android:id="@+id/chatScroll"
@@ -161,7 +101,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
-                android:paddingTop="12dp"
+                android:paddingTop="10dp"
                 android:paddingBottom="12dp" />
         </ScrollView>
 
@@ -220,93 +160,68 @@
             android:text="Stop" />
     </LinearLayout>
 
-    <ScrollView
-        android:id="@+id/logsSection"
+    <View
+        android:id="@+id/scrim"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:visibility="gone"
-        android:scrollbars="none">
+        android:layout_height="match_parent"
+        android:background="#B3000000"
+        android:visibility="gone" />
 
-        <LinearLayout
+    <LinearLayout
+        android:id="@+id/drawer"
+        android:layout_width="300dp"
+        android:layout_height="match_parent"
+        android:layout_gravity="start"
+        android:translationX="-340dp"
+        android:orientation="vertical"
+        android:background="@color/card"
+        android:padding="14dp">
+
+        <Button
+            android:id="@+id/newChat"
+            style="@style/BtnPrimary"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="18dp">
+            android:text="New chat" />
+
+        <Button
+            android:id="@+id/menuLogs"
+            style="@style/Btn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="left|center_vertical"
+            android:text="Logs" />
+
+        <Button
+            android:id="@+id/menuSettings"
+            style="@style/Btn"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:gravity="left|center_vertical"
+            android:text="Settings" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:layout_marginBottom="6dp"
+            android:text="Chats"
+            android:textColor="@color/dim"
+            android:textSize="12sp" />
+
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:scrollbars="none">
 
             <LinearLayout
-                style="@style/Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical">
-
-                    <TextView style="@style/Label" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="Live" />
-
-                    <TextView
-                        android:id="@+id/modelChip"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:textColor="@color/dim"
-                        android:textSize="11sp"
-                        android:paddingBottom="8dp" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/status"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="Nothing running."
-                    android:textColor="@color/text"
-                    android:textSize="14sp" />
-
-                <TextView
-                    android:id="@+id/plan"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:textColor="@color/accent"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/log"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_row"
-                    android:padding="10dp"
-                    android:fontFamily="monospace"
-                    android:textSize="11sp"
-                    android:textColor="@color/dim"
-                    android:lineSpacingExtra="3dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                style="@style/Card"
+                android:id="@+id/drawerChats"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="14dp">
-
-                <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Recent runs" />
-
-                <LinearLayout
-                    android:id="@+id/runs"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
-
-                <Button
-                    android:id="@+id/setupRow"
-                    style="@style/Btn"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Settings" />
-            </LinearLayout>
-        </LinearLayout>
-    </ScrollView>
-</LinearLayout>
+                android:orientation="vertical" />
+        </ScrollView>
+    </LinearLayout>
+</FrameLayout>

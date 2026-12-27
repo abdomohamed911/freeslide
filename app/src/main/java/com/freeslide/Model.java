@@ -20,6 +20,9 @@ import java.util.List;
 public final class Model {
 
     public static class Msg {
+        /** A voice message to send with this turn, as WAV bytes. */
+        public byte[] audio;
+
         public final String role;
         public final String text;
         public final byte[] image;
@@ -147,6 +150,26 @@ public final class Model {
         return out;
     }
 
+    /** Turns a recorded voice message into text, in the app, with the same key and model chain. */
+    public static String transcribe(byte[] wav) {
+        if (wav == null || wav.length == 0) return "";
+        Msg m = new Msg("user", "Transcribe this voice message exactly as spoken, in the language it was spoken in. "
+                + "Answer with the transcript only, no quotes, no notes, no translation.", null);
+        m.audio = wav;
+        List<Msg> msgs = new ArrayList<>();
+        msgs.add(m);
+        Cb quiet = new Cb() {
+            public void onDelta(String s) { }
+            public void onNote(String s) { }
+            public boolean stopped() { return false; }
+        };
+        Result r = send(msgs, quiet);
+        if (r == null || r.text == null) return "";
+        String t = r.text.trim();
+        if (t.length() > 1 && t.startsWith("\"") && t.endsWith("\"")) t = t.substring(1, t.length() - 1).trim();
+        return t;
+    }
+
     public static Result send(List<Msg> msgs, Cb cb) {
         Result res = new Result();
         List<String> chain = Prefs.chain();
@@ -226,7 +249,14 @@ public final class Model {
         for (Msg m : msgs) {
             JSONObject o = new JSONObject();
             o.put("role", m.role);
-            if (m.image != null && m.image.length > 0) {
+            if (m.audio != null && m.audio.length > 0) {
+                JSONArray parts = new JSONArray();
+                parts.put(new JSONObject().put("type", "text").put("text", m.text));
+                String ab64 = android.util.Base64.encodeToString(m.audio, android.util.Base64.NO_WRAP);
+                parts.put(new JSONObject().put("type", "input_audio")
+                        .put("input_audio", new JSONObject().put("data", ab64).put("format", "wav")));
+                o.put("content", parts);
+            } else if (m.image != null && m.image.length > 0) {
                 JSONArray parts = new JSONArray();
                 parts.put(new JSONObject().put("type", "text").put("text", m.text));
                 String b64 = android.util.Base64.encodeToString(m.image, android.util.Base64.NO_WRAP);
