@@ -71,6 +71,10 @@ public class MainActivity extends Activity {
         runs = findViewById(R.id.runs);
         setupCard = findViewById(R.id.setupCard);
 
+        findViewById(R.id.tabChat).setOnClickListener(v -> showTab(true));
+        findViewById(R.id.tabLogs).setOnClickListener(v -> showTab(false));
+        findViewById(R.id.tabSettings).setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
+
         start.setOnClickListener(v -> {
             // While a task runs the same button talks to it instead of starting a second one.
             if (Runner.running || Journal.state == Journal.State.RUNNING || Journal.state == Journal.State.WAITING) {
@@ -82,17 +86,6 @@ public class MainActivity extends Activity {
                 Runner.tell(t);
                 goal.setText("");
                 Journal.said("You: " + t);
-            } else if (awaitingGo) {
-                String g = pendingGoal;
-                String plan = agreedPlan;
-                awaitingGo = false;
-                agreedPlan = "";
-                goal.setText("");
-                Journal.said("You: go");
-                start.setText("Start");
-                SessionService.start(this, g, plan);
-            } else if (Prefs.askGo()) {
-                propose();
             } else {
                 begin();
             }
@@ -177,6 +170,12 @@ public class MainActivity extends Activity {
                 render();
             });
         }, "plan").start();
+    }
+
+    /** Chat is home. Logs is the same journal he had, one tab over. */
+    private void showTab(boolean chatTab) {
+        findViewById(R.id.chatSection).setVisibility(chatTab ? View.VISIBLE : View.GONE);
+        findViewById(R.id.logsSection).setVisibility(chatTab ? View.GONE : View.VISIBLE);
     }
 
     private void begin() {

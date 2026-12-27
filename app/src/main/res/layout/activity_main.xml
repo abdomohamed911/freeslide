@@ -54,6 +54,39 @@
         </LinearLayout>
 
         <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/tabChat"
+                style="@style/Btn"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:text="Chat" />
+
+            <Button
+                android:id="@+id/tabLogs"
+                style="@style/Btn"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="Logs" />
+
+            <Button
+                android:id="@+id/tabSettings"
+                style="@style/Btn"
+                android:layout_width="0dp"
+                android:layout_weight="1"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="8dp"
+                android:text="Settings" />
+        </LinearLayout>
+
+        <LinearLayout
             android:id="@+id/setupCard"
             style="@style/Card"
             android:layout_width="match_parent"
@@ -76,6 +109,12 @@
                 android:layout_marginTop="10dp"
                 android:text="Finish setup" />
         </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/chatSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
 
         <LinearLayout
             style="@style/Card"
@@ -142,6 +181,33 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="14dp">
 
+            <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Conversation" />
+
+            <TextView
+                android:id="@+id/chat"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:lineSpacingExtra="3dp"
+                android:textColor="@color/text"
+                android:textSize="14sp" />
+
+        </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/logsSection"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+        <LinearLayout
+            style="@style/Card"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="14dp">
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -158,15 +224,6 @@
                     android:textSize="11sp"
                     android:paddingBottom="8dp" />
             </LinearLayout>
-
-            <TextView
-                android:id="@+id/chat"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:lineSpacingExtra="3dp"
-                android:textColor="@color/text"
-                android:textSize="14sp" />
 
             <TextView
                 android:id="@+id/status"
@@ -220,6 +277,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
                 android:text="Settings" />
+        </LinearLayout>
         </LinearLayout>
     </LinearLayout>
 </ScrollView>

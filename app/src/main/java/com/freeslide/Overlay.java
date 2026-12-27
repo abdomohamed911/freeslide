@@ -9,6 +9,7 @@ import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -27,6 +28,9 @@ public final class Overlay {
     private static LinearLayout askBox;
     private static TextView askText;
     private static Button allow;
+    private static EditText reply;
+    private static Button send;
+    private static LinearLayout replyRow;
     private static Button deny;
 
     private static volatile CountDownLatch latch;
@@ -50,6 +54,31 @@ public final class Overlay {
         if (lastFailAt > 0 && System.currentTimeMillis() - lastFailAt < 15000) return false;
 
         LinearLayout box = new LinearLayout(ctx);
+        replyRow = new LinearLayout(ctx);
+        replyRow.setOrientation(LinearLayout.HORIZONTAL);
+        replyRow.setVisibility(View.GONE);
+        reply = new EditText(ctx);
+        reply.setHint("Tell it something");
+        reply.setTextColor(Color.WHITE);
+        reply.setTextSize(13f);
+        reply.setSingleLine(true);
+        send = new Button(ctx);
+        send.setText("Send");
+        send.setTextSize(12f);
+        send.setOnClickListener(v -> {
+            String t = reply.getText().toString().trim();
+            if (t.isEmpty()) return;
+            Runner.tell(t);
+            Journal.said("You: " + t);
+            reply.setText("");
+            replyRow.setVisibility(View.GONE);
+            try {
+                android.view.WindowManager.LayoutParams p = (android.view.WindowManager.LayoutParams) box.getLayoutParams();
+                p.flags |= android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+                wm.updateViewLayout(box, p);
+            } catch (Throwable ignored) {
+            }
+        });
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(28, 20, 28, 20);
         GradientDrawable bg = new GradientDrawable();
@@ -113,8 +142,32 @@ public final class Overlay {
         ask.addView(at);
         ask.addView(btns);
 
+        Button talk = new Button(ctx);
+        talk.setText("Reply");
+        talk.setTextSize(11f);
+        talk.setOnClickListener(v -> {
+            replyRow.setVisibility(View.VISIBLE);
+            try {
+                android.view.WindowManager.LayoutParams p = (android.view.WindowManager.LayoutParams) box.getLayoutParams();
+                p.flags &= ~android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
+                wm.updateViewLayout(box, p);
+            } catch (Throwable ignored) {
+            }
+            reply.requestFocus();
+            android.view.inputmethod.InputMethodManager im =
+                    (android.view.inputmethod.InputMethodManager) ctx.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (im != null) im.showSoftInput(reply, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        });
+        row.addView(talk, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
+        replyRow.addView(reply, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        replyRow.addView(send, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+
         box.addView(row);
         box.addView(tk);
+        box.addView(replyRow);
         box.addView(ask);
 
         android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(

@@ -141,6 +141,13 @@ public class SessionService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         String title = Journal.step > 0 ? "Freeslide, step " + Journal.step : "Freeslide";
+        android.app.RemoteInput ri = new android.app.RemoteInput.Builder(SayReceiver.KEY)
+                .setLabel("Tell it something")
+                .build();
+        PendingIntent say = PendingIntent.getBroadcast(this, 4,
+                new Intent(this, SayReceiver.class).setAction("say"),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(title)
@@ -149,7 +156,11 @@ public class SessionService extends Service {
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(open)
-                .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build());
+                .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build())
+                .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Reply", say)
+                        .addRemoteInput(ri)
+                        .setAllowGeneratedReplies(false)
+                        .build());
         if (Journal.state == Journal.State.PAUSED) {
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Resume", resume).build());
         }
