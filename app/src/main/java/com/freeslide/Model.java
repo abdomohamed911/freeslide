@@ -191,18 +191,25 @@ public final class Model {
         StringBuilder sb = new StringBuilder();
         int i = 1;
         for (Web.Hit h : hits) {
-            sb.append(i++).append(". ").append(h.title).append('\n')
-                    .append("   ").append(h.url).append('\n')
-                    .append("   ").append(h.snippet).append('\n');
+            sb.append(i++).append(". ").append(h.line()).append('\n');
+            if (!h.snippet.isEmpty()) sb.append("   ").append(h.snippet).append('\n');
         }
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system",
                 "You answer the owner's question in the language they used. One to four short sentences, plain words, "
-                        + "no markdown. Use the search results below. If they do not contain the answer, say plainly that "
-                        + "you could not confirm it, then answer from what you know and say it is from memory. Finish with "
-                        + "one line exactly like: source: <the url you used> and nothing after it. If the phone's own facts "
-                        + "answer the question (the time, the date, the day, the battery, the storage, the network, this phone's "
-                        + "model), answer from those facts and write source: none. If you answered from memory, write source: none", null));
+                        + "no markdown, no lists. Use only the numbered search results below.\n\n"
+                        + "If the question is about something that changes - a lineup, a score, a match, news, a price, a "
+                        + "schedule, a time, an opening, who holds a role right now - and the results do not confirm it, say "
+                        + "plainly that you could not confirm it from the search, and stop there. Do not fill the gap from "
+                        + "memory, and never write \"but from memory\". A short honest \"I could not confirm that\" is the "
+                        + "right answer.\n\n"
+                        + "If the results are empty, say plainly that the search found nothing for it, and stop.\n\n"
+                        + "A general fact that does not change (what something is, where a place is, who someone was) may be "
+                        + "answered from what you know, and then you say it is from memory.\n\n"
+                        + "If the phone's own facts answer it (the time, the date, the day, the battery, the storage, the "
+                        + "network, this phone's model), answer from those facts.\n\n"
+                        + "Finish with one line exactly like: source: 2 where 2 is the number of the result you used, or "
+                        + "source: none when you used none. Never write a URL on that line.", null));
         msgs.add(new Msg("user", (facts == null || facts.isEmpty() ? "" : "WHAT THIS PHONE KNOWS RIGHT NOW:\n" + facts + "\n\n")
                 + "QUESTION: " + question + "\n\nSEARCH RESULTS:\n" + (sb.length() == 0 ? "(none)" : sb.toString()), null));
         Cb quiet = new Cb() {

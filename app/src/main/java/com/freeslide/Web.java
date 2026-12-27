@@ -6,41 +6,171 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
  * A plain web search, so a question can be answered with a source. No key, no phone involved.
- * Two news and web feeds first because they are stable and readable, Wikipedia last.
+ * Google News first because it is the only free feed that finds a current article reliably, then
+ * Bing, then Wikipedia.
+ *
+ * Google News hands back a wrapped link that only its own page can unwrap, so its results keep the
+ * headline and the publisher's address and lose the wrapper. A result is shown as one readable
+ * line, never as a 300 character redirect.
  */
 public final class Web {
 
     public static final class Hit {
         public String title = "";
+        /** A real article address, empty when the feed only gives a wrapper. */
         public String url = "";
+        /** The publisher, like sport.es, empty when unknown. */
+        public String publisher = "";
         public String snippet = "";
+
+        /** One readable line for the chat: the headline, then the address or the publisher. */
+        public String line() {
+            if (!url.isEmpty()) return title + " - " + url;
+            if (!publisher.isEmpty()) return title + " - " + publisher;
+            return title;
+        }
     }
 
     private static final Pattern ITEM = Pattern.compile("<item>(.*?)</item>", Pattern.DOTALL);
     private static final Pattern TITLE = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL);
     private static final Pattern LINK = Pattern.compile("<link>(.*?)</link>", Pattern.DOTALL);
     private static final Pattern DESC = Pattern.compile("<description>(.*?)</description>", Pattern.DOTALL);
+    private static final Pattern SOURCE = Pattern.compile("<source\\s+url=\"([^\"]*)\"[^>]*>(.*?)</source>", Pattern.DOTALL);
     private static final Pattern WIKI = Pattern.compile("\"title\":\"([^\"]+)\".*?\"snippet\":\"(.*?)\"", Pattern.DOTALL);
+    private static final String NEWS_WRAPPER = "news.google.com/rss/articles/";
 
     public static List<Hit> search(String query) {
         if (query == null || query.trim().isEmpty()) return new ArrayList<>();
         String q = query.trim();
-        List<Hit> hits = feed("https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q=" + enc(q));
-        if (hits.isEmpty()) hits = feed("https://www.bing.com/search?format=rss&q=" + enc(q));
-        if (hits.isEmpty()) hits = wikipedia(q);
+        List<Hit> hits = keepRelevant(q, news(q));
+        if (hits.size() < 3) addNew(hits, keepRelevant(q, bing(q)));
+        if (hits.isEmpty()) {
+            // Nothing at all: try the question with its filler words taken out before giving up.
+            String wide = widen(q);
+            if (!wide.equalsIgnoreCase(q)) {
+                hits = keepRelevant(wide, news(wide));
+                if (hits.size() < 3) addNew(hits, keepRelevant(wide, bing(wide)));
+            }
+        }
+        if (hits.isEmpty()) hits = keepRelevant(q, wikipedia(q));
         return hits;
     }
 
-    private static List<Hit> feed(String url) {
+    /**
+     * A feed answers a query it does not understand with whatever is popular, so a result has to
+     * mention something the question asked about. A year in the question has to be in the result.
+     */
+    static List<Hit> keepRelevant(String query, List<Hit> hits) {
+        List<Hit> out = new ArrayList<>();
+        if (hits == null) return out;
+        List<String> words = new ArrayList<>();
+        List<String> years = new ArrayList<>();
+        for (String w : query.toLowerCase(java.util.Locale.US).split("[^\\p{L}\\p{N}]+")) {
+            if (w.isEmpty()) continue;
+            if (w.matches("\\d{4}")) years.add(w);
+            else if (w.length() >= 3) words.add(w);
+        }
+        for (Hit h : hits) {
+            String hay = (h.title + " " + h.snippet).toLowerCase(java.util.Locale.US);
+            boolean yearOk = years.isEmpty();
+            for (String y : years) {
+                if (hay.contains(y)) {
+                    yearOk = true;
+                    break;
+                }
+            }
+            if (!yearOk) continue;
+            boolean wordOk = words.isEmpty();
+            for (String w : words) {
+                if (hay.contains(w)) {
+                    wordOk = true;
+                    break;
+                }
+            }
+            if (wordOk) out.add(h);
+        }
+        return out;
+    }
+
+    /** The line the chat shows under an answer, from the number the model picked. */
+    public static String sourceLine(List<Hit> hits, String spec) {
+        if (spec == null) return "";
+        String s = spec.trim();
+        if (s.isEmpty() || s.toLowerCase(java.util.Locale.US).startsWith("none")) return "";
+        Matcher m = Pattern.compile("^#?(\\d{1,2})\\b").matcher(s);
+        if (m.find()) {
+            try {
+                int n = Integer.parseInt(m.group(1));
+                if (n >= 1 && n <= hits.size()) return hits.get(n - 1).line();
+            } catch (Throwable ignored) {
+            }
+        }
+        // Anything else the model wrote is only kept when it is short and has no wrapper in it.
+        if (s.length() <= 120 && !s.contains(NEWS_WRAPPER) && !s.startsWith("http")) return s;
+        return hits.isEmpty() ? "" : hits.get(0).line();
+    }
+
+    private static void addNew(List<Hit> into, List<Hit> more) {
+        Set<String> seen = new LinkedHashSet<>();
+        for (Hit h : into) seen.add(key(h));
+        for (Hit h : more) {
+            if (into.size() >= 8) return;
+            if (seen.add(key(h))) into.add(h);
+        }
+    }
+
+    private static String key(Hit h) {
+        String t = h.title.toLowerCase(java.util.Locale.US).replaceAll("[^a-z0-9 ]", " ").replaceAll("\\s+", " ").trim();
+        return t.length() > 48 ? t.substring(0, 48) : t;
+    }
+
+    private static List<Hit> news(String query) {
         List<Hit> out = new ArrayList<>();
         try {
-            String body = get(url);
+            // An Arabic question gets the Arabic feed, otherwise the feed answers in English and the
+            // results have nothing to do with what was asked.
+            String loc = hasArabic(query) ? "hl=ar&gl=EG&ceid=EG:ar" : "hl=en-US&gl=US&ceid=US:en";
+            String body = get("https://news.google.com/rss/search?" + loc + "&q=" + enc(query));
+            Matcher m = ITEM.matcher(body);
+            while (m.find() && out.size() < 6) {
+                String item = m.group(1);
+                Hit h = new Hit();
+                h.title = text(first(TITLE, item));
+                // The description of a Google News item is only the wrapped link again, so it is dropped:
+                // a snippet the model can read is worth more than one it can only copy a wrapper out of.
+                h.snippet = "";
+                Matcher sm = SOURCE.matcher(item);
+                if (sm.find()) {
+                    h.publisher = host(sm.group(1));
+                    String who = text(sm.group(2));
+                    // The headline ends with " - Publisher"; the publisher has its own field.
+                    if (!who.isEmpty() && h.title.endsWith(" - " + who)) {
+                        h.title = h.title.substring(0, h.title.length() - who.length() - 3).trim();
+                    }
+                }
+                String link = text(first(LINK, item));
+                // A wrapper is not an address: keep it out of the chat entirely.
+                if (link.startsWith("http") && !link.contains(NEWS_WRAPPER)) h.url = link;
+                if (h.snippet.startsWith(h.title)) h.snippet = h.snippet.substring(h.title.length()).trim();
+                if (!h.title.isEmpty() && (!h.url.isEmpty() || !h.publisher.isEmpty())) out.add(h);
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    private static List<Hit> bing(String query) {
+        List<Hit> out = new ArrayList<>();
+        try {
+            String body = get("https://www.bing.com/search?format=rss&q=" + enc(query));
             Matcher m = ITEM.matcher(body);
             while (m.find() && out.size() < 5) {
                 String item = m.group(1);
@@ -49,7 +179,10 @@ public final class Web {
                 h.url = text(first(LINK, item));
                 h.snippet = text(first(DESC, item));
                 if (h.snippet.startsWith(h.title)) h.snippet = h.snippet.substring(h.title.length()).trim();
-                if (!h.title.isEmpty() && h.url.startsWith("http")) out.add(h);
+                if (!h.title.isEmpty() && h.url.startsWith("http")) {
+                    h.publisher = host(h.url);
+                    out.add(h);
+                }
             }
         } catch (Throwable ignored) {
         }
@@ -67,11 +200,51 @@ public final class Web {
                 h.title = m.group(1);
                 h.snippet = text(m.group(2));
                 h.url = "https://en.wikipedia.org/wiki/" + enc(m.group(1).replace(' ', '_'));
+                h.publisher = "en.wikipedia.org";
                 out.add(h);
             }
         } catch (Throwable ignored) {
         }
         return out;
+    }
+
+    static boolean hasArabic(String s) {
+        if (s == null) return false;
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0x0600 && c <= 0x06FF) return true;
+        }
+        return false;
+    }
+
+    /** The same question with the filler words taken out, for a feed that answered nothing. */
+    static String widen(String query) {
+        String[] words = query.replaceAll("[?؟!.,،]", " ").trim().split("\\s+");
+        StringBuilder sb = new StringBuilder();
+        int kept = 0;
+        for (String w : words) {
+            if (w.length() < 3) continue;
+            String low = w.toLowerCase(java.util.Locale.US);
+            if (low.equals("the") || low.equals("and") || low.equals("for") || low.equals("with")
+                    || low.equals("what") || low.equals("who") || low.equals("which") || low.equals("today")
+                    || low.equals("now") || low.equals("current") || low.equals("latest") || low.equals("give")
+                    || low.equals("tell") || low.equals("about") || low.equals("from")) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(w);
+            if (++kept >= 6) break;
+        }
+        return sb.length() == 0 ? query.trim() : sb.toString();
+    }
+
+    static String host(String url) {
+        if (url == null) return "";
+        String u = url.trim();
+        int i = u.indexOf("://");
+        if (i >= 0) u = u.substring(i + 3);
+        int slash = u.indexOf('/');
+        if (slash >= 0) u = u.substring(0, slash);
+        if (u.startsWith("www.")) u = u.substring(4);
+        return u;
     }
 
     private static String first(Pattern p, String s) {
@@ -91,7 +264,7 @@ public final class Web {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(8000);
         c.setReadTimeout(12000);
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) Freeslide/1.19");
+        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) Freeslide/1.24");
         c.setRequestProperty("Accept-Language", "en,ar;q=0.8");
         try {
             InputStream in = c.getInputStream();
@@ -112,6 +285,8 @@ public final class Web {
         t = t.replaceAll("<[^>]+>", " ");
         t = t.replace("&amp;", "&").replace("&quot;", "\"").replace("&#x27;", "'").replace("&apos;", "'")
                 .replace("&lt;", "<").replace("&gt;", ">").replace("&nbsp;", " ").replace("&#39;", "'");
+        // Unescaping can turn a feed's own markup back into tags; they are never useful in a snippet.
+        t = t.replaceAll("<[^>]+>", " ");
         t = t.replaceAll("\\s+", " ").trim();
         return t.length() > 320 ? t.substring(0, 320) : t;
     }

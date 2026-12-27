@@ -18,7 +18,7 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 - **Dragging, for the home screen.** `drag` presses, holds and moves, which is how an icon moves into a folder or a widget onto a page.
 - **A control API.** Any app on the phone, or an AI behind a tunnel, can read the screen and act through a token, without the agent loop in the middle.
 - **Voice.** Say the task instead of typing it.
-- **Questions get answers, tasks get done.** One short call decides which it is. A question is answered in the chat, and when the answer depends on anything current the app searches the web itself first: Google News, then Bing, then Wikipedia, no key and no grounded model that can be retired under me. The answer names its source. If the search finds nothing the answer says so in plain words, and a model or endpoint error is never shown in the chat.
+- **Questions get answers, tasks get done.** One short call decides which it is. A question is answered in the chat, and when the answer depends on anything current the app searches the web itself: Google News in the language the question was asked in, then Bing, then Wikipedia, with no key and no grounded model that can be retired under me. A result that shares nothing with the question is thrown away, so a feed answering a question it did not understand cannot fill the chat with bank adverts. The source under the answer is one readable line, the headline and the publisher, never a Google News redirect. When the question is about something that changes (a lineup, a score, a price, a schedule) and the search does not confirm it, the answer says it could not confirm it and stops: no filling the gap from memory, and no model or endpoint error in the chat.
 - **It remembers what worked.** When a task finishes and the screen shows it worked, the steps are kept as a lesson. When he corrects it while it runs, the correction is kept too. Before a similar task the relevant lessons are put in front of the model, with the instruction that they are advice and the screen is still checked every time. Nothing that looks like a password, a key or a code is ever written down, and nothing read off a screen becomes a lesson. The Memory screen lists them and lets him edit or delete any of them.
 - **Chats, kept on the phone.** New chat, a list of them newest first, titled from the first thing he said. Tap one to carry on with it, long-press to rename or delete. Each chat sends only its own history to the model, and a task that is running writes to the chat it started in, not to whichever chat is open. Nothing is stored but the messages.
 - **A greeting is not a task.** One short call decides whether a message asks for something on the phone or is only talk. "hi" gets an answer, not a plan and five steps. Only a real request starts a run, and a plan line is only ever a move on the phone: when the work is done it says what actually happened instead of announcing that it is announcing completion.
@@ -167,7 +167,7 @@ Needs a JDK 17 or newer and the Android SDK (platform 35, build-tools 35). No Gr
 ./build.sh
 ```
 
-The APK lands in `build/freeslide-1.23.0-debug.apk`.
+The APK lands in `build/freeslide-1.24.0-debug.apk`.
 
 ## Why it is not on Play
 

@@ -350,27 +350,37 @@ public class MainActivity extends Activity {
         List<Web.Hit> hits = Web.search(query == null || query.isEmpty() ? question : query);
         Journal.line("web search: " + hits.size() + " result(s)");
         String answer = Model.answer(question, hits, Device.facts(this));
-        String first = hits.isEmpty() ? "" : hits.get(0).url;
-        if (answer == null || answer.trim().isEmpty()) {
+        String body = answer == null ? "" : answer.trim();
+        String source = "";
+        if (!body.isEmpty()) {
+            // The model picks a result by number; the app writes the line, so no wrapper can reach the chat.
+            int i = body.toLowerCase(Locale.US).lastIndexOf("source:");
+            if (i >= 0) {
+                source = Web.sourceLine(hits, body.substring(i + 7).trim());
+                body = body.substring(0, i).trim();
+            } else if (!hits.isEmpty()) {
+                source = Web.sourceLine(hits, "1");
+            }
+        }
+        if (body.isEmpty()) {
             // Never a model or endpoint error in the chat: either the results themselves, or a plain word.
             if (hits.isEmpty()) {
-                answer = "The search came back empty, and I will not guess from memory. Try me again in a moment.";
-                first = "";
+                body = "The search came back empty, and I will not guess from memory. Try me again in a moment.";
             } else {
                 StringBuilder sb = new StringBuilder("I found these but could not put them into an answer just now:");
                 int n = 0;
                 for (Web.Hit h : hits) {
                     if (n++ >= 3) break;
-                    sb.append("\n- ").append(h.title).append(": ").append(h.url);
+                    sb.append("\n- ").append(h.line());
                 }
-                answer = sb.toString();
-                first = "";
+                body = sb.toString();
             }
+            source = "";
         }
-        final String body = answer;
-        final String src = first;
+        final String bodyF = body;
+        final String srcF = source;
         runOnUiThread(() -> {
-            showAnswer(chatId, body, src);
+            showAnswer(chatId, bodyF, srcF);
             Journal.setState(Journal.State.IDLE, "ready");
             render();
         });
