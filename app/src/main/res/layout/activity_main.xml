@@ -34,7 +34,7 @@
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="an agent that drives this phone"
+                    android:text="Runs a task on this phone"
                     android:textColor="@color/dim"
                     android:textSize="13sp" />
             </LinearLayout>

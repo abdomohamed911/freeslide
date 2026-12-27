@@ -33,23 +33,23 @@ public class SetupActivity extends Activity {
 
         boolean screen = Setup.screenOn(this) && Screen.I != null;
         row("Screen control",
-                screen ? "on, this app can read the screen and tap"
-                        : "off. Android needs this before any task can run. If Android will not let you switch it on, open App info, the three dot menu, then Allow restricted settings.",
+                screen ? "on. The app can read the screen and tap"
+                        : "off. Turn it on once. If Android will not let you, open App info, the three dot menu, Allow restricted settings",
                 screen ? null : "Turn on",
                 () -> Setup.openScreen(this),
                 screen);
 
         boolean notif = Setup.notificationsOn(this);
         row("Notifications",
-                notif ? "on, the agent can read your last notifications"
-                        : "off. Only needed for tasks that ask about notifications",
+                notif ? "on. The app can read your last notifications"
+                        : "off. Only needed for tasks that ask about them",
                 notif ? null : "Turn on",
                 () -> Setup.openNotifications(this),
                 notif);
 
         boolean battery = Setup.batteryFree(this);
         row("Battery",
-                battery ? "unrestricted, the system will not freeze a run"
+                battery ? "unrestricted. The system will not freeze a run"
                         : "not unrestricted. Long tasks can be killed in the background",
                 battery ? null : "Allow",
                 () -> Setup.askBattery(this),
@@ -58,21 +58,21 @@ public class SetupActivity extends Activity {
         boolean key = Prefs.hasKey();
         row("API key",
                 key ? "saved on this phone, encrypted with the Android keystore"
-                        : "not set. Paste a key on the main screen",
+                        : "not set. Paste one on the main screen",
                 null, null, key);
 
         int cap = Prefs.maxSteps();
         row("Runaway ceiling",
                 cap == 0
-                        ? "off. A task runs until it is finished or until it stops itself for making no progress. Stop is the brake."
-                        : cap + " steps, a guard only. A task usually stops earlier, on its own, when it stops making progress. Each step is one model call, so a runaway run spends your quota.",
+                        ? "off. A task runs until it is done, or stops itself for making no progress. Stop is the brake"
+                        : cap + " steps, a guard only. Tasks usually stop earlier, on their own. Each step is one model call",
                 "Change", () -> askCeiling(), true);
 
         boolean dec = Prefs.decider();
         row("Second opinion",
                 dec
-                        ? "on. One extra small call per step to the fastest model, answering only: is it done, is this risky, has it gone off track. It cannot rewrite the plan, and the run carries on if it fails. It doubles the requests a task makes."
-                        : "off. One request per step. Turning it on adds a second small request per step, and ends tasks that forget to say they are finished.",
+                        ? "on. One small extra call per step: is it done, is this risky, has it gone off track. It doubles the requests a task makes"
+                        : "off. One request per step. On, it adds a small one that can end a task that forgets to finish",
                 "Change", () -> {
                     Prefs.setDecider(!Prefs.decider());
                     build();
@@ -94,10 +94,9 @@ public class SetupActivity extends Activity {
         in.setHint("0 turns it off");
         new android.app.AlertDialog.Builder(this)
                 .setTitle("Runaway ceiling")
-                .setMessage("A task stops on its own when it stops making progress: the same screen for four steps, "
-                        + "or five actions in a row that change nothing. This number is the hard guard on top of that, "
-                        + "for when something goes wrong. 0 removes it. Every step is one model call, so on a free key a "
-                        + "long run uses up the daily allowance.")
+                .setMessage("A task stops on its own when it makes no progress: the same screen for four steps, or five "
+                        + "actions that change nothing. This number is the guard on top of that. 0 removes it. Each step is "
+                        + "one model call, so a long run spends your daily allowance.")
                 .setView(in)
                 .setPositiveButton("Save", (d, w) -> {
                     try {
