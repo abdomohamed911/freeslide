@@ -141,6 +141,15 @@ public final class Prefs {
         p().edit().putString("last_good", m).apply();
     }
 
+    /** Ask first, then start on go. On unless the owner turns it off. */
+    public static boolean askGo() {
+        return p().getBoolean("ask_go", true);
+    }
+
+    public static void setAskGo(boolean v) {
+        p().edit().putBoolean("ask_go", v).apply();
+    }
+
     /** A second, small model that answers only: done, risky, stale. On unless the owner turns it off. */
     public static boolean decider() {
         return p().getBoolean("decider", true);

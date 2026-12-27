@@ -213,6 +213,16 @@ public class SetupActivity extends Activity {
                     build();
                 }, dec);
 
+        boolean askGo = Prefs.askGo();
+        row("Plan before it starts",
+                askGo
+                        ? "on. You send a task, it answers with what it will do and its plan, and it touches nothing until you say go"
+                        : "off. A task starts the moment you press Start, with no plan shown first",
+                "Change", () -> {
+                    Prefs.setAskGo(!Prefs.askGo());
+                    build();
+                }, askGo);
+
         row("App info",
                 "Autostart and battery live here on HyperOS. Turn Autostart on.",
                 "Open", () -> Setup.openAppInfo(this), true);

@@ -38,7 +38,12 @@ public class SessionService extends Service {
     }
 
     public static void start(Context c, String goal) {
-        Intent i = new Intent(c, SessionService.class).setAction(ACTION_START).putExtra(EXTRA_GOAL, goal);
+        start(c, goal, "");
+    }
+
+    public static void start(Context c, String goal, String plan) {
+        Intent i = new Intent(c, SessionService.class).setAction(ACTION_START)
+                .putExtra(EXTRA_GOAL, goal).putExtra("plan", plan == null ? "" : plan);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
         else c.startService(i);
     }
@@ -104,9 +109,11 @@ public class SessionService extends Service {
         if (ACTION_START.equals(action)) {
             String goal = intent.getStringExtra(EXTRA_GOAL);
             if (goal == null) goal = "";
+            String plan = intent.getStringExtra("plan");
             goForeground();
             final String g = goal.trim();
-            worker = new Thread(new Runner(g), "run");
+            final String pl = plan == null ? "" : plan;
+            worker = new Thread(new Runner(g, pl), "run");
             worker.start();
             return START_STICKY;
         }
@@ -133,10 +140,12 @@ public class SessionService extends Service {
                 new Intent(this, SessionService.class).setAction(ACTION_RESUME),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
+        String title = Journal.step > 0 ? "Freeslide, step " + Journal.step : "Freeslide";
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle("Freeslide")
+                .setContentTitle(title)
                 .setContentText(Journal.status)
+                .setSubText(Journal.plan == null || Journal.plan.isEmpty() ? null : Journal.plan)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(open)
@@ -147,10 +156,21 @@ public class SessionService extends Service {
         return b.build();
     }
 
+    private long lastNotify = 0;
+
+    /** Keeps the notification showing the current step while it works, not only when it pauses. */
     private void updateNotification() {
-        if (Journal.state == Journal.State.PAUSED) {
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            if (nm != null) nm.notify(ID, build());
-        }
+        long now = System.currentTimeMillis();
+        if (now - lastNotify < 1200) return;
+        lastNotify = now;
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm != null && Journal.state != Journal.State.IDLE) nm.notify(ID, build());
+    }
+
+    /** Swiping the app away must not end a task that is in the middle of doing something. */
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        Journal.line("the app was swiped away, the task keeps going");
+        super.onTaskRemoved(rootIntent);
     }
 }

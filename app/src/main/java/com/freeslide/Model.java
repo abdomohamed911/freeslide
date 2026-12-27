@@ -69,6 +69,27 @@ public final class Model {
         }
     }
 
+    /** One short answer, no commands: what it will do, then the plan. Used before a task starts. */
+    public static String plan(String goal) {
+        List<Msg> msgs = new ArrayList<>();
+        msgs.add(new Msg("system",
+                "You are Freeslide, an agent that will operate the owner's Android phone. The owner has just asked for "
+                        + "a task. Do not act yet and do not write commands. Answer in two short parts and nothing else: "
+                        + "first one sentence saying what you understood and what you will do, then a line starting with "
+                        + "'plan:' followed by two or three short moves separated by |. Plain words, no markdown.", null));
+        msgs.add(new Msg("user", "TASK: " + goal, null));
+        List<String> chain = Prefs.chain();
+        String model = chain.isEmpty() ? Prefs.model() : chain.get(0);
+        Cb quiet = new Cb() {
+            public void onDelta(String s) { }
+            public void onNote(String s) { }
+            public boolean stopped() { return false; }
+        };
+        Attempt a = once(model, msgs, quiet, false);
+        if (a.ok && a.text != null && !a.text.trim().isEmpty()) return a.text.trim();
+        return "";
+    }
+
     public static Result send(List<Msg> msgs, Cb cb) {
         Result res = new Result();
         List<String> chain = Prefs.chain();

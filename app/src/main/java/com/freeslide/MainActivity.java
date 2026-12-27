@@ -44,6 +44,9 @@ public class MainActivity extends Activity {
     private boolean notifyAsked = false;
     private boolean awaitingBattery = false;
     private String pendingGoal = "";
+    /** The plan the agent proposed, waiting for the owner to say go. */
+    private boolean awaitingGo = false;
+    private String agreedPlan = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -79,6 +82,17 @@ public class MainActivity extends Activity {
                 Runner.tell(t);
                 goal.setText("");
                 Journal.said("You: " + t);
+            } else if (awaitingGo) {
+                String g = pendingGoal;
+                String plan = agreedPlan;
+                awaitingGo = false;
+                agreedPlan = "";
+                goal.setText("");
+                Journal.said("You: go");
+                start.setText("Start");
+                SessionService.start(this, g, plan);
+            } else if (Prefs.askGo()) {
+                propose();
             } else {
                 begin();
             }
@@ -137,6 +151,32 @@ public class MainActivity extends Activity {
     protected void onPause() {
         Journal.removeListener(refresh);
         super.onPause();
+    }
+
+    /** Ask what it will do, before it is allowed to touch the screen. */
+    private void propose() {
+        final String g = goal.getText().toString().trim();
+        if (g.isEmpty()) {
+            Toast.makeText(this, "Type what you want it to do first.", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        pendingGoal = g;
+        awaitingGo = true;
+        Journal.said("You: " + g);
+        Journal.setState(Journal.State.IDLE, "working out a plan, nothing on screen yet");
+        start.setText("Go");
+        new Thread(() -> {
+            final String plan = Model.plan(g);
+            runOnUiThread(() -> {
+                agreedPlan = plan;
+                Journal.said("Agent: " + (plan.isEmpty()
+                        ? "I could not reach the model to make a plan. Press Go to start anyway, or check the key in Settings."
+                        : plan));
+                Journal.setState(Journal.State.IDLE,
+                        plan.isEmpty() ? "no plan, press Go to start anyway" : "say go when you want it to start");
+                render();
+            });
+        }, "plan").start();
     }
 
     private void begin() {
@@ -282,7 +322,7 @@ public class MainActivity extends Activity {
 
         boolean busy = s == Journal.State.RUNNING || s == Journal.State.WAITING;
         boolean active = s == Journal.State.RUNNING || s == Journal.State.WAITING;
-        start.setText(s == Journal.State.PAUSED ? "Resume" : (active ? "Send" : "Start"));
+        start.setText(s == Journal.State.PAUSED ? "Resume" : (active ? "Send" : (awaitingGo ? "Go" : "Start")));
         start.setEnabled(true);
         stop.setEnabled(busy || s == Journal.State.PAUSED);
 

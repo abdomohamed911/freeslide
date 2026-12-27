@@ -98,8 +98,15 @@ public final class Runner implements Runnable {
                     + "- Keep say and plan short and plain, no markdown, no lists.\n"
                     + "- Finish with done or fail. Never stop in the middle without one of them.\n";
 
+    private final String agreedPlan;
+
     public Runner(String goal) {
+        this(goal, "");
+    }
+
+    public Runner(String goal, String agreedPlan) {
         this.goal = goal;
+        this.agreedPlan = agreedPlan == null ? "" : agreedPlan.trim();
     }
 
     public static void stop() {
@@ -130,8 +137,10 @@ public final class Runner implements Runnable {
         String outcome = "stopped";
         Journal.State end = Journal.State.STOPPED;
         msgs.add(new Model.Msg("system", SYSTEM, null));
-        msgs.add(new Model.Msg("user", "TASK: " + goal, null));
+        msgs.add(new Model.Msg("user", "TASK: " + goal
+                + (agreedPlan.isEmpty() ? "" : "\n\nTHE PLAN THE OWNER ALREADY AGREED TO:\n" + agreedPlan), null));
         Journal.said("You: " + goal);
+        if (!agreedPlan.isEmpty()) Journal.said("Plan: " + agreedPlan.replace('\n', ' '));
         try {
             while (!stop) {
                 if (Prefs.maxSteps() > 0 && step >= Prefs.maxSteps()) {
