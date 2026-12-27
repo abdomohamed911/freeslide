@@ -286,6 +286,19 @@ public final class Prefs {
         return !apiKey().isEmpty();
     }
 
+    /** Optional: the Tavily key, when the owner saved one for real article links. */
+    public static String tavilyKey() {
+        return decrypt(p().getString("tavily_key", null));
+    }
+
+    public static void setTavilyKey(String v) {
+        p().edit().putString("tavily_key", encrypt(v == null ? "" : v.trim())).apply();
+    }
+
+    public static boolean hasTavily() {
+        return !tavilyKey().isEmpty();
+    }
+
     // ---- run history ----
 
     public static void addRun(String goal, String outcome, int steps, long seconds) {

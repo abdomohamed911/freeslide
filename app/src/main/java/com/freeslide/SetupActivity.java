@@ -282,6 +282,14 @@ public class SetupActivity extends Activity {
                         : "not set. Paste one on the main screen",
                 null, null, key);
 
+        boolean tav = Prefs.hasTavily();
+        row("Search key (Tavily)",
+                tav ? "saved. Questions search with it and get real article links"
+                        : "optional. Free at tavily.com, no card. Without it questions use the app's own search",
+                tav ? "Change" : "Add",
+                () -> askTavily(),
+                true);
+
         int cap = Prefs.maxSteps();
         row("Runaway ceiling",
                 cap == 0
@@ -318,6 +326,26 @@ public class SetupActivity extends Activity {
                 null, null, true);
     }
 
+    private void askTavily() {
+        final android.widget.EditText in = new android.widget.EditText(this);
+        in.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        in.setHint("tvly-...");
+        if (Prefs.hasTavily()) in.setText(Prefs.tavilyKey());
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Tavily key")
+                .setMessage("Free at tavily.com: 1,000 searches a month, no card. With it, a question gets real "
+                        + "article links. Empty it to go back to the app's own search.")
+                .setView(in)
+                .setPositiveButton("Save", (d, w) -> {
+                    Prefs.setTavilyKey(in.getText().toString());
+                    Journal.line(Prefs.hasTavily() ? "a Tavily key is saved" : "the Tavily key was cleared");
+                    build();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
     private void askCeiling() {
         final android.widget.EditText in = new android.widget.EditText(this);
         in.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
@@ -325,9 +353,9 @@ public class SetupActivity extends Activity {
         in.setHint("0 turns it off");
         new android.app.AlertDialog.Builder(this)
                 .setTitle("Runaway ceiling")
-                .setMessage("A task stops on its own when it makes no progress: the same screen for four steps, or five "
-                        + "actions that change nothing. This number is the guard on top of that. 0 removes it. Each step is "
-                        + "one model call, so a long run spends your daily allowance.")
+                .setMessage("A task stops on its own when it makes no progress: the same screen for three steps, or "
+                        + "three actions that change nothing. This number is the guard on top of that. 0 removes it. Each "
+                        + "step is one model call, so a long run spends your daily allowance.")
                 .setView(in)
                 .setPositiveButton("Save", (d, w) -> {
                     try {
