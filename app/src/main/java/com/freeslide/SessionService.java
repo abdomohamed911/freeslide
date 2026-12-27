@@ -15,7 +15,7 @@ import android.os.IBinder;
 /** Keeps a run alive while the owner is in other apps, and gives them Stop and Resume. */
 public class SessionService extends Service {
 
-    private static final String CHANNEL = "run";
+    private static final String CHANNEL = "run2";
     private static final int ID = 41;
 
     public static final String ACTION_START = "start";
@@ -73,9 +73,14 @@ public class SessionService extends Service {
         Prefs.init(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) {
+            // Low, silent and collapsed: a status line in the shade, never a card over the screen.
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Task run", NotificationManager.IMPORTANCE_LOW);
             ch.setDescription("Shows while Freeslide is acting on this phone");
             ch.setShowBadge(false);
+            ch.setSound(null, null);
+            ch.enableVibration(false);
+            ch.enableLights(false);
+            ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
             nm.createNotificationChannel(ch);
         }
         Journal.addListener(listener);
@@ -150,11 +155,16 @@ public class SessionService extends Service {
 
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
-                .setContentTitle(title)
-                .setContentText(Journal.status)
-                .setSubText(Journal.plan == null || Journal.plan.isEmpty() ? null : Journal.plan)
+                .setContentTitle(clip(title, 40))
+                .setContentText(clip(Journal.status, 60))
+                .setSubText(Journal.plan == null || Journal.plan.isEmpty() ? null : clip(Journal.plan, 40))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
+                .setDefaults(0)
+                .setShowWhen(false)
+                .setCategory(Notification.CATEGORY_PROGRESS)
+                .setVisibility(Notification.VISIBILITY_PRIVATE)
+                .setLocalOnly(true)
                 .setContentIntent(open)
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build())
                 .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Reply", say)
@@ -165,6 +175,12 @@ public class SessionService extends Service {
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Resume", resume).build());
         }
         return b.build();
+    }
+
+    private static String clip(String s, int n) {
+        if (s == null) return "";
+        String t = s.replace('\n', ' ').trim();
+        return t.length() <= n ? t : t.substring(0, n - 1) + "\u2026";
     }
 
     private long lastNotify = 0;

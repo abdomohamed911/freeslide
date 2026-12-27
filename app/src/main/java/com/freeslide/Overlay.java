@@ -33,6 +33,27 @@ public final class Overlay {
     private static LinearLayout replyRow;
     private static Button deny;
 
+    private static android.view.WindowManager wm;
+    private static float downX, downY;
+    private static int startX, startY;
+    private static int lastX = -1, lastY = -1;
+
+    private static int dp(Context c, int v) {
+        return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /** Keeps the window as wide as its content, or a fixed small width while a reply is being typed. */
+    private static void size(LinearLayout box, int widthPx) {
+        try {
+            android.view.WindowManager.LayoutParams p =
+                    (android.view.WindowManager.LayoutParams) box.getLayoutParams();
+            if (p == null) return;
+            p.width = widthPx;
+            if (wm != null) wm.updateViewLayout(box, p);
+        } catch (Throwable ignored) {
+        }
+    }
+
     private static volatile CountDownLatch latch;
     private static volatile AtomicBoolean answer;
 
@@ -48,8 +69,7 @@ public final class Overlay {
         // TYPE_ACCESSIBILITY_OVERLAY can only be added by the accessibility service itself. Adding it
         // from the task service threw BadTokenException on every journal line.
         final Context ctx = Screen.I != null ? Screen.I : given;
-        android.view.WindowManager wm = (android.view.WindowManager)
-                ctx.getSystemService(Context.WINDOW_SERVICE);
+        wm = (android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return false;
         if (lastFailAt > 0 && System.currentTimeMillis() - lastFailAt < 15000) return false;
 
@@ -72,6 +92,7 @@ public final class Overlay {
             Journal.said("You: " + t);
             reply.setText("");
             replyRow.setVisibility(View.GONE);
+            size(box, android.view.WindowManager.LayoutParams.WRAP_CONTENT);
             try {
                 android.view.WindowManager.LayoutParams p = (android.view.WindowManager.LayoutParams) box.getLayoutParams();
                 p.flags |= android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
@@ -102,6 +123,8 @@ public final class Overlay {
         st.setTextColor(Color.WHITE);
         st.setTextSize(13f);
         st.setSingleLine(true);
+        st.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        st.setMaxWidth(dp(ctx, 150));
 
         Button stop = new Button(ctx);
         stop.setText("STOP");
@@ -118,6 +141,8 @@ public final class Overlay {
         tk.setTextColor(color("#8A94A0"));
         tk.setTextSize(11f);
         tk.setSingleLine(true);
+        tk.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        tk.setMaxWidth(dp(ctx, 200));
 
         LinearLayout ask = new LinearLayout(ctx);
         ask.setOrientation(LinearLayout.VERTICAL);
@@ -127,6 +152,7 @@ public final class Overlay {
         TextView at = new TextView(ctx);
         at.setTextColor(color("#FBBF24"));
         at.setTextSize(13f);
+        at.setMaxWidth(dp(ctx, 240));
 
         LinearLayout btns = new LinearLayout(ctx);
         btns.setOrientation(LinearLayout.HORIZONTAL);
@@ -136,8 +162,10 @@ public final class Overlay {
         Button no = new Button(ctx);
         no.setText("Deny");
         no.setTextSize(12f);
-        btns.addView(yes, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        btns.addView(no, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        btns.addView(yes, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
+        btns.addView(no, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT));
 
         ask.addView(at);
         ask.addView(btns);
@@ -147,6 +175,7 @@ public final class Overlay {
         talk.setTextSize(11f);
         talk.setOnClickListener(v -> {
             replyRow.setVisibility(View.VISIBLE);
+            size(box, dp(ctx, 300));
             try {
                 android.view.WindowManager.LayoutParams p = (android.view.WindowManager.LayoutParams) box.getLayoutParams();
                 p.flags &= ~android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE;
@@ -161,7 +190,7 @@ public final class Overlay {
         row.addView(talk, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
-        replyRow.addView(reply, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        replyRow.addView(reply, new LinearLayout.LayoutParams(dp(ctx, 210), LinearLayout.LayoutParams.WRAP_CONTENT));
         replyRow.addView(send, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
@@ -170,17 +199,53 @@ public final class Overlay {
         box.addView(replyRow);
         box.addView(ask);
 
+        // Drag by the label or the ticker. Buttons keep their own taps.
+        android.view.View.OnTouchListener drag = (v, e) -> {
+            android.view.WindowManager.LayoutParams p =
+                    (android.view.WindowManager.LayoutParams) box.getLayoutParams();
+            if (p == null) return false;
+            switch (e.getActionMasked()) {
+                case android.view.MotionEvent.ACTION_DOWN:
+                    downX = e.getRawX();
+                    downY = e.getRawY();
+                    startX = p.x;
+                    startY = p.y;
+                    return true;
+                case android.view.MotionEvent.ACTION_MOVE:
+                    p.x = Math.max(0, startX + (int) (e.getRawX() - downX));
+                    p.y = Math.max(0, startY + (int) (e.getRawY() - downY));
+                    lastX = p.x;
+                    lastY = p.y;
+                    if (wm != null) {
+                        try {
+                            wm.updateViewLayout(box, p);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    return true;
+                case android.view.MotionEvent.ACTION_UP:
+                case android.view.MotionEvent.ACTION_CANCEL:
+                    lastX = p.x;
+                    lastY = p.y;
+                    return true;
+            }
+            return false;
+        };
+        brand.setOnTouchListener(drag);
+        tk.setOnTouchListener(drag);
+        brand.setPadding(dp(ctx, 4), dp(ctx, 4), dp(ctx, 14), dp(ctx, 4));
+
         android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
-                android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                android.view.WindowManager.LayoutParams.WRAP_CONTENT,
                 android.view.WindowManager.LayoutParams.WRAP_CONTENT,
                 android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                         | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT);
-        lp.gravity = Gravity.TOP;
-        lp.y = 24;
-        lp.x = 24;
-        lp.width = android.view.WindowManager.LayoutParams.MATCH_PARENT - 48;
+        lp.gravity = Gravity.TOP | Gravity.START;
+        lp.x = lastX >= 0 ? lastX : dp(ctx, 12);
+        lp.y = lastY >= 0 ? lastY : dp(ctx, 40);
         try {
             wm.addView(box, lp);
         } catch (Throwable t) {
@@ -235,6 +300,7 @@ public final class Overlay {
                 l.countDown();
                 return;
             }
+            size(root, dp(ctx, 280));
             if (askText != null) askText.setText(reason);
             if (askBox != null) askBox.setVisibility(View.VISIBLE);
             if (allow != null) allow.setOnClickListener(v -> {
