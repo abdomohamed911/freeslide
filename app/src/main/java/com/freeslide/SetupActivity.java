@@ -1,14 +1,25 @@
 package com.freeslide;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
+import android.text.InputType;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 public class SetupActivity extends Activity {
 
     private LinearLayout rows;
+    private EditText baseUrl, model, key, relayUrl, relayKey;
+    private Button save, test;
+    private TextView testResult, relayHint, apiHint, apiToken, aiKeyView;
+    private Switch apiSwitch, apiLan, relaySwitch;
+    private Button apiNew;
+    private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -16,12 +27,136 @@ public class SetupActivity extends Activity {
         Prefs.init(this);
         setContentView(R.layout.activity_setup);
         rows = findViewById(R.id.rows);
+        wireSettings();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
         build();
+        renderMachine();
+        tick.postDelayed(this::tickOnce, 2000);
+    }
+
+    @Override
+    protected void onPause() {
+        tick.removeCallbacksAndMessages(null);
+        super.onPause();
+    }
+
+    private void tickOnce() {
+        renderMachine();
+        tick.postDelayed(this::tickOnce, 2000);
+    }
+
+    /** The model, the relay and the local API: everything that is set once and then forgotten. */
+    private void wireSettings() {
+        baseUrl = findViewById(R.id.baseUrl);
+        model = findViewById(R.id.model);
+        key = findViewById(R.id.key);
+        save = findViewById(R.id.save);
+        test = findViewById(R.id.test);
+        testResult = findViewById(R.id.testResult);
+        relaySwitch = findViewById(R.id.relaySwitch);
+        relayUrl = findViewById(R.id.relayUrl);
+        relayKey = findViewById(R.id.relayKey);
+        relayHint = findViewById(R.id.relayHint);
+        aiKeyView = findViewById(R.id.aiKeyView);
+        apiSwitch = findViewById(R.id.apiSwitch);
+        apiLan = findViewById(R.id.apiLan);
+        apiToken = findViewById(R.id.apiToken);
+        apiHint = findViewById(R.id.apiHint);
+        apiNew = findViewById(R.id.apiNew);
+
+        baseUrl.setText(Prefs.baseUrl());
+        model.setText(Prefs.model());
+        if (Prefs.hasKey()) {
+            key.setText("saved");
+            key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        }
+        relayUrl.setText(Prefs.relayUrl());
+        if (!Prefs.relayKey().isEmpty()) relayKey.setText(Prefs.relayKey());
+
+        save.setOnClickListener(v -> saveSettings());
+        test.setOnClickListener(v -> runTest());
+
+        relaySwitch.setOnCheckedChangeListener((v, on) -> {
+            Prefs.setRelayUrl(relayUrl.getText().toString());
+            Prefs.setRelayKey(relayKey.getText().toString());
+            if (on) startService(new Intent(this, RelayService.class));
+            else stopService(new Intent(this, RelayService.class));
+            renderMachine();
+        });
+        apiSwitch.setOnCheckedChangeListener((v, on) -> {
+            if (on) startService(new Intent(this, ApiService.class));
+            else stopService(new Intent(this, ApiService.class));
+            renderMachine();
+        });
+        apiLan.setOnCheckedChangeListener((v, on) -> {
+            Prefs.setApiLan(on);
+            if (HttpApi.running()) {
+                stopService(new Intent(this, ApiService.class));
+                startService(new Intent(this, ApiService.class));
+            }
+            renderMachine();
+        });
+        apiNew.setOnClickListener(v -> {
+            Prefs.newApiToken();
+            renderMachine();
+            Toast.makeText(this, "New token. The old one stops working.", Toast.LENGTH_SHORT).show();
+        });
+        findViewById(R.id.revoke).setOnClickListener(v -> {
+            Prefs.rotateAiKey();
+            stopService(new Intent(this, RelayService.class));
+            relaySwitch.setChecked(false);
+            aiKeyView.setText(Prefs.aiKey());
+            Journal.line("relay cut off and the AI key replaced");
+            Toast.makeText(this, "Cut off. The old key stops working, a new one is on screen.", Toast.LENGTH_LONG).show();
+            renderMachine();
+        });
+    }
+
+    private void saveSettings() {
+        Prefs.setBaseUrl(baseUrl.getText().toString());
+        Prefs.setModel(model.getText().toString());
+        String k = key.getText().toString().trim();
+        if (!k.isEmpty() && !k.equals("saved")) Prefs.setApiKey(k);
+        key.setText(Prefs.hasKey() ? "saved" : "");
+        Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show();
+        build();
+    }
+
+    private void runTest() {
+        saveSettings();
+        test.setEnabled(false);
+        testResult.setText("asking each model in the list...");
+        new Thread(() -> {
+            final String out = Model.test();
+            runOnUiThread(() -> {
+                testResult.setText(out);
+                test.setEnabled(true);
+            });
+        }, "test").start();
+    }
+
+    private void renderMachine() {
+        boolean relayOn = Relay.running();
+        if (relaySwitch.isChecked() != relayOn) relaySwitch.setChecked(relayOn);
+        relayHint.setText(relayOn
+                ? (Relay.connected()
+                    ? "Connected to " + Prefs.relayUrl().replace("https://", "")
+                    : "Dialling " + Prefs.relayUrl().replace("https://", "") + (Relay.lastError().isEmpty() ? "" : " (" + Relay.lastError() + ")"))
+                : "Off. On, the phone stays reachable from anywhere, on mobile data too");
+        if (aiKeyView != null && !Prefs.aiKey().equals(aiKeyView.getText().toString())) aiKeyView.setText(Prefs.aiKey());
+
+        boolean apiOn = HttpApi.running();
+        if (apiSwitch.isChecked() != apiOn) apiSwitch.setChecked(apiOn);
+        if (apiLan.isChecked() != Prefs.apiLan()) apiLan.setChecked(Prefs.apiLan());
+        apiToken.setText(Prefs.apiToken());
+        String host = Prefs.apiLan() ? "the phone's Wi-Fi address" : "127.0.0.1";
+        apiHint.setText(apiOn
+                ? "Listening on http://" + host + ":" + Prefs.apiPort() + " with the token above"
+                : "Off. On, another app on this phone can read the screen and act, with this token");
     }
 
     private int dp(int v) {

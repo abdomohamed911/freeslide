@@ -32,14 +32,11 @@ public class MainActivity extends Activity {
     private static final int REQ_SPEECH = 7;
     private static final int REQ_NOTIFY = 8;
 
-    private EditText goal, baseUrl, model, key;
-    private Button start, stop, mic, save, test, setupBtn, setupRow;
-    private TextView status, plan, log, chip, testResult, setupWarn, modelChip;
+    private EditText goal;
+    private Button start, stop, mic, setupBtn, setupRow;
+    private TextView status, plan, log, chip, setupWarn, modelChip;
     private LinearLayout runs, setupCard;
-    private Switch apiSwitch, apiLan, relaySwitch, askRisky;
-    private TextView apiToken, apiHint, relayHint, aiKeyView;
-    private Button apiNew;
-    private EditText relayUrl, relayKey;
+    private Switch askRisky;
 
     private final Runnable refresh = this::render;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -56,14 +53,9 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         goal = findViewById(R.id.goal);
-        baseUrl = findViewById(R.id.baseUrl);
-        model = findViewById(R.id.model);
-        key = findViewById(R.id.key);
         start = findViewById(R.id.start);
         stop = findViewById(R.id.stop);
         mic = findViewById(R.id.mic);
-        save = findViewById(R.id.save);
-        test = findViewById(R.id.test);
         setupBtn = findViewById(R.id.setupBtn);
         setupRow = findViewById(R.id.setupRow);
         status = findViewById(R.id.status);
@@ -71,73 +63,13 @@ public class MainActivity extends Activity {
         log = findViewById(R.id.log);
         chip = findViewById(R.id.chip);
         modelChip = findViewById(R.id.modelChip);
-        testResult = findViewById(R.id.testResult);
         setupWarn = findViewById(R.id.setupWarn);
         runs = findViewById(R.id.runs);
         setupCard = findViewById(R.id.setupCard);
-        apiSwitch = findViewById(R.id.apiSwitch);
-        apiLan = findViewById(R.id.apiLan);
-        apiToken = findViewById(R.id.apiToken);
-        apiHint = findViewById(R.id.apiHint);
-        apiNew = findViewById(R.id.apiNew);
-        relaySwitch = findViewById(R.id.relaySwitch);
-        relayUrl = findViewById(R.id.relayUrl);
-        relayKey = findViewById(R.id.relayKey);
-        relayHint = findViewById(R.id.relayHint);
-        aiKeyView = findViewById(R.id.aiKeyView);
-        aiKeyView.setText(Prefs.aiKey());
-        findViewById(R.id.revoke).setOnClickListener(v -> {
-            Prefs.rotateAiKey();
-            stopService(new Intent(this, RelayService.class));
-            relaySwitch.setChecked(false);
-            aiKeyView.setText(Prefs.aiKey());
-            Journal.line("relay cut off and the AI key replaced");
-            Toast.makeText(this, "Cut off. The old key stops working, a new one is on screen.", Toast.LENGTH_LONG).show();
-            render();
-        });
-        relayUrl.setText(Prefs.relayUrl());
-        if (!Prefs.relayKey().isEmpty()) {
-            relayKey.setText(Prefs.relayKey());
-        }
-        relaySwitch.setOnCheckedChangeListener((v, on) -> {
-            Prefs.setRelayUrl(relayUrl.getText().toString());
-            Prefs.setRelayKey(relayKey.getText().toString());
-            if (on) startService(new Intent(this, RelayService.class));
-            else stopService(new Intent(this, RelayService.class));
-            render();
-        });
-
-        apiSwitch.setOnCheckedChangeListener((v, on) -> {
-            if (on) startService(new Intent(this, ApiService.class));
-            else stopService(new Intent(this, ApiService.class));
-            render();
-        });
-        apiLan.setOnCheckedChangeListener((v, on) -> {
-            Prefs.setApiLan(on);
-            if (HttpApi.running()) {
-                stopService(new Intent(this, ApiService.class));
-                startService(new Intent(this, ApiService.class));
-            }
-            render();
-        });
-        apiNew.setOnClickListener(v -> {
-            Prefs.newApiToken();
-            render();
-            Toast.makeText(this, "New token. The old one stops working.", Toast.LENGTH_SHORT).show();
-        });
-
-        baseUrl.setText(Prefs.baseUrl());
-        model.setText(Prefs.model());
-        if (Prefs.hasKey()) {
-            key.setText("saved");
-            key.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        }
 
         start.setOnClickListener(v -> begin());
         stop.setOnClickListener(v -> SessionService.stop(this));
         mic.setOnClickListener(v -> speak());
-        save.setOnClickListener(v -> saveSettings());
-        test.setOnClickListener(v -> runTest());
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
         setupRow.setOnClickListener(openSetup);
         setupBtn.setOnClickListener(v -> {
@@ -189,9 +121,6 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         Journal.removeListener(refresh);
-        Prefs.setRelayUrl(relayUrl.getText().toString());
-        String k = relayKey.getText().toString().trim();
-        if (!k.isEmpty()) Prefs.setRelayKey(k);
         super.onPause();
     }
 
@@ -303,29 +232,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void saveSettings() {
-        Prefs.setBaseUrl(baseUrl.getText().toString());
-        Prefs.setModel(model.getText().toString());
-        String k = key.getText().toString().trim();
-        if (!k.isEmpty() && !k.equals("saved")) Prefs.setApiKey(k);
-        key.setText(Prefs.hasKey() ? "saved" : "");
-        Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show();
-        render();
-    }
 
-    private void runTest() {
-        saveSettings();
-        test.setEnabled(false);
-        testResult.setText("asking each model in the list...");
-        new Thread(() -> {
-            final String out = Model.test();
-            runOnUiThread(() -> {
-                testResult.setText(out);
-                test.setEnabled(true);
-                render();
-            });
-        }, "test").start();
-    }
 
     private void render() {
         Journal.State s = Journal.state;
@@ -378,34 +285,10 @@ public class MainActivity extends Activity {
             setupWarn.setText(sb.toString().trim());
             setupBtn.setText(sc == Setup.REFUSED ? "App info" : (sc == Setup.OFF ? "Turn on" : (sc == Setup.STARTING ? "Retry" : "Setup")));
         }
-        renderApi();
-        renderRelay();
         renderRuns();
     }
 
-    private void renderRelay() {
-        boolean on = Relay.running();
-        if (relaySwitch.isChecked() != on) relaySwitch.setChecked(on);
-        if (on) {
-            relayHint.setText(Relay.connected()
-                    ? "Connected to " + Prefs.relayUrl().replace("https://", "") + ". An AI with the relay key can drive this phone now."
-                    : "Dialling " + Prefs.relayUrl().replace("https://", "") + (Relay.lastError().isEmpty() ? "" : " (" + Relay.lastError() + ")"));
-        } else {
-            relayHint.setText("Off. Turn it on once and the phone stays reachable from anywhere, on mobile data too.");
-        }
-        if (aiKeyView != null && !Prefs.aiKey().equals(aiKeyView.getText().toString())) aiKeyView.setText(Prefs.aiKey());
-    }
 
-    private void renderApi() {
-        boolean on = HttpApi.running();
-        if (apiSwitch.isChecked() != on) apiSwitch.setChecked(on);
-        if (apiLan.isChecked() != Prefs.apiLan()) apiLan.setChecked(Prefs.apiLan());
-        apiToken.setText(Prefs.apiToken());
-        String host = Prefs.apiLan() ? "the phone's Wi-Fi address" : "127.0.0.1";
-        apiHint.setText(on
-                ? "Listening on http://" + host + ":" + Prefs.apiPort() + ". Send Authorization: Bearer <the token above>. GET / lists every endpoint."
-                : "Off. Turn it on and another app, or an AI through a tunnel, can read the screen and act with this token.");
-    }
 
     private String label(Journal.State s) {
         switch (s) {
