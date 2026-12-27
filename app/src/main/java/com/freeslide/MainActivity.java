@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
 
     private EditText goal;
     private Button start, stop, mic, setupBtn, setupRow;
-    private TextView status, plan, log, chip, setupWarn, modelChip;
+    private TextView status, plan, log, chat, chip, setupWarn, modelChip;
     private LinearLayout runs, setupCard;
     private Switch askRisky;
 
@@ -61,13 +61,28 @@ public class MainActivity extends Activity {
         status = findViewById(R.id.status);
         plan = findViewById(R.id.plan);
         log = findViewById(R.id.log);
+        chat = findViewById(R.id.chat);
         chip = findViewById(R.id.chip);
         modelChip = findViewById(R.id.modelChip);
         setupWarn = findViewById(R.id.setupWarn);
         runs = findViewById(R.id.runs);
         setupCard = findViewById(R.id.setupCard);
 
-        start.setOnClickListener(v -> begin());
+        start.setOnClickListener(v -> {
+            // While a task runs the same button talks to it instead of starting a second one.
+            if (Runner.running || Journal.state == Journal.State.RUNNING || Journal.state == Journal.State.WAITING) {
+                String t = goal.getText().toString().trim();
+                if (t.isEmpty()) {
+                    Toast.makeText(this, "Type what you want to tell it first.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Runner.tell(t);
+                goal.setText("");
+                Journal.said("You: " + t);
+            } else {
+                begin();
+            }
+        });
         stop.setOnClickListener(v -> SessionService.stop(this));
         mic.setOnClickListener(v -> speak());
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
@@ -237,6 +252,7 @@ public class MainActivity extends Activity {
     private void render() {
         Journal.State s = Journal.state;
         chip.setText(label(s));
+        if (chat != null) chat.setText(join(Journal.chat(40)));
         int color;
         switch (s) {
             case RUNNING:
@@ -265,8 +281,9 @@ public class MainActivity extends Activity {
         modelChip.setText(m == null || m.isEmpty() ? "" : m);
 
         boolean busy = s == Journal.State.RUNNING || s == Journal.State.WAITING;
-        start.setText(s == Journal.State.PAUSED ? "Resume" : "Start");
-        start.setEnabled(!busy);
+        boolean active = s == Journal.State.RUNNING || s == Journal.State.WAITING;
+        start.setText(s == Journal.State.PAUSED ? "Resume" : (active ? "Send" : "Start"));
+        start.setEnabled(true);
         stop.setEnabled(busy || s == Journal.State.PAUSED);
 
         int sc = Setup.state(this);

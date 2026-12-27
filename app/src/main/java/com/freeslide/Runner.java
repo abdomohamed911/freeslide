@@ -26,6 +26,24 @@ public final class Runner implements Runnable {
     private final java.util.Map<String, String> tried = new java.util.HashMap<>();
     /** Every command this task has run, oldest first, with a one line result. */
     private final java.util.List<String> ledger = new java.util.ArrayList<>();
+    /** What the owner typed while this task was running. Read at the next step, never mid-action. */
+    private static final java.util.List<String> INBOX = new java.util.ArrayList<>();
+
+    public static void tell(String text) {
+        if (text == null || text.trim().isEmpty()) return;
+        synchronized (INBOX) {
+            INBOX.add(text.trim());
+        }
+    }
+
+    private static java.util.List<String> drainInbox() {
+        synchronized (INBOX) {
+            if (INBOX.isEmpty()) return java.util.Collections.emptyList();
+            java.util.List<String> out = new java.util.ArrayList<>(INBOX);
+            INBOX.clear();
+            return out;
+        }
+    }
     /** For progress detection: the same screen coming back means nothing is happening. */
     private String lastSig = "";
     private int sameSig = 0;
@@ -59,6 +77,8 @@ public final class Runner implements Runnable {
                     + "How to work:\n"
                     + "- The screen below is the phone right now. It lists elements as #N. Use press N rather than tap X Y: "
                     + "numbers point at real controls, coordinates drift.\n"
+                    + "- Before your first command, write one plan line: plan then the two or three moves you intend, separated by |. "
+                    + "When a command fails or changes nothing, do not repeat it: write a new plan line with a different approach, then act on it.\n"
                     + "- Write at most three commands, then stop. You cannot see what a command did before you write the next one, "
                     + "so keep it short: one press, then look. You get the screen back after them, with what each one did.\n"
                     + "- Most apps have a search field. Typing the name of the setting you want into it is faster and far more "
@@ -111,6 +131,7 @@ public final class Runner implements Runnable {
         Journal.State end = Journal.State.STOPPED;
         msgs.add(new Model.Msg("system", SYSTEM, null));
         msgs.add(new Model.Msg("user", "TASK: " + goal, null));
+        Journal.said("You: " + goal);
         try {
             while (!stop) {
                 if (Prefs.maxSteps() > 0 && step >= Prefs.maxSteps()) {
@@ -146,6 +167,16 @@ public final class Runner implements Runnable {
                         hint += "the second opinion flags the next action as risky. The app's own gate still applies.\n";
                     }
                 }
+                // A message typed while the task runs lands here, between steps, never in the middle
+                // of an action. It goes in as the owner talking, so the plan can change with it.
+                for (String said : drainInbox()) {
+                    Journal.said("You: " + said);
+                    msgs.add(new Model.Msg("user", "THE OWNER SAYS, while you work: " + said
+                            + "\nTake it into account from now on. If it changes the plan, write a new plan line first, "
+                            + "then say in one short line that you have taken it.", null));
+                    hint = "the owner just sent a message. Write one short say line confirming what you will do about it, then continue.\n";
+                }
+
                 msgs.add(new Model.Msg("user", observation(t0), shot));
                 shot = null;
                 Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Prefs.maxSteps());
@@ -308,6 +339,7 @@ public final class Runner implements Runnable {
             Overlay.hide();
             Journal.setState(end, outcome);
             Journal.line("finished: " + outcome);
+            Journal.said((end == Journal.State.DONE ? "Done: " : "Stopped: ") + outcome);
             Prefs.addRun(goal, outcome, step, (System.currentTimeMillis() - t0) / 1000);
             SessionService.finished();
         }

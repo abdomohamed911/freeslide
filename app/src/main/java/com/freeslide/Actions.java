@@ -263,10 +263,12 @@ public final class Actions {
             }
             case "say":
                 Overlay.showStatus(svc, trim(text, 90));
+                Journal.said("Agent: " + trim(text, 200));
                 return "shown to the owner";
             case "plan":
                 Journal.plan = trim(text, 120);
                 Journal.line("plan: " + trim(text, 120));
+                Journal.said("Plan: " + trim(text, 200));
                 return "plan set";
             case "note":
                 return "noted";

@@ -18,6 +18,8 @@ public final class Journal {
 
     private static final int KEEP = 400;
     private static final Deque<String> LINES = new ArrayDeque<>();
+    /** The conversation: what he said, what the agent said it is doing, what happened. */
+    private static final Deque<String> CHAT = new ArrayDeque<>();
     private static final List<Runnable> LISTENERS = new ArrayList<>();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final SimpleDateFormat CLOCK = new SimpleDateFormat("HH:mm:ss", Locale.US);
@@ -41,6 +43,26 @@ public final class Journal {
         fire();
     }
 
+    public static void said(String s) {
+        synchronized (CHAT) {
+            CHAT.addLast(s);
+            while (CHAT.size() > 300) CHAT.removeFirst();
+        }
+        fire();
+    }
+
+    public static List<String> chat(int n) {
+        ArrayList<String> out = new ArrayList<>();
+        synchronized (CHAT) {
+            int skip = Math.max(0, CHAT.size() - n);
+            int i = 0;
+            for (String s : CHAT) {
+                if (i++ >= skip) out.add(s);
+            }
+        }
+        return out;
+    }
+
     public static List<String> tail(int n) {
         ArrayList<String> out = new ArrayList<>();
         synchronized (LINES) {
@@ -56,6 +78,9 @@ public final class Journal {
     public static void clear() {
         synchronized (LINES) {
             LINES.clear();
+        }
+        synchronized (CHAT) {
+            CHAT.clear();
         }
         step = 0;
         maxStep = 0;
