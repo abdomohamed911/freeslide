@@ -21,6 +21,70 @@ public class SetupActivity extends Activity {
     private Button apiNew;
     private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
 
+    /** One fixed task, so we can see whether the model answers in the shape the parser reads. */
+    private void selfTest() {
+        final android.widget.Button run = findViewById(R.id.testModel);
+        final android.widget.TextView out = findViewById(R.id.testModelOut);
+        run.setOnClickListener(v -> {
+            out.setText("sending one small task to the model...");
+            run.setEnabled(false);
+            new Thread(() -> {
+                String reply = "";
+                String error = "";
+                try {
+                    java.util.List<Model.Msg> msgs = new java.util.ArrayList<>();
+                    msgs.add(new Model.Msg("system", Runner.SYSTEM, null));
+                    msgs.add(new Model.Msg("user", "TASK: open the settings app", null));
+                    msgs.add(new Model.Msg("user", "step 1 of 400 | app: com.android.settings | screen 1080x2400 | 0s into the task\n"
+                            + Device.facts(SetupActivity.this)
+                            + "\nelements:\n#1 [Button] \"Settings\" click @540,300\n#2 [TextView] \"Search settings\" click @540,600\n"
+                            + "what your last commands did:\n(nothing yet)\n", null));
+                    Model.Result r = Model.send(msgs, new Model.Cb() {
+                        public void onDelta(String s) { }
+                        public void onNote(String s) { }
+                        public boolean stopped() { return false; }
+                    });
+                    if (r != null) {
+                        reply = r.text == null ? "" : r.text;
+                        if (r.error != null) error = r.error;
+                    }
+                } catch (Throwable t) {
+                    error = t.getClass().getSimpleName();
+                }
+                final String rep = reply;
+                final String err = error;
+                runOnUiThread(() -> {
+                    run.setEnabled(true);
+                    out.setText(report(rep, err));
+                });
+            }, "selftest").start();
+        });
+    }
+
+    private String report(String reply, String error) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("WHAT CAME BACK:\n");
+        sb.append(reply == null || reply.trim().isEmpty() ? "(nothing)" : reply.trim()).append("\n\n");
+        java.util.List<String> lines = Runner.parseLines(reply);
+        sb.append("LINES THE PARSER SAW (").append(lines.size()).append("):\n");
+        int actions = 0;
+        for (String l : lines) {
+            boolean a = Runner.isAction(l);
+            if (a) actions++;
+            sb.append(a ? "  ACTION   " : "  no action  ").append(l).append('\n');
+        }
+        sb.append("\nVERDICT: ");
+        if (actions > 0) {
+            sb.append("the parser found ").append(actions).append(" action(s), so the model is answering in the right shape.");
+        } else if (lines.isEmpty()) {
+            sb.append("the reply was empty. That is the model or the key, not the parser.");
+        } else {
+            sb.append("the model answered with no action at all. That is the model being asked the wrong thing, not the parser dropping it.");
+        }
+        if (error != null && !error.isEmpty()) sb.append("\n\nERROR: ").append(error);
+        return sb.toString();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -28,6 +92,7 @@ public class SetupActivity extends Activity {
         setContentView(R.layout.activity_setup);
         MainActivity.applyInsets(findViewById(R.id.root));
         rows = findViewById(R.id.rows);
+        selfTest();
         android.widget.Switch ask = findViewById(R.id.askRisky);
         ask.setChecked(Prefs.askRisky());
         ask.setOnCheckedChangeListener((v, on) -> Prefs.setAskRisky(on));

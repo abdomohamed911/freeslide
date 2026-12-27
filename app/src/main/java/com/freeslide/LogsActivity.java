@@ -17,7 +17,7 @@ import java.util.Locale;
 /** Everything the run did, on its own screen. Opened from the drawer. */
 public class LogsActivity extends Activity {
 
-    private TextView status, plan, log, modelChip;
+    private TextView status, plan, log, modelChip, promptView;
     private LinearLayout runs;
     private final Runnable refresh = this::render;
 
@@ -33,7 +33,11 @@ public class LogsActivity extends Activity {
         log = findViewById(R.id.log);
         modelChip = findViewById(R.id.modelChip);
         runs = findViewById(R.id.runs);
+        promptView = findViewById(R.id.promptView);
         findViewById(R.id.back).setOnClickListener(v -> finish());
+        findViewById(R.id.copyReply).setOnClickListener(v -> copy(Journal.lastReply, "the last reply"));
+        findViewById(R.id.copyPrompt).setOnClickListener(v -> copy(Journal.systemPrompt, "the instructions"));
+        findViewById(R.id.copyLog).setOnClickListener(v -> copy(log.getText().toString(), "the log"));
         render();
     }
 
@@ -60,7 +64,20 @@ public class LogsActivity extends Activity {
         String m = Journal.model;
         if (m == null || m.isEmpty()) m = Prefs.lastGoodModel();
         modelChip.setText(m == null ? "" : m);
+        promptView.setText(Journal.systemPrompt == null || Journal.systemPrompt.isEmpty()
+                ? "(nothing has run yet in this session)" : Journal.systemPrompt);
         renderRuns();
+    }
+
+    private void copy(String text, String what) {
+        if (text == null || text.trim().isEmpty()) {
+            android.widget.Toast.makeText(this, "There is no " + what + " yet.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        android.content.ClipboardManager cm =
+                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+        if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Freeslide " + what, text));
+        android.widget.Toast.makeText(this, "Copied " + what + ".", android.widget.Toast.LENGTH_SHORT).show();
     }
 
     private void renderRuns() {

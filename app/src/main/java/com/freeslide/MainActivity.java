@@ -274,11 +274,12 @@ public class MainActivity extends Activity {
         Journal.setState(Journal.State.IDLE, "reading that");
         render();
         new Thread(() -> {
-            final Model.Ask a = Model.triage(t);
+            final String facts = Device.facts(MainActivity.this);
+            final Model.Ask a = Model.triage(t, facts);
             if ("search".equals(a.kind)) {
                 runOnUiThread(() -> Journal.setState(Journal.State.IDLE, "looking it up"));
                 List<Web.Hit> hits = Web.search(a.query.isEmpty() ? t : a.query);
-                final String answer = Model.answer(t, hits);
+                final String answer = Model.answer(t, hits, Device.facts(MainActivity.this));
                 final String first = hits.isEmpty() ? "" : hits.get(0).url;
                 runOnUiThread(() -> {
                     showAnswer(chatId, answer, first);
@@ -525,6 +526,10 @@ public class MainActivity extends Activity {
         lp.gravity = you ? Gravity.END : Gravity.START;
         lp.topMargin = dp(7);
         t.setLayoutParams(lp);
+        String low = m.text == null ? "" : m.text.toLowerCase(Locale.US);
+        if (!you && (low.startsWith("i stopped") || low.startsWith("stopped") || low.startsWith("done"))) {
+            t.setOnClickListener(v -> startActivity(new Intent(this, LogsActivity.class)));
+        }
         return t;
     }
 

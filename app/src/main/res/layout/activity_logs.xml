@@ -61,6 +61,68 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
+                <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Copy it out" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/copyReply"
+                        style="@style/Btn"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:text="Last reply"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/copyPrompt"
+                        style="@style/Btn"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="6dp"
+                        android:text="Prompt"
+                        android:textSize="12sp" />
+
+                    <Button
+                        android:id="@+id/copyLog"
+                        style="@style/Btn"
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="6dp"
+                        android:text="Whole log"
+                        android:textSize="12sp" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp">
+
+                <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Instructions sent on the first step" />
+
+                <TextView
+                    android:id="@+id/promptView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="monospace"
+                    android:textSize="10sp"
+                    android:textColor="@color/dim"
+                    android:text="(nothing has run yet in this session)" />
+            </LinearLayout>
+
+            <LinearLayout
+                style="@style/Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp">
+
                 <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Live" />
 
                 <TextView

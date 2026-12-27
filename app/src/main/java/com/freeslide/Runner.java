@@ -54,6 +54,116 @@ public final class Runner implements Runnable {
         return sb.toString().trim();
     }
 
+    /** One line of a reply can carry more than one command: the model puts them after a pipe. */
+    static java.util.List<String> commandsIn(String line) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        String t = normalize(line);
+        if (t.isEmpty()) return out;
+        String low = t.toLowerCase(java.util.Locale.US);
+        if (low.startsWith("plan ") || low.equals("plan")) {
+            int bar = t.indexOf('|');
+            if (bar > 0) {
+                String head = t.substring(0, bar).trim();
+                if (!head.isEmpty()) out.add(head);
+                for (String part : t.substring(bar + 1).split("\\|")) {
+                    String c = part.trim();
+                    // A plan is "the moves I intend, separated by |". Only a part that starts with a
+                    // real command word is a command; the rest is prose and is not run.
+                    if (!c.isEmpty() && isCommandWord(c.split("\\s+")[0].toLowerCase(java.util.Locale.US))) out.add(c);
+                }
+                return out;
+            }
+        }
+        out.add(t);
+        return out;
+    }
+
+    /** The words that start a command the parser can run. */
+    static boolean isCommandWord(String w) {
+        switch (w) {
+            case "press": case "long": case "type": case "enter": case "tap": case "swipe":
+            case "drag": case "scroll": case "key": case "open": case "apps": case "wait":
+            case "observe": case "shot": case "notifications": case "say": case "plan": case "note":
+            case "done": case "fail":
+            case "back": case "home": case "recents": case "quick": case "quicksettings": case "lock":
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private static String normalize(String line) {
+        String t = line == null ? "" : line.trim();
+        if (t.startsWith("```")) return "";
+        t = t.replaceFirst("^\\d+[.)]\\s+", "");
+        if (t.startsWith("- ")) t = t.substring(2);
+        if (t.startsWith("* ")) t = t.substring(2);
+        return t.replace("`", "").trim();
+    }
+
+    /** Runs one line of a reply: every command on it, in order, within the per step limit. */
+    private void handleLine(String line, int[] perTurn, int[] acts, java.util.List<String> parsed) {
+        for (String t : commandsIn(line)) {
+            if (stop) return;
+            if (perTurn[0] >= PER_TURN) {
+                if (perTurn[0] == PER_TURN) {
+                    perTurn[0]++;
+                    Journal.line("only " + PER_TURN + " commands per step, the rest were dropped");
+                    Actions.OBS.append("note: you wrote more than ").append(PER_TURN)
+                            .append(" commands, so the rest of that answer was dropped. Write at most ")
+                            .append(PER_TURN).append(".\n");
+                }
+                return;
+            }
+            String before = tried.get(t);
+            if (before != null && before.contains("no change on screen")) {
+                perTurn[0]++;
+                Journal.line("skipped a repeat: " + t);
+                Actions.OBS.append("skipped \"").append(t)
+                        .append("\": you already ran it and the screen did not change. Do something different.\n");
+                continue;
+            }
+            perTurn[0]++;
+            parsed.add(t);
+            String word = t.split("\\s+")[0].toLowerCase(java.util.Locale.US);
+            if (!word.equals("plan") && !word.equals("say") && !word.equals("note")
+                    && !word.equals("done") && !word.equals("fail")) {
+                acts[0]++;
+            }
+            String res = Actions.exec(t);
+            tried.put(t, res);
+            String short1 = res == null ? "" : res.replace('\n', ' ');
+            if (short1.length() > 90) short1 = short1.substring(0, 90);
+            ledger.add(t + " -> " + short1);
+            if (ledger.size() > 40) ledger.remove(0);
+        }
+    }
+
+    /** The lines of a reply as the loop would read them, for the self test and for the log. */
+    static java.util.List<String> parseLines(String reply) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (reply == null) return out;
+        for (String raw : reply.split("\n")) {
+            out.addAll(commandsIn(raw));
+        }
+        return out;
+    }
+
+    /** True when a line does something on the phone, rather than talking about it. */
+    static boolean isAction(String line) {
+        if (line == null) return false;
+        String w = line.trim().split("\\s+")[0].toLowerCase(java.util.Locale.US);
+        switch (w) {
+            case "press": case "long": case "type": case "enter": case "tap": case "swipe":
+            case "drag": case "scroll": case "key": case "open": case "apps": case "wait":
+            case "observe": case "shot": case "notifications":
+            case "back": case "home": case "recents": case "quick": case "quicksettings": case "lock":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     private static String oneLine(String text) {
         String t = redact(text);
         return t.length() > 160 ? t.substring(0, 160) + "…" : t;
@@ -93,7 +203,7 @@ public final class Runner implements Runnable {
     /** What the second opinion wants the planner to know on the next step. */
     private String hint = "";
 
-    private static final String SYSTEM =
+    static final String SYSTEM =
             "You are Freeslide, an agent that operates the owner's own Android phone. You work only by writing commands, "
                     + "one per line, and each line runs on the phone the moment you write it.\n\n"
                     + "THE SHAPE OF EVERY REPLY: at least one line that acts on the phone (press, type, open, key, scroll, tap, "
@@ -203,6 +313,7 @@ public final class Runner implements Runnable {
         String outcome = "stopped";
         Journal.State end = Journal.State.STOPPED;
         msgs.add(new Model.Msg("system", SYSTEM, null));
+        Journal.systemPrompt = SYSTEM;
         // Only this chat's own conversation, so a task never carries another chat's history with it.
         List<String[]> hist = Chats.history(chatId, 14);
         if (!hist.isEmpty()) {
@@ -293,6 +404,7 @@ public final class Runner implements Runnable {
                 final StringBuilder buf = new StringBuilder();
                 final int[] perTurn = {0};
                 final int[] acts = {0};
+                final java.util.List<String> parsed = new java.util.ArrayList<>();
                 Model.Result r = Model.send(msgs, new Model.Cb() {
                     @Override
                     public void onDelta(String s) {
@@ -301,7 +413,7 @@ public final class Runner implements Runnable {
                         while ((idx = buf.indexOf("\n")) >= 0) {
                             String line = buf.substring(0, idx).trim();
                             buf.delete(0, idx + 1);
-                            if (!line.isEmpty()) take(line);
+                            if (!line.isEmpty()) handleLine(line, perTurn, acts, parsed);
                         }
                     }
 
@@ -314,52 +426,22 @@ public final class Runner implements Runnable {
                     public boolean stopped() {
                         return stop;
                     }
-
-                    private void take(String line) {
-                        if (stop) return;
-                        String t = line.trim();
-                        if (t.startsWith("```")) return;
-                        t = t.replaceFirst("^\\d+[.)]\\s+", "");
-                        if (t.startsWith("- ")) t = t.substring(2);
-                        if (t.startsWith("* ")) t = t.substring(2);
-                        t = t.replace("`", "").trim();
-                        if (t.isEmpty()) return;
-                        if (perTurn[0] >= PER_TURN) {
-                            if (perTurn[0] == PER_TURN) {
-                                perTurn[0]++;
-                                Journal.line("only " + PER_TURN + " commands per step, the rest were dropped");
-                                Actions.OBS.append("note: you wrote more than ").append(PER_TURN)
-                                        .append(" commands, so the rest of that answer was dropped. Write at most ")
-                                        .append(PER_TURN).append(".\n");
-                            }
-                            return;
-                        }
-                        String before = tried.get(t);
-                        if (before != null && before.contains("no change on screen")) {
-                            perTurn[0]++;
-                            Journal.line("skipped a repeat: " + t);
-                            Actions.OBS.append("skipped \"").append(t)
-                                    .append("\": you already ran it and the screen did not change. Do something different.\n");
-                            return;
-                        }
-                        perTurn[0]++;
-                        String word = t.split("\\s+")[0].toLowerCase(java.util.Locale.US);
-                        if (!word.equals("plan") && !word.equals("say") && !word.equals("note")
-                                && !word.equals("done") && !word.equals("fail")) {
-                            acts[0]++;
-                        }
-                        String res = Actions.exec(t);
-                        tried.put(t, res);
-                        String short1 = res == null ? "" : res.replace('\n', ' ');
-                        if (short1.length() > 90) short1 = short1.substring(0, 90);
-                        ledger.add(t + " -> " + short1);
-                        if (ledger.size() > 40) ledger.remove(0);
-                    }
                 });
+                // The last line of a reply has no newline after it, and that line is usually the
+                // command. It used to be left in the buffer and never run.
+                if (buf.length() > 0) {
+                    for (String line : buf.toString().split("\n")) {
+                        if (!line.trim().isEmpty()) handleLine(line.trim(), perTurn, acts, parsed);
+                    }
+                    buf.setLength(0);
+                }
+                Journal.line("parsed " + parsed.size() + " command(s): "
+                        + (parsed.isEmpty() ? "(none)" : String.join(" ; ", parsed)));
 
                 // The raw answer, so a run that goes wrong can be read afterwards. Never a key: the
                 // reply is the model's text, and anything key shaped is masked anyway.
                 Journal.line("reply: " + redact(r.text));
+                Journal.lastReply = r.text == null ? "" : r.text;
 
                 // Numbers the owner can read on screen: how long this step took and on which model.
                 long stepMs = System.currentTimeMillis() - tStep;
@@ -526,6 +608,7 @@ public final class Runner implements Runnable {
         sb.append(" | app: ").append(s == null ? "screen control off" : s.frontPackage());
         if (s != null) sb.append(" | screen ").append(s.screenSize());
         sb.append(" | ").append(secs).append("s into the task\n");
+        sb.append(Device.facts(ctx())).append('\n');
         sb.append("elements:\n");
         sb.append(s == null ? "(screen control is off: turn on Freeslide screen control in accessibility settings)" : s.dump());
         String last = Actions.OBS.toString();

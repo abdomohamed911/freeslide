@@ -26,6 +26,10 @@ public final class Journal {
     public static volatile String status = "Nothing running.";
     public static volatile String plan = "";
     public static volatile String model = "";
+    /** The last raw answer of the model, kept whole so it can be copied out of Logs. */
+    public static volatile String lastReply = "";
+    /** The instructions the first step of the last run was given. */
+    public static volatile String systemPrompt = "";
     public static volatile int step = 0;
     public static volatile int maxStep = 0;
 

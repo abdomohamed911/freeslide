@@ -112,6 +112,15 @@ public final class Actions {
         String cmd = (space < 0 ? line : line.substring(0, space)).toLowerCase();
         String arg = space < 0 ? "" : line.substring(space + 1).trim();
         if (cmd.endsWith(":")) cmd = cmd.substring(0, cmd.length() - 1);
+        // The model often writes the key on its own: home, back, quick.
+        switch (cmd) {
+            case "home": case "back": case "recents": case "notifications": case "quick": case "quicksettings": case "lock":
+                arg = cmd;
+                cmd = "key";
+                break;
+            default:
+                break;
+        }
 
         int id = 0;
         if (("press".equals(cmd) || "long".equals(cmd)) && !arg.isEmpty()) {

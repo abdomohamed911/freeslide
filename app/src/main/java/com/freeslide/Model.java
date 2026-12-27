@@ -119,9 +119,16 @@ public final class Model {
                     + "{\"kind\":\"task\",\"goal\":\"the task in one short sentence\"}";
 
     public static Ask triage(String text) {
+        return triage(text, "");
+    }
+
+    public static Ask triage(String text, String facts) {
         Ask out = new Ask();
         List<Msg> msgs = new ArrayList<>();
-        msgs.add(new Msg("system", TRIAGE, null));
+        msgs.add(new Msg("system", TRIAGE
+                + (facts == null || facts.isEmpty() ? "" : "\n\nWHAT THIS PHONE ALREADY KNOWS RIGHT NOW:\n" + facts
+                + "\nAnything above is answered from these facts directly. Never search for the time, the date, the day, "
+                + "the timezone, the battery, the storage, the network or the phone's own model: they are here."), null));
         msgs.add(new Msg("user", text, null));
         List<String> chain = Prefs.chain();
         String model = chain.isEmpty() ? Prefs.model() : chain.get(0);
@@ -164,6 +171,10 @@ public final class Model {
 
     /** Answers a question from search results, and names the source it used. */
     public static String answer(String question, List<Web.Hit> hits) {
+        return answer(question, hits, "");
+    }
+
+    public static String answer(String question, List<Web.Hit> hits, String facts) {
         StringBuilder sb = new StringBuilder();
         int i = 1;
         for (Web.Hit h : hits) {
@@ -176,9 +187,11 @@ public final class Model {
                 "You answer the owner's question in the language they used. One to four short sentences, plain words, "
                         + "no markdown. Use the search results below. If they do not contain the answer, say plainly that "
                         + "you could not confirm it, then answer from what you know and say it is from memory. Finish with "
-                        + "one line exactly like: source: <the url you used> and nothing after it. If you answered from "
-                        + "memory, write source: none", null));
-        msgs.add(new Msg("user", "QUESTION: " + question + "\n\nSEARCH RESULTS:\n" + (sb.length() == 0 ? "(none)" : sb.toString()), null));
+                        + "one line exactly like: source: <the url you used> and nothing after it. If the phone's own facts "
+                        + "answer the question (the time, the date, the day, the battery, the storage, the network, this phone's "
+                        + "model), answer from those facts and write source: none. If you answered from memory, write source: none", null));
+        msgs.add(new Msg("user", (facts == null || facts.isEmpty() ? "" : "WHAT THIS PHONE KNOWS RIGHT NOW:\n" + facts + "\n\n")
+                + "QUESTION: " + question + "\n\nSEARCH RESULTS:\n" + (sb.length() == 0 ? "(none)" : sb.toString()), null));
         Cb quiet = new Cb() {
             public void onDelta(String s) { }
             public void onNote(String s) { }
