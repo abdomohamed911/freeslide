@@ -302,22 +302,16 @@ public class MainActivity extends Activity {
                         ? "\nrecent notifications:\n" + NotifSvc.digest(6)
                         : "\nnotification access is off, so notifications cannot be read right now.";
             }
-            final Model.Ask a = Model.triage(t, f);
+            final Model.Ask a = Model.triage(t, f, recentLines(chatId));
             if ("search".equals(a.kind)) {
                 runOnUiThread(() -> Journal.setState(Journal.State.IDLE, "looking it up"));
-                List<Web.Hit> hits = Web.search(a.query.isEmpty() ? t : a.query);
-                final String answer = Model.answer(t, hits, Device.facts(MainActivity.this));
-                final String first = hits.isEmpty() ? "" : hits.get(0).url;
-                runOnUiThread(() -> {
-                    showAnswer(chatId, answer, first);
-                    Journal.setState(Journal.State.IDLE, "ready");
-                    render();
-                });
+                answerQuestion(chatId, t, a.query);
                 return;
             }
             runOnUiThread(() -> {
                 if ("task".equals(a.kind)) {
-                    begin(chatId, a.goal.isEmpty() ? t : a.goal);
+                    // His exact words are the goal. The sorted goal is only a hint for the model.
+                    begin(chatId, t);
                 } else {
                     Chats.add(chatId, "agent", a.reply.isEmpty() ? "Yes?" : a.reply);
                     Journal.setState(Journal.State.IDLE, "ready");
@@ -325,6 +319,62 @@ public class MainActivity extends Activity {
                 }
             });
         }, "triage").start();
+    }
+
+    /** The last few lines of a chat, for the model to resolve what "it" means, nothing more. */
+    private String recentLines(String chatId) {
+        List<Chats.Msg> msgs = Chats.last(chatId, 6);
+        StringBuilder sb = new StringBuilder();
+        for (Chats.Msg m : msgs) {
+            if (m.text == null || m.text.trim().isEmpty()) continue;
+            sb.append("you".equals(m.who) ? "owner: " : "you: ").append(m.text.trim()).append('\n');
+        }
+        return sb.toString().trim();
+    }
+
+    /**
+     * A question with a web search. Google's own search grounding first, on the model that has it on
+     * the free tier; if that fails, the app's own free search, and the answer still carries links.
+     */
+    private void answerQuestion(String chatId, String question, String query) {
+        if (!Prefs.hasKey()) {
+            Chats.add(chatId, "agent", "There is no model key saved, so I cannot search or answer. Add it in Settings.");
+            runOnUiThread(() -> {
+                Journal.setState(Journal.State.IDLE, "ready");
+                render();
+            });
+            return;
+        }
+        Gemini.Answer g = Gemini.grounded(question, Prefs.apiKey());
+        if (!g.text.isEmpty()) {
+            StringBuilder sb = new StringBuilder(g.text);
+            if (!g.sources.isEmpty()) {
+                sb.append("\n\nSources:");
+                int n = 0;
+                for (String u : g.sources) {
+                    if (n++ >= 5) break;
+                    sb.append("\n").append(u);
+                }
+            }
+            Chats.add(chatId, "agent", sb.toString());
+            runOnUiThread(() -> {
+                Journal.setState(Journal.State.IDLE, "ready");
+                render();
+            });
+            return;
+        }
+        Journal.line("search grounding failed: " + g.error + " - using the app's own search");
+        List<Web.Hit> hits = Web.search(query == null || query.isEmpty() ? question : query);
+        String answer = Model.answer(question, hits, Device.facts(this));
+        String first = hits.isEmpty() ? "" : hits.get(0).url;
+        final String prefix = hits.isEmpty()
+                ? "The search did not work (" + Gemini.explain(g.error) + ") and I found nothing else. I will not guess from memory."
+                : "Google's own search did not answer (" + Gemini.explain(g.error) + "), so this comes from a plain web search.";
+        runOnUiThread(() -> {
+            showAnswer(chatId, prefix + "\n\n" + answer, first);
+            Journal.setState(Journal.State.IDLE, "ready");
+            render();
+        });
     }
 
     /** The answer goes in the chat, with the source under it when there is one. */

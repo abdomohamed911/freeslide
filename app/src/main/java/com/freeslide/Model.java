@@ -112,7 +112,9 @@ public final class Model {
                     + "of an answer.\n"
                     + "- A greeting, thanks, or small talk is talk with a short reply.\n"
                     + "- Only a request to DO something on this phone (open an app, change a setting, send a message, take "
-                    + "a photo, press things) is a task.\n"
+                    + "a photo, press things) is a task. \"Use my phone to search\" is a task only if he asks for the phone "
+                    + "to do it; a question he wants answered is talk with a search.\n"
+                    + "- Never carry a goal from an earlier line of the chat. Each message stands on its own.\n"
                     + "- If the message asks what is in an app or what just arrived (a message, a notification, a list, a "
                     + "setting), and the recent notifications below already answer it, answer it as talk. If they do not, "
                     + "it is a task: open that app, read the screen and tell him.\n"
@@ -122,17 +124,25 @@ public final class Model {
                     + "{\"kind\":\"task\",\"goal\":\"the task in one short sentence\"}";
 
     public static Ask triage(String text) {
-        return triage(text, "");
+        return triage(text, "", "");
     }
 
     public static Ask triage(String text, String facts) {
+        return triage(text, facts, "");
+    }
+
+    /** recent is the last few lines of this chat, used only to resolve "it", "that", "him". */
+    public static Ask triage(String text, String facts, String recent) {
         Ask out = new Ask();
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system", TRIAGE
                 + (facts == null || facts.isEmpty() ? "" : "\n\nWHAT THIS PHONE ALREADY KNOWS RIGHT NOW:\n" + facts
                 + "\nAnything above is answered from these facts directly. Never search for the time, the date, the day, "
                 + "the timezone, the battery, the storage, the network or the phone's own model: they are here."), null));
-        msgs.add(new Msg("user", text, null));
+        msgs.add(new Msg("user", (recent == null || recent.trim().isEmpty() ? ""
+                : "THE LAST FEW LINES OF THIS CHAT, only so you can tell what \"it\", \"that\" or \"him\" means. "
+                + "Do not repeat or continue anything from it:\n" + recent + "\n\n")
+                + "THE OWNER'S MESSAGE NOW:\n" + text, null));
         List<String> chain = Prefs.chain();
         String model = chain.isEmpty() ? Prefs.model() : chain.get(0);
         Cb quiet = new Cb() {

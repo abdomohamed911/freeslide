@@ -58,6 +58,35 @@ public final class Runner implements Runnable {
         return t.length() > 400 ? t.substring(0, 400) + "…" : t;
     }
 
+    /**
+     * One message when the task ends: what happened, what was seen, and how it ended. The steps and
+     * the raw commands stay in Logs.
+     */
+    private String report(Journal.State end, String outcome) {
+        String closing = Actions.closing == null ? "" : Actions.closing.trim();
+        String what = closing.isEmpty() ? outcome : closing;
+        StringBuilder sb = new StringBuilder(what);
+        int acts = 0;
+        for (String row : ledger) {
+            String cmd = row.contains(" -> ") ? row.substring(0, row.indexOf(" -> ")) : row;
+            if (cmd.startsWith("plan") || cmd.startsWith("say") || cmd.startsWith("note")
+                    || cmd.startsWith("observe") || cmd.startsWith("shot")) continue;
+            acts++;
+        }
+        sb.append("\n\n");
+        if (end == Journal.State.DONE) {
+            sb.append("Result: done");
+        } else if (end == Journal.State.STOPPED) {
+            sb.append("Result: stopped");
+        } else {
+            sb.append("Result: failed");
+        }
+        if (!outcome.isEmpty() && !outcome.equalsIgnoreCase(what)) sb.append(": ").append(outcome);
+        if (acts > 0) sb.append(" (").append(acts).append(acts == 1 ? " action" : " actions").append(" on the phone)");
+        sb.append('.');
+        return sb.toString();
+    }
+
     /** The commands that carried the task, without the typed text or the results. */
     private String workedSteps() {
         StringBuilder sb = new StringBuilder();
@@ -283,6 +312,14 @@ public final class Runner implements Runnable {
                     + "does the same job; 6 ask the owner one question with say and write fail. Start at 1. When a way fails "
                     + "twice, move to the next and say which one you are on.\n"
                     + "- Never run the same command twice on the same screen. It is refused, and it wastes a step.\n"
+                    + "- The goal is the owner's exact request. Before every command ask yourself whether it serves that goal. "
+                    + "Do nothing extra, nothing that only looks related, and nothing left over from an earlier task.\n"
+                    + "- After you open something, check it is the right app and the right page. If it is not, go back and "
+                    + "try once more, then ask the owner with say and write fail.\n"
+                    + "- If the request could mean two different things, do not guess: ask one short question with say, then "
+                    + "write fail.\n"
+                    + "- When the goal is to check something (a setting, a battery level, a message), read it and put the "
+                    + "answer in your done line. That is the whole job; change nothing.\n"
                     + "- To check something inside an app (a message, a list, a setting), open the app, observe, read the "
                     + "screen, and answer with done. Change nothing there unless the task is to change it. You cannot open "
                     + "another app's private database: you read what its screen and its notifications show.\n"
@@ -362,7 +399,8 @@ public final class Runner implements Runnable {
                 hb.append("you".equals(m[0]) ? "owner: " : "you: ").append(m[1].trim()).append('\n');
             }
             if (hb.length() > 0) {
-                msgs.add(new Model.Msg("user", "THIS CHAT SO FAR, for context only. Do not repeat it, do not answer it again:\n"
+                msgs.add(new Model.Msg("user", "EARLIER LINES OF THIS CHAT, only so you can tell what \"it\", \"that\" or "
+                        + "\"him\" means. Do not repeat any of it, do not continue any old task, do not reuse any old result:\n"
                         + hb, null));
             }
         }
@@ -508,7 +546,7 @@ public final class Runner implements Runnable {
                 if ((Actions.noChange >= 2 || refusals[0] >= 2) && route < ROUTES.length - 1) {
                     route++;
                     Actions.noChange = 0;
-                    Journal.said(chatId, "Trying another way: " + ROUTES[route]);
+                    Journal.line("trying another way: " + ROUTES[route]);
                     msgs.add(new Model.Msg("user", "That way is not working. Route " + (route + 1) + " of "
                             + ROUTES.length + ": " + ROUTES[route] + ". Do that now, in one command.", null));
                 }
@@ -616,7 +654,7 @@ public final class Runner implements Runnable {
             Overlay.hide();
             Journal.setState(end, outcome);
             Journal.line("finished: " + outcome);
-            Journal.said(chatId, (end == Journal.State.DONE ? "Done: " : "Stopped: ") + outcome);
+            Journal.said(chatId, report(end, outcome));
             if (end == Journal.State.DONE) {
                 lastDoneChat = chatId;
                 lastDoneGoal = goal;
