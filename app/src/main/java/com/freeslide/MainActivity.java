@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         Prefs.init(this);
         Chats.init(this);
+        Lessons.init(this);
         Crash.install(this);
         setContentView(R.layout.activity_main);
         applyInsets(findViewById(R.id.content));
@@ -87,6 +88,10 @@ public class MainActivity extends Activity {
         findViewById(R.id.menuLogs).setOnClickListener(v -> {
             openDrawer(false);
             startActivity(new Intent(this, LogsActivity.class));
+        });
+        findViewById(R.id.menuMemory).setOnClickListener(v -> {
+            openDrawer(false);
+            startActivity(new Intent(this, MemoryActivity.class));
         });
         findViewById(R.id.menuSettings).setOnClickListener(v -> {
             openDrawer(false);
@@ -270,8 +275,20 @@ public class MainActivity extends Activity {
         render();
         new Thread(() -> {
             final Model.Ask a = Model.triage(t);
+            if ("search".equals(a.kind)) {
+                runOnUiThread(() -> Journal.setState(Journal.State.IDLE, "looking it up"));
+                List<Web.Hit> hits = Web.search(a.query.isEmpty() ? t : a.query);
+                final String answer = Model.answer(t, hits);
+                final String first = hits.isEmpty() ? "" : hits.get(0).url;
+                runOnUiThread(() -> {
+                    showAnswer(chatId, answer, first);
+                    Journal.setState(Journal.State.IDLE, "ready");
+                    render();
+                });
+                return;
+            }
             runOnUiThread(() -> {
-                if (a.task) {
+                if ("task".equals(a.kind)) {
                     begin(chatId, a.goal.isEmpty() ? t : a.goal);
                 } else {
                     Chats.add(chatId, "agent", a.reply.isEmpty() ? "Yes?" : a.reply);
@@ -280,6 +297,23 @@ public class MainActivity extends Activity {
                 }
             });
         }, "triage").start();
+    }
+
+    /** The answer goes in the chat, with the source under it when there is one. */
+    private void showAnswer(String chatId, String answer, String fallbackSource) {
+        String body = answer == null ? "" : answer.trim();
+        String source = "";
+        boolean saidNone = false;
+        int i = body.toLowerCase(Locale.US).lastIndexOf("source:");
+        if (i >= 0) {
+            source = body.substring(i + 7).trim();
+            body = body.substring(0, i).trim();
+            saidNone = source.equalsIgnoreCase("none");
+        }
+        if (source.isEmpty() && !saidNone) source = fallbackSource;
+        if (saidNone) source = "";
+        if (body.isEmpty()) body = "I could not find an answer to that.";
+        Chats.add(chatId, "agent", source.isEmpty() ? body : body + "\n\nSource: " + source);
     }
 
     /** Everything the run needs, taken here, so nothing stops it in the middle. */

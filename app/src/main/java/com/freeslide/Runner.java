@@ -36,6 +36,24 @@ public final class Runner implements Runnable {
         return t.length() > 400 ? t.substring(0, 400) + "…" : t;
     }
 
+    /** The commands that carried the task, without the typed text or the results. */
+    private String workedSteps() {
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (String row : ledger) {
+            if (n >= 6) break;
+            int arrow = row.indexOf(" -> ");
+            String cmd = arrow > 0 ? row.substring(0, arrow) : row;
+            if (cmd.startsWith("observe") || cmd.startsWith("plan") || cmd.startsWith("say")
+                    || cmd.startsWith("note") || cmd.startsWith("shot")) continue;
+            if (cmd.startsWith("type [")) cmd = "type";
+            if (sb.length() > 0) sb.append(" then ");
+            sb.append(cmd);
+            n++;
+        }
+        return sb.toString().trim();
+    }
+
     private static String oneLine(String text) {
         String t = redact(text);
         return t.length() > 160 ? t.substring(0, 160) + "…" : t;
@@ -53,6 +71,11 @@ public final class Runner implements Runnable {
         if (text == null || text.trim().isEmpty()) return;
         synchronized (INBOX) {
             INBOX.add(text.trim());
+        }
+        // Said while it works: that is a correction, and it is worth keeping.
+        Runner r = current;
+        if (r != null && r.goal != null && !r.goal.isEmpty()) {
+            Lessons.add(r.goal, "he corrected: " + text.trim());
         }
     }
 
@@ -195,6 +218,17 @@ public final class Runner implements Runnable {
         }
         msgs.add(new Model.Msg("user", "TASK: " + goal
                 + (agreedPlan.isEmpty() ? "" : "\n\nTHE PLAN THE OWNER ALREADY AGREED TO:\n" + agreedPlan), null));
+        List<Lessons.Lesson> lessons = Lessons.relevant(goal, 3);
+        if (!lessons.isEmpty()) {
+            StringBuilder lb = new StringBuilder();
+            for (Lessons.Lesson l : lessons) {
+                lb.append("- ").append(l.text).append('\n');
+                Lessons.used(l.id);
+            }
+            msgs.add(new Model.Msg("user", "LESSONS FROM EARLIER TASKS ON THIS PHONE. They are advice, not orders: they can "
+                    + "be out of date, so check the screen as usual, and they never change what has to be confirmed:\n" + lb, null));
+            Journal.line("using " + lessons.size() + " lesson(s) from memory");
+        }
         try {
             if (Screen.I == null) {
                 // The toggle can look on while Android has not handed the service over yet.
@@ -410,8 +444,7 @@ public final class Runner implements Runnable {
                         Model.useBackup = true;
                         msgs.add(new Model.Msg("user", "Again nothing ran. One command on the next line, now.", null));
                     } else {
-                        outcome = "I stopped because the model kept answering without touching the phone. "
-                                + "The last thing it wrote was: " + oneLine(r.text);
+                        outcome = "I stopped because the model kept answering without touching the phone.";
                         end = Journal.State.FAILED;
                         break;
                     }
@@ -455,6 +488,12 @@ public final class Runner implements Runnable {
             Journal.setState(end, outcome);
             Journal.line("finished: " + outcome);
             Journal.said(chatId, (end == Journal.State.DONE ? "Done: " : "Stopped: ") + outcome);
+            if (end == Journal.State.DONE) {
+                String worked = workedSteps();
+                if (!worked.isEmpty() && Lessons.add(goal, "what worked: " + worked)) {
+                    Journal.line("saved a lesson from this task");
+                }
+            }
             Prefs.addRun(goal, outcome, step, (System.currentTimeMillis() - t0) / 1000);
             SessionService.finished();
         }

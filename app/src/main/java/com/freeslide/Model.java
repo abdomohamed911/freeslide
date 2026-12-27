@@ -95,23 +95,28 @@ public final class Model {
         return "";
     }
 
-    /** What the owner's message is: something to do on the phone, or just talk. One short call. */
+    /** What the owner's message is: a question to answer, a question that needs a search, or a task. */
     public static final class Ask {
-        public boolean task;
+        public String kind = "talk";
         public String reply = "";
         public String goal = "";
+        public String query = "";
     }
 
     private static final String TRIAGE =
-            "You are Freeslide, an agent that operates the owner's own Android phone. You are reading one message "
-                    + "the owner just typed into the chat. Decide what it is.\n"
-                    + "If it asks for something to be done on this phone (open an app, change a setting, send or find "
-                    + "something, press things, take a photo, anything done with the phone), it is a task.\n"
-                    + "If it is only a greeting, thanks, a question about you, or small talk, it is talk.\n"
-                    + "A polite message that still asks for something on the phone is a task. A greeting is never a task.\n"
-                    + "Answer with JSON only, nothing else, no markdown:\n"
-                    + "{\"kind\":\"task\",\"goal\":\"the goal in one short sentence\"}\n"
-                    + "{\"kind\":\"talk\",\"reply\":\"one or two short sentences, plain words, in the owner's language\"}";
+            "You are Freeslide, an assistant on the owner's own Android phone. Read one message the owner typed in the "
+                    + "chat and decide what it is. Answer with JSON only, no markdown, no other text.\n"
+                    + "- A question of any kind (a fact, a name, a list, news, a score, a lineup, a price, an explanation, "
+                    + "how something works, who someone is) is talk. It is never a task, even when answering it needs a "
+                    + "web search. If the answer depends on anything current, recent or uncertain, give a search instead "
+                    + "of an answer.\n"
+                    + "- A greeting, thanks, or small talk is talk with a short reply.\n"
+                    + "- Only a request to DO something on this phone (open an app, change a setting, send a message, take "
+                    + "a photo, press things) is a task.\n"
+                    + "Forms:\n"
+                    + "{\"kind\":\"talk\",\"reply\":\"one or two short sentences, in the owner's language\"}\n"
+                    + "{\"kind\":\"talk\",\"search\":\"a short web search that would answer it\"}\n"
+                    + "{\"kind\":\"task\",\"goal\":\"the task in one short sentence\"}";
 
     public static Ask triage(String text) {
         Ask out = new Ask();
@@ -130,8 +135,7 @@ public final class Model {
         int i = raw.indexOf('{');
         int j = raw.lastIndexOf('}');
         if (i < 0 || j <= i) {
-            // No usable answer: treat it as talk, so nothing runs on the phone by accident.
-            out.task = false;
+            out.kind = "talk";
             out.reply = raw.trim().isEmpty()
                     ? "I could not reach the model just now. Try again in a moment."
                     : raw.trim();
@@ -139,15 +143,49 @@ public final class Model {
         }
         try {
             org.json.JSONObject o = new org.json.JSONObject(raw.substring(i, j + 1));
-            out.task = "task".equalsIgnoreCase(o.optString("kind", "talk"));
+            String kind = o.optString("kind", "talk").toLowerCase(java.util.Locale.US);
             out.reply = o.optString("reply", "").trim();
             out.goal = o.optString("goal", "").trim();
+            out.query = o.optString("search", "").trim();
+            if ("task".equals(kind)) {
+                out.kind = "task";
+                if (out.goal.isEmpty()) out.goal = text.trim();
+            } else if (!out.query.isEmpty()) {
+                out.kind = "search";
+            } else {
+                out.kind = "talk";
+            }
         } catch (Throwable t) {
-            out.task = false;
+            out.kind = "talk";
             out.reply = "I could not read that. Say it again?";
         }
-        if (out.task && out.goal.isEmpty()) out.goal = text.trim();
         return out;
+    }
+
+    /** Answers a question from search results, and names the source it used. */
+    public static String answer(String question, List<Web.Hit> hits) {
+        StringBuilder sb = new StringBuilder();
+        int i = 1;
+        for (Web.Hit h : hits) {
+            sb.append(i++).append(". ").append(h.title).append('\n')
+                    .append("   ").append(h.url).append('\n')
+                    .append("   ").append(h.snippet).append('\n');
+        }
+        List<Msg> msgs = new ArrayList<>();
+        msgs.add(new Msg("system",
+                "You answer the owner's question in the language they used. One to four short sentences, plain words, "
+                        + "no markdown. Use the search results below. If they do not contain the answer, say plainly that "
+                        + "you could not confirm it, then answer from what you know and say it is from memory. Finish with "
+                        + "one line exactly like: source: <the url you used> and nothing after it. If you answered from "
+                        + "memory, write source: none", null));
+        msgs.add(new Msg("user", "QUESTION: " + question + "\n\nSEARCH RESULTS:\n" + (sb.length() == 0 ? "(none)" : sb.toString()), null));
+        Cb quiet = new Cb() {
+            public void onDelta(String s) { }
+            public void onNote(String s) { }
+            public boolean stopped() { return false; }
+        };
+        Result r = send(msgs, quiet);
+        return r == null || r.text == null ? "" : r.text.trim();
     }
 
     /** Turns a recorded voice message into text, in the app, with the same key and model chain. */
