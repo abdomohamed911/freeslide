@@ -161,7 +161,18 @@ public final class Prefs {
 
     /** The runaway ceiling. 0 means no ceiling at all: the run goes until the task is done or it stops itself. */
     public static int maxSteps() {
-        return p().getInt("max_steps", 400);
+        android.content.SharedPreferences sp = p();
+        int v = sp.getInt("max_steps", 30);
+        // 400 was the old default, and a phone that saved it keeps it. 30 is the cap now: a task that
+        // needs more than that is a task that is not moving.
+        if (!sp.getBoolean("max_steps_30", false)) {
+            if (v > 30) {
+                v = 30;
+                sp.edit().putInt("max_steps", 30).apply();
+            }
+            sp.edit().putBoolean("max_steps_30", true).apply();
+        }
+        return v;
     }
 
     public static void setMaxSteps(int v) {

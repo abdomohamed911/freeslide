@@ -333,8 +333,10 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * A question with a web search. Google's own search grounding first, on the model that has it on
-     * the free tier; if that fails, the app's own free search, and the answer still carries links.
+     * A question that needs the web. The app searches on its own, with no key and no model that can be
+     * retired under him: news and web feeds first, Wikipedia last. The answer is written from those
+     * results and carries the source. When the search finds nothing, the answer says so plainly; it
+     * never shows a model or endpoint error.
      */
     private void answerQuestion(String chatId, String question, String query) {
         if (!Prefs.hasKey()) {
@@ -345,33 +347,30 @@ public class MainActivity extends Activity {
             });
             return;
         }
-        Gemini.Answer g = Gemini.grounded(question, Prefs.apiKey());
-        if (!g.text.isEmpty()) {
-            StringBuilder sb = new StringBuilder(g.text);
-            if (!g.sources.isEmpty()) {
-                sb.append("\n\nSources:");
-                int n = 0;
-                for (String u : g.sources) {
-                    if (n++ >= 5) break;
-                    sb.append("\n").append(u);
-                }
-            }
-            Chats.add(chatId, "agent", sb.toString());
-            runOnUiThread(() -> {
-                Journal.setState(Journal.State.IDLE, "ready");
-                render();
-            });
-            return;
-        }
-        Journal.line("search grounding failed: " + g.error + " - using the app's own search");
         List<Web.Hit> hits = Web.search(query == null || query.isEmpty() ? question : query);
+        Journal.line("web search: " + hits.size() + " result(s)");
         String answer = Model.answer(question, hits, Device.facts(this));
         String first = hits.isEmpty() ? "" : hits.get(0).url;
-        final String prefix = hits.isEmpty()
-                ? "The search did not work (" + Gemini.explain(g.error) + ") and I found nothing else. I will not guess from memory."
-                : "Google's own search did not answer (" + Gemini.explain(g.error) + "), so this comes from a plain web search.";
+        if (answer == null || answer.trim().isEmpty()) {
+            // Never a model or endpoint error in the chat: either the results themselves, or a plain word.
+            if (hits.isEmpty()) {
+                answer = "The search came back empty, and I will not guess from memory. Try me again in a moment.";
+                first = "";
+            } else {
+                StringBuilder sb = new StringBuilder("I found these but could not put them into an answer just now:");
+                int n = 0;
+                for (Web.Hit h : hits) {
+                    if (n++ >= 3) break;
+                    sb.append("\n- ").append(h.title).append(": ").append(h.url);
+                }
+                answer = sb.toString();
+                first = "";
+            }
+        }
+        final String body = answer;
+        final String src = first;
         runOnUiThread(() -> {
-            showAnswer(chatId, prefix + "\n\n" + answer, first);
+            showAnswer(chatId, body, src);
             Journal.setState(Journal.State.IDLE, "ready");
             render();
         });

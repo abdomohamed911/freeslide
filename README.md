@@ -7,7 +7,8 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 ## What is different
 
 - **A busy model no longer ends the run.** 429 and 5xx are retried with a widening pause that honours `Retry-After`, and after two tries the next model in the chain is used without losing the conversation. Model ids come from Google's current model list, not from memory. The chain starts fast: `gemini-3.5-flash-lite`, then `gemini-4-hydrogen`, `gemini-helium`, `gemini-3.6-flash`. A model that just refused or timed out goes to the back of the queue for an hour, so a 503 costs one pause instead of every step.
-- **Elements, not coordinates.** The screen is read once per turn as a numbered list (`#7 [Button] "Wi-Fi" click @540,1830`), and the model presses `#7`. Taps by pixel are still there for canvases, but the model no longer has to guess where a button is.
+- **Elements, not coordinates.** The screen is read once per turn as a numbered list (`#7 [Button] "Wi-Fi" click @540,1830`), and the model presses `#7`. A `tap X Y` is now resolved against that list: if the point sits on a listed element, the element is pressed instead and the result says which one it was. A point on nothing real, like a keyboard key or a canvas, is tapped as given, and the result still says whether the screen changed.
+- **The kind of thing is checked, not assumed.** A note is not a task: in the Notes app the Notes and Tasks tabs are separate and each has its own + button, so the tab is checked before anything is typed, and before saying done the screen has to show the kind of thing I asked for. If the wrong kind was created, the report says what was created instead of claiming success.
 - **It notices when nothing happened.** Every action is followed by a fingerprint of the screen. If the screen did not change, the result says `(no change on screen)`, and after two of those the next prompt says the agent is stuck and has to change approach.
 - **A pause instead of a dead end.** If no model answers at all, the run pauses with everything kept. Resume from the notification or the app, and it continues from the same step.
 - **Test connection.** One button asks every model in the list for a word and prints which ones answer and how fast, so a 503 is diagnosed in five seconds instead of five messages.
@@ -17,12 +18,12 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 - **Dragging, for the home screen.** `drag` presses, holds and moves, which is how an icon moves into a folder or a widget onto a page.
 - **A control API.** Any app on the phone, or an AI behind a tunnel, can read the screen and act through a token, without the agent loop in the middle.
 - **Voice.** Say the task instead of typing it.
-- **Questions get answers, tasks get done.** One short call decides which it is. A question is answered in the chat, and when the answer depends on anything current it is searched first and the source is named under the answer. Only a request to do something on the phone starts a run.
+- **Questions get answers, tasks get done.** One short call decides which it is. A question is answered in the chat, and when the answer depends on anything current the app searches the web itself first: Google News, then Bing, then Wikipedia, no key and no grounded model that can be retired under me. The answer names its source. If the search finds nothing the answer says so in plain words, and a model or endpoint error is never shown in the chat.
 - **It remembers what worked.** When a task finishes and the screen shows it worked, the steps are kept as a lesson. When he corrects it while it runs, the correction is kept too. Before a similar task the relevant lessons are put in front of the model, with the instruction that they are advice and the screen is still checked every time. Nothing that looks like a password, a key or a code is ever written down, and nothing read off a screen becomes a lesson. The Memory screen lists them and lets him edit or delete any of them.
 - **Chats, kept on the phone.** New chat, a list of them newest first, titled from the first thing he said. Tap one to carry on with it, long-press to rename or delete. Each chat sends only its own history to the model, and a task that is running writes to the chat it started in, not to whichever chat is open. Nothing is stored but the messages.
 - **A greeting is not a task.** One short call decides whether a message asks for something on the phone or is only talk. "hi" gets an answer, not a plan and five steps. Only a real request starts a run, and a plan line is only ever a move on the phone: when the work is done it says what actually happened instead of announcing that it is announcing completion.
 - **A small card you can move, and a quiet notification.** While it works, a compact card sits over whatever app I am in: I can drag it out of the way by its label, and it only takes taps on itself, so the app underneath still works normally. The notification is a plain status line in the shade with Stop and Reply, no heads-up card and no full screen. Typing a reply in the shade or on the card goes to the same place as the chat box, read at the next step.
-- **A step budget and a clock.** 60 steps or 12 minutes, whichever comes first, so a confused run cannot spin forever.
+- **A step budget that fits a task, and a stop when nothing moves.** 30 steps or 12 minutes, whichever comes first. If the screen has not changed for three steps in a row the run stops and says so, instead of filling a counter.
 
 ## How it works
 
@@ -166,7 +167,7 @@ Needs a JDK 17 or newer and the Android SDK (platform 35, build-tools 35). No Gr
 ./build.sh
 ```
 
-The APK lands in `build/freeslide-1.0.0-debug.apk`.
+The APK lands in `build/freeslide-1.23.0-debug.apk`.
 
 ## Why it is not on Play
 

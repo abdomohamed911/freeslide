@@ -281,6 +281,44 @@ public class Screen extends AccessibilityService {
         return labels.get(id - 1);
     }
 
+    /**
+     * The smallest element that covers a point on the last screen read, as "#3 press Settings".
+     * A coordinate tap uses this so the model is told what its point actually landed on.
+     */
+    public synchronized String at(float x, float y) {
+        String best = "";
+        long bestArea = Long.MAX_VALUE;
+        for (int i = 0; i < nodes.size(); i++) {
+            AccessibilityNodeInfo n = nodes.get(i);
+            if (n == null) continue;
+            Rect r = new Rect();
+            try {
+                n.getBoundsInScreen(r);
+            } catch (Throwable t) {
+                continue;
+            }
+            if (r.width() <= 0 || r.height() <= 0) continue;
+            if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
+            long area = (long) r.width() * (long) r.height();
+            if (area <= bestArea) {
+                bestArea = area;
+                best = "#" + (i + 1) + " " + labels.get(i);
+            }
+        }
+        return best;
+    }
+
+    /** The element number at a point, 0 when the point is on nothing that was listed. */
+    public synchronized int elementAt(float x, float y) {
+        String s = at(x, y);
+        if (s.isEmpty()) return 0;
+        try {
+            return Integer.parseInt(s.substring(1, s.indexOf(' ')));
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     private synchronized AccessibilityNodeInfo node(int id) {
         if (id < 1 || id > nodes.size()) return null;
         return nodes.get(id - 1);

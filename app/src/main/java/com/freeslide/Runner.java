@@ -290,6 +290,9 @@ public final class Runner implements Runnable {
                     + "How to work:\n"
                     + "- The screen below is the phone right now. It lists elements as #N. Use press N rather than tap X Y: "
                     + "numbers point at real controls, coordinates drift.\n"
+                    + "- Tap X Y only when nothing in the element list does the job, like an empty area, a keyboard key or a "
+                    + "slider. When a tap lands on an element the app presses that element instead and tells you which one it "
+                    + "was, so read the result before you write the next command.\n"
                     + "- First reply: one plan line, plan then the two or three moves you intend separated by |, and on the very "
                     + "next line the first command. Never send a plan on its own.\n"
                     + "- When a command fails or changes nothing, do not repeat it: write a new plan line with a different approach "
@@ -316,6 +319,12 @@ public final class Runner implements Runnable {
                     + "Do nothing extra, nothing that only looks related, and nothing left over from an earlier task.\n"
                     + "- After you open something, check it is the right app and the right page. If it is not, go back and "
                     + "try once more, then ask the owner with say and write fail.\n"
+                    + "- Tabs own their buttons. In the Notes app the Notes and Tasks tabs are separate and each has its own "
+                    + "+ button, so check which tab is open before you press +, and if the wrong one opened, go back and "
+                    + "switch to the right tab before typing anything.\n"
+                    + "- A note is not a task. A task has a checkbox and lives in Tasks; a note is text in the Notes list. "
+                    + "When he asks for a note, what you create has to be a note. If you made the wrong kind, do not write "
+                    + "done: write fail and say what was created and where.\n"
                     + "- If the request could mean two different things, do not guess: ask one short question with say, then "
                     + "write fail.\n"
                     + "- When the goal is to check something (a setting, a battery level, a message), read it and put the "
@@ -537,9 +546,9 @@ public final class Runner implements Runnable {
                         lastSig = sig;
                     }
                 }
-                if (sameSig >= 4) {
-                    outcome = "stopped: no progress. The screen stayed the same for " + (sameSig + 1)
-                            + " steps in a row, so the task cannot be done this way.";
+                if (sameSig >= 3) {
+                    outcome = "stopped: no progress. Nothing on the screen changed for " + sameSig
+                            + " steps in a row, so I stopped instead of looping.";
                     end = Journal.State.FAILED;
                     break;
                 }
@@ -574,7 +583,9 @@ public final class Runner implements Runnable {
                         Actions.closing = "";
                         msgs.add(new Model.Msg("user", "You wrote done. Before I tell the owner it is finished, look at the "
                                 + "screen above. If it shows the result, write done again with one sentence saying what you "
-                                + "see there. If it does not, keep working: write the next command.", null));
+                                + "see there. If it does not, keep working: write the next command. If the goal asked for one "
+                                + "kind of thing (a note, a task, a message, a contact) and the screen shows another kind, do "
+                                + "not write done: write fail and say what was actually created.", null));
                         continue;
                     }
                     outcome = Actions.closing.isEmpty() ? "finished" : Actions.closing;

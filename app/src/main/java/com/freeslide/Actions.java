@@ -222,7 +222,17 @@ public final class Actions {
                 int[] p = nums(arg);
                 if (p.length < 2 || p[0] == Integer.MIN_VALUE || p[1] == Integer.MIN_VALUE)
                     return "error: tap needs x y";
-                return svc.tap(p[0], p[1]) ? "tapped" : "tap did not go through";
+                // A point that lands on a listed element is pressed as that element: the element is
+                // the real control, and its middle is where the app puts the tap anyway. A point on
+                // nothing (empty area, keyboard, slider) is tapped as given.
+                int hit = svc.elementAt(p[0], p[1]);
+                if (hit > 0) {
+                    String who = svc.label(hit);
+                    String r = svc.press(hit, false);
+                    return "that point is element #" + hit + " " + trim(who, 60) + ", so I pressed #" + hit
+                            + " instead of tapping: " + r;
+                }
+                return svc.tap(p[0], p[1]) ? "tapped a point that is no element on screen" : "tap did not go through";
             }
             case "swipe": {
                 int[] p = nums(arg);
