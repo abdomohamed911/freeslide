@@ -27,6 +27,9 @@ public class SetupActivity extends Activity {
         Prefs.init(this);
         setContentView(R.layout.activity_setup);
         rows = findViewById(R.id.rows);
+        android.widget.Switch ask = findViewById(R.id.askRisky);
+        ask.setChecked(Prefs.askRisky());
+        ask.setOnCheckedChangeListener((v, on) -> Prefs.setAskRisky(on));
         wireSettings();
     }
 

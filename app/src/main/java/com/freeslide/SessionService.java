@@ -73,14 +73,12 @@ public class SessionService extends Service {
         Prefs.init(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) {
-            // Low, silent and collapsed: a status line in the shade, never a card over the screen.
+            // Low and silent: a status line in the shade, never a card over the screen.
             NotificationChannel ch = new NotificationChannel(CHANNEL, "Task run", NotificationManager.IMPORTANCE_LOW);
             ch.setDescription("Shows while Freeslide is acting on this phone");
             ch.setShowBadge(false);
             ch.setSound(null, null);
             ch.enableVibration(false);
-            ch.enableLights(false);
-            ch.setLockscreenVisibility(Notification.VISIBILITY_PRIVATE);
             nm.createNotificationChannel(ch);
         }
         Journal.addListener(listener);
@@ -126,8 +124,43 @@ public class SessionService extends Service {
         return START_STICKY;
     }
 
+    /**
+     * 1 = the rich one with the Reply field, 2 = title, text and Stop, 3 = plain.
+     * The foreground post always uses 2, the shape that already ran on this phone; the Reply field is
+     * added afterwards with a normal notify, so a rejected rich layout can never kill the service.
+     */
+    private static volatile int level = 0;
+
     private void goForeground() {
-        Notification n = build();
+        try {
+            post(build(2));
+            if (level == 0 || level == 3) level = 2;
+        } catch (Throwable t) {
+            Journal.line("notification refused: " + t.getClass().getSimpleName());
+            try {
+                post(buildPlain());
+                level = 3;
+            } catch (Throwable again) {
+                Journal.line("plain notification refused too: " + again.getClass().getSimpleName());
+                return;
+            }
+        }
+        if (level == 2) upgrade();
+    }
+
+    /** Adds the Reply field to the shade. Best effort: the service is already running by now. */
+    private void upgrade() {
+        NotificationManager nm = getSystemService(NotificationManager.class);
+        if (nm == null) return;
+        try {
+            nm.notify(ID, build(1));
+            level = 1;
+        } catch (Throwable t) {
+            Journal.line("reply in the notification refused: " + t.getClass().getSimpleName());
+        }
+    }
+
+    private void post(Notification n) {
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
@@ -135,7 +168,30 @@ public class SessionService extends Service {
         }
     }
 
-    private Notification build() {
+    private Notification build(int l) {
+        try {
+            return buildRich(l);
+        } catch (Throwable t) {
+            Journal.line("notification build failed: " + t.getClass().getSimpleName());
+            return buildPlain();
+        }
+    }
+
+    /** The plainest notification a foreground service can post. Nothing here can be rejected. */
+    private Notification buildPlain() {
+        PendingIntent open = PendingIntent.getActivity(this, 1,
+                new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle("Freeslide")
+                .setContentText("working")
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(open)
+                .build();
+    }
+
+    private Notification buildRich(int l) {
         PendingIntent open = PendingIntent.getActivity(this, 1,
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent stop = PendingIntent.getService(this, 2,
@@ -146,33 +202,32 @@ public class SessionService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
         String title = Journal.step > 0 ? "Freeslide, step " + Journal.step : "Freeslide";
-        android.app.RemoteInput ri = new android.app.RemoteInput.Builder(SayReceiver.KEY)
-                .setLabel("Tell it something")
-                .build();
-        PendingIntent say = PendingIntent.getBroadcast(this, 4,
-                new Intent(this, SayReceiver.class).setAction("say"),
-                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(clip(title, 40))
                 .setContentText(clip(Journal.status, 60))
-                .setSubText(Journal.plan == null || Journal.plan.isEmpty() ? null : clip(Journal.plan, 40))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
-                .setDefaults(0)
                 .setShowWhen(false)
-                .setCategory(Notification.CATEGORY_PROGRESS)
-                .setVisibility(Notification.VISIBILITY_PRIVATE)
-                .setLocalOnly(true)
-                .setContentIntent(open)
-                .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build())
-                .addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Reply", say)
-                        .addRemoteInput(ri)
-                        .setAllowGeneratedReplies(false)
-                        .build());
-        if (Journal.state == Journal.State.PAUSED) {
+                .setContentIntent(open);
+        if (l >= 2) {
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build());
+        }
+        if (l <= 2 && Journal.state == Journal.State.PAUSED) {
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Resume", resume).build());
+        }
+        if (l == 1) {
+            PendingIntent say = PendingIntent.getBroadcast(this, 4,
+                    new Intent(this, SayReceiver.class).setAction("say"),
+                    PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            android.app.RemoteInput ri = new android.app.RemoteInput.Builder(SayReceiver.KEY)
+                    .setLabel("Tell it something")
+                    .build();
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Reply", say)
+                    .addRemoteInput(ri)
+                    .setAllowGeneratedReplies(false)
+                    .build());
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build());
         }
         return b.build();
     }
@@ -191,7 +246,17 @@ public class SessionService extends Service {
         if (now - lastNotify < 1200) return;
         lastNotify = now;
         NotificationManager nm = getSystemService(NotificationManager.class);
-        if (nm != null && Journal.state != Journal.State.IDLE) nm.notify(ID, build());
+        if (nm == null || Journal.state == Journal.State.IDLE) return;
+        try {
+            nm.notify(ID, build(level == 0 ? 2 : level));
+        } catch (Throwable t) {
+            // Drop back to the shape that worked and try once more.
+            level = 2;
+            try {
+                nm.notify(ID, build(2));
+            } catch (Throwable ignored) {
+            }
+        }
     }
 
     /** Swiping the app away must not end a task that is in the middle of doing something. */

@@ -9,12 +9,12 @@ import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -33,10 +33,11 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFY = 8;
 
     private EditText goal;
-    private Button start, stop, mic, setupBtn, setupRow;
-    private TextView status, plan, log, chat, chip, setupWarn, modelChip;
-    private LinearLayout runs, setupCard;
-    private Switch askRisky;
+    private Button send, stop, mic, setupBtn, setupRow;
+    private TextView status, plan, log, chip, setupWarn, modelChip;
+    private LinearLayout runs, setupCard, chatList;
+    private android.widget.ScrollView chatScroll;
+    private List<String> chatLines = new ArrayList<>();
 
     private final Runnable refresh = this::render;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -44,9 +45,6 @@ public class MainActivity extends Activity {
     private boolean notifyAsked = false;
     private boolean awaitingBattery = false;
     private String pendingGoal = "";
-    /** The plan the agent proposed, waiting for the owner to say go. */
-    private boolean awaitingGo = false;
-    private String agreedPlan = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,7 +54,9 @@ public class MainActivity extends Activity {
         setContentView(R.layout.activity_main);
 
         goal = findViewById(R.id.goal);
-        start = findViewById(R.id.start);
+        send = findViewById(R.id.send);
+        chatList = findViewById(R.id.chatList);
+        chatScroll = findViewById(R.id.chatScroll);
         stop = findViewById(R.id.stop);
         mic = findViewById(R.id.mic);
         setupBtn = findViewById(R.id.setupBtn);
@@ -64,7 +64,6 @@ public class MainActivity extends Activity {
         status = findViewById(R.id.status);
         plan = findViewById(R.id.plan);
         log = findViewById(R.id.log);
-        chat = findViewById(R.id.chat);
         chip = findViewById(R.id.chip);
         modelChip = findViewById(R.id.modelChip);
         setupWarn = findViewById(R.id.setupWarn);
@@ -75,19 +74,18 @@ public class MainActivity extends Activity {
         findViewById(R.id.tabLogs).setOnClickListener(v -> showTab(false));
         findViewById(R.id.tabSettings).setOnClickListener(v -> startActivity(new Intent(this, SetupActivity.class)));
 
-        start.setOnClickListener(v -> {
-            // While a task runs the same button talks to it instead of starting a second one.
-            if (Runner.running || Journal.state == Journal.State.RUNNING || Journal.state == Journal.State.WAITING) {
-                String t = goal.getText().toString().trim();
-                if (t.isEmpty()) {
-                    Toast.makeText(this, "Type what you want to tell it first.", Toast.LENGTH_SHORT).show();
-                    return;
-                }
+        // One input, one button. It talks to a running task, or starts a new one.
+        send.setOnClickListener(v -> {
+            String t = goal.getText().toString().trim();
+            if (t.isEmpty()) return;
+            goal.setText("");
+            boolean busy = Runner.running || Journal.state == Journal.State.RUNNING
+                    || Journal.state == Journal.State.WAITING || Journal.state == Journal.State.PAUSED;
+            Journal.said("You: " + t);
+            if (busy) {
                 Runner.tell(t);
-                goal.setText("");
-                Journal.said("You: " + t);
             } else {
-                begin();
+                begin(t);
             }
         });
         stop.setOnClickListener(v -> SessionService.stop(this));
@@ -110,10 +108,6 @@ public class MainActivity extends Activity {
                 startActivity(new Intent(this, SetupActivity.class));
             }
         });
-        askRisky = findViewById(R.id.askRisky);
-        askRisky.setChecked(Prefs.askRisky());
-        askRisky.setOnCheckedChangeListener((v, on) -> Prefs.setAskRisky(on));
-
         if (Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
@@ -146,56 +140,26 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
-    /** Ask what it will do, before it is allowed to touch the screen. */
-    private void propose() {
-        final String g = goal.getText().toString().trim();
-        if (g.isEmpty()) {
-            Toast.makeText(this, "Type what you want it to do first.", Toast.LENGTH_SHORT).show();
-            return;
-        }
-        pendingGoal = g;
-        awaitingGo = true;
-        Journal.said("You: " + g);
-        Journal.setState(Journal.State.IDLE, "working out a plan, nothing on screen yet");
-        start.setText("Go");
-        new Thread(() -> {
-            final String plan = Model.plan(g);
-            runOnUiThread(() -> {
-                agreedPlan = plan;
-                Journal.said("Agent: " + (plan.isEmpty()
-                        ? "I could not reach the model to make a plan. Press Go to start anyway, or check the key in Settings."
-                        : plan));
-                Journal.setState(Journal.State.IDLE,
-                        plan.isEmpty() ? "no plan, press Go to start anyway" : "say go when you want it to start");
-                render();
-            });
-        }, "plan").start();
-    }
-
     /** Chat is home. Logs is the same journal he had, one tab over. */
     private void showTab(boolean chatTab) {
         findViewById(R.id.chatSection).setVisibility(chatTab ? View.VISIBLE : View.GONE);
         findViewById(R.id.logsSection).setVisibility(chatTab ? View.GONE : View.VISIBLE);
     }
 
-    private void begin() {
+    private void begin(String g) {
         if (Journal.state == Journal.State.PAUSED && Runner.current() != null) {
             SessionService.resume(this);
             return;
         }
-        String g = goal.getText().toString().trim();
-        if (g.isEmpty()) {
-            Toast.makeText(this, "Write what you want it to do first.", Toast.LENGTH_SHORT).show();
-            return;
-        }
+        if (g.isEmpty()) return;
         if (!Prefs.hasKey()) {
-            Toast.makeText(this, "Add an API key below first.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "Add a model key in Settings first.", Toast.LENGTH_SHORT).show();
             startActivity(new Intent(this, SetupActivity.class));
             return;
         }
         if (!Setup.screenOn(this)) {
             // Only when it is really off. The setup screen says so in one line.
-            Journal.setState(Journal.State.IDLE, "Screen control is off. Turn it on once, then press Start.");
+            Journal.setState(Journal.State.IDLE, "Screen control is off. Turn it on once, then send again.");
             startActivity(new Intent(this, SetupActivity.class));
             return;
         }
@@ -291,7 +255,7 @@ public class MainActivity extends Activity {
     private void render() {
         Journal.State s = Journal.state;
         chip.setText(label(s));
-        if (chat != null) chat.setText(join(Journal.chat(40)));
+        renderChat();
         int color;
         switch (s) {
             case RUNNING:
@@ -320,10 +284,8 @@ public class MainActivity extends Activity {
         modelChip.setText(m == null || m.isEmpty() ? "" : m);
 
         boolean busy = s == Journal.State.RUNNING || s == Journal.State.WAITING;
-        boolean active = s == Journal.State.RUNNING || s == Journal.State.WAITING;
-        start.setText(s == Journal.State.PAUSED ? "Resume" : (active ? "Send" : (awaitingGo ? "Go" : "Start")));
-        start.setEnabled(true);
         stop.setEnabled(busy || s == Journal.State.PAUSED);
+        stop.setVisibility(busy || s == Journal.State.PAUSED ? View.VISIBLE : View.GONE);
 
         int sc = Setup.state(this);
         boolean on = sc != Setup.OFF;
@@ -369,6 +331,51 @@ public class MainActivity extends Activity {
         StringBuilder sb = new StringBuilder();
         for (String s : lines) sb.append(s).append('\n');
         return sb.toString().trim();
+    }
+
+    private int dp(int v) {
+        return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    /** The chat is the product: what he said, what it is doing, what happened. */
+    private void renderChat() {
+        List<String> lines = Journal.chat(80);
+        if (lines.equals(chatLines)) return;
+        chatLines = lines;
+        chatList.removeAllViews();
+        if (lines.isEmpty()) {
+            TextView t = new TextView(this);
+            t.setText("Say what you want it to do. It answers here, does it, and says what happened.");
+            t.setTextColor(getColor(R.color.dim));
+            t.setTextSize(14f);
+            int p = dp(6);
+            t.setPadding(p, p, p, p);
+            chatList.addView(t);
+            return;
+        }
+        for (String line : lines) chatList.addView(bubble(line));
+        chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    private TextView bubble(String line) {
+        boolean you = line.startsWith("You:");
+        boolean planLine = line.startsWith("Plan:");
+        boolean step = line.startsWith("Step") || line.startsWith("Action") || line.startsWith("Result");
+        TextView t = new TextView(this);
+        t.setText(you ? line.substring(4).trim() : line);
+        t.setTextSize(you || planLine ? 15f : 14f);
+        t.setTextColor(planLine ? getColor(R.color.accent) : (step ? getColor(R.color.dim) : getColor(R.color.text)));
+        t.setBackgroundResource(you ? R.drawable.bg_bubble_you : R.drawable.bg_bubble);
+        int p = dp(11);
+        t.setPadding(p, p, p, p);
+        t.setLineSpacing(dp(3), 1f);
+        t.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.86f));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.gravity = you ? Gravity.END : Gravity.START;
+        lp.topMargin = dp(7);
+        t.setLayoutParams(lp);
+        return t;
     }
 
     private void renderRuns() {
