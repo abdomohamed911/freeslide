@@ -38,12 +38,17 @@ public class SessionService extends Service {
     }
 
     public static void start(Context c, String goal) {
-        start(c, goal, "");
+        start(c, goal, "", Chats.openId());
     }
 
     public static void start(Context c, String goal, String plan) {
+        start(c, goal, plan, Chats.openId());
+    }
+
+    public static void start(Context c, String goal, String plan, String chatId) {
         Intent i = new Intent(c, SessionService.class).setAction(ACTION_START)
-                .putExtra(EXTRA_GOAL, goal).putExtra("plan", plan == null ? "" : plan);
+                .putExtra(EXTRA_GOAL, goal).putExtra("plan", plan == null ? "" : plan)
+                .putExtra("chat", chatId == null ? "" : chatId);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
         else c.startService(i);
     }
@@ -71,6 +76,7 @@ public class SessionService extends Service {
         instance = this;
         app = getApplicationContext();
         Prefs.init(this);
+        Chats.init(this);
         NotificationManager nm = getSystemService(NotificationManager.class);
         if (nm != null) {
             // Low and silent: a status line in the shade, never a card over the screen.
@@ -113,10 +119,12 @@ public class SessionService extends Service {
             String goal = intent.getStringExtra(EXTRA_GOAL);
             if (goal == null) goal = "";
             String plan = intent.getStringExtra("plan");
+            String chat = intent.getStringExtra("chat");
             goForeground();
             final String g = goal.trim();
             final String pl = plan == null ? "" : plan;
-            worker = new Thread(new Runner(g, pl), "run");
+            final String ch = chat == null || chat.isEmpty() ? Chats.openId() : chat;
+            worker = new Thread(new Runner(ch, g, pl), "run");
             worker.start();
             return START_STICKY;
         }

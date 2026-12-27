@@ -16,12 +16,30 @@ public final class Runner implements Runnable {
 
     private static final int PER_TURN = 3;
 
+    private final String chatId;
     private final String goal;
     private final List<Model.Msg> msgs = new ArrayList<>();
     private volatile boolean stop = false;
     private volatile boolean resume = false;
     private int step = 0;
     private int blanks = 0;
+    private int doneChecks = 0;
+
+    /** One line, no keys, no passwords: what the log may keep. */
+    static String redact(String text) {
+        if (text == null) return "";
+        String t = text.replace("\n", " ⏎ ");
+        String key = Prefs.apiKey();
+        if (key != null && key.length() > 8) t = t.replace(key, "[key]");
+        t = t.replaceAll("(?i)(sk-|AIza|ghp_|xoxb-)[A-Za-z0-9_\\-]{8,}", "$1[hidden]");
+        t = t.replaceAll("(?i)(password|passcode|otp|pin)\\s*[:=]\\s*\\S+", "$1=[hidden]");
+        return t.length() > 400 ? t.substring(0, 400) + "…" : t;
+    }
+
+    private static String oneLine(String text) {
+        String t = redact(text);
+        return t.length() > 160 ? t.substring(0, 160) + "…" : t;
+    }
     /** Turns that wrote plans or talk but ran nothing on the phone. */
     private int idleTurns = 0;
     private byte[] shot = null;
@@ -55,6 +73,10 @@ public final class Runner implements Runnable {
     private static final String SYSTEM =
             "You are Freeslide, an agent that operates the owner's own Android phone. You work only by writing commands, "
                     + "one per line, and each line runs on the phone the moment you write it.\n\n"
+                    + "THE SHAPE OF EVERY REPLY: at least one line that acts on the phone (press, type, open, key, scroll, tap, "
+                    + "swipe, drag, enter), or done, or fail. A reply with only a plan, a note or a say does nothing at all, and "
+                    + "the owner sees a run that never moved. Your first reply is a plan line and then the first command, in the "
+                    + "same reply.\n\n"
                     + "Commands:\n"
                     + "observe                     read the screen again\n"
                     + "shot                        attach a screenshot to the next view\n"
@@ -67,7 +89,8 @@ public final class Runner implements Runnable {
                     + "swipe X1 Y1 X2 Y2 [ms]\n"
                     + "scroll down | scroll up\n"
                     + "key back | home | recents | notifications | quick | lock\n"
-                    + "open PACKAGE                launch an app\n"
+                    + "open PACKAGE                launch an app; the package name, not the app's label\n"
+                    + "drag X1 Y1 X2 Y2 [ms]       press, hold and move\n"
                     + "apps text                   find the package name of an installed app\n"
                     + "wait ms\n"
                     + "say text                    show one line to the owner\n"
@@ -79,14 +102,16 @@ public final class Runner implements Runnable {
                     + "How to work:\n"
                     + "- The screen below is the phone right now. It lists elements as #N. Use press N rather than tap X Y: "
                     + "numbers point at real controls, coordinates drift.\n"
-                    + "- Before your first command, write one plan line: plan then the two or three moves you intend, separated by |. "
-                    + "When a command fails or changes nothing, do not repeat it: write a new plan line with a different approach, then act on it.\n"
+                    + "- First reply: one plan line, plan then the two or three moves you intend separated by |, and on the very "
+                    + "next line the first command. Never send a plan on its own.\n"
+                    + "- When a command fails or changes nothing, do not repeat it: write a new plan line with a different approach "
+                    + "and the command that carries it out, in the same reply.\n"
                     + "- A plan line is only ever a move on the phone, like \"open WhatsApp | search Sam | send hi\". "
                     + "\"finish up\", \"complete the task\", \"end task\", \"task is complete\", \"verify completion\" are not plans and "
                     + "not work: when the work is done write done with what actually happened on the phone.\n"
                     + "- A plan line is not a way to talk. To tell the owner something, write say.\n"
-                    + "- Write at most three commands, then stop. You cannot see what a command did before you write the next one, "
-                    + "so keep it short: one press, then look. You get the screen back after them, with what each one did.\n"
+                    + "- One to three commands per reply, then stop writing. You cannot see what a command did before you write the "
+                    + "next one, so keep it short: one press, then look. You get the screen back after them, with what each one did.\n"
                     + "- Most apps have a search field. Typing the name of the setting you want into it is faster and far more "
                     + "reliable than walking down menus. In Android Settings the search field is at the top.\n"
                     + "- Read the list of everything you have run so far. If you see the same command twice, or the same screen "
@@ -102,17 +127,29 @@ public final class Runner implements Runnable {
                     + "- Anything that sends, pays, books, calls, deletes or posts asks the owner first; the app puts the card up "
                     + "for you, so just issue the command.\n"
                     + "- Keep say and plan short and plain, no markdown, no lists.\n"
-                    + "- Finish with done or fail. Never stop in the middle without one of them.\n";
+                    + "- Finish with done or fail. Never stop in the middle without one of them. done is checked against the screen "
+                    + "before the owner is told the task is finished, so only write it when the screen shows the result.\n";
 
     private final String agreedPlan;
 
     public Runner(String goal) {
-        this(goal, "");
+        this(Chats.openId(), goal, "");
     }
 
     public Runner(String goal, String agreedPlan) {
+        this(Chats.openId(), goal, agreedPlan);
+    }
+
+    public Runner(String chatId, String goal, String agreedPlan) {
+        this.chatId = chatId == null || chatId.isEmpty() ? Chats.openId() : chatId;
         this.goal = goal;
         this.agreedPlan = agreedPlan == null ? "" : agreedPlan.trim();
+    }
+
+    /** The chat the running task belongs to, so a message never lands in another conversation. */
+    public static String runningChat() {
+        Runner r = current;
+        return r == null ? "" : r.chatId;
     }
 
     public static void stop() {
@@ -143,9 +180,32 @@ public final class Runner implements Runnable {
         String outcome = "stopped";
         Journal.State end = Journal.State.STOPPED;
         msgs.add(new Model.Msg("system", SYSTEM, null));
+        // Only this chat's own conversation, so a task never carries another chat's history with it.
+        List<String[]> hist = Chats.history(chatId, 14);
+        if (!hist.isEmpty()) {
+            StringBuilder hb = new StringBuilder();
+            for (String[] m : hist) {
+                if (m[1] == null || m[1].trim().isEmpty()) continue;
+                hb.append("you".equals(m[0]) ? "owner: " : "you: ").append(m[1].trim()).append('\n');
+            }
+            if (hb.length() > 0) {
+                msgs.add(new Model.Msg("user", "THIS CHAT SO FAR, for context only. Do not repeat it, do not answer it again:\n"
+                        + hb, null));
+            }
+        }
         msgs.add(new Model.Msg("user", "TASK: " + goal
                 + (agreedPlan.isEmpty() ? "" : "\n\nTHE PLAN THE OWNER ALREADY AGREED TO:\n" + agreedPlan), null));
         try {
+            if (Screen.I == null) {
+                // The toggle can look on while Android has not handed the service over yet.
+                for (int i = 0; i < 40 && Screen.I == null; i++) Screen.sleep(100);
+            }
+            if (Screen.I == null) {
+                outcome = "screen control is off, so I could not touch anything. Open Settings, Accessibility, "
+                        + "Installed apps, Freeslide, and turn it on, then send the task again.";
+                end = Journal.State.FAILED;
+                return;
+            }
             while (!stop) {
                 if (Prefs.maxSteps() > 0 && step >= Prefs.maxSteps()) {
                     outcome = "stopped at the runaway ceiling of " + Prefs.maxSteps()
@@ -183,7 +243,7 @@ public final class Runner implements Runnable {
                 // A message typed while the task runs lands here, between steps, never in the middle
                 // of an action. It goes in as the owner talking, so the plan can change with it.
                 for (String said : drainInbox()) {
-                    Journal.said("You: " + said);
+                    Journal.said(chatId, "You: " + said);
                     msgs.add(new Model.Msg("user", "THE OWNER SAYS, while you work: " + said
                             + "\nTake it into account from now on. If it changes the plan, write a new plan line first, "
                             + "then say in one short line that you have taken it.", null));
@@ -263,6 +323,10 @@ public final class Runner implements Runnable {
                     }
                 });
 
+                // The raw answer, so a run that goes wrong can be read afterwards. Never a key: the
+                // reply is the model's text, and anything key shaped is masked anyway.
+                Journal.line("reply: " + redact(r.text));
+
                 // Numbers the owner can read on screen: how long this step took and on which model.
                 long stepMs = System.currentTimeMillis() - tStep;
                 Journal.line("step " + step + ": " + (stepMs / 1000.0) + "s on "
@@ -301,6 +365,16 @@ public final class Runner implements Runnable {
                     msgs.add(new Model.Msg("assistant", r.text, null));
                 }
                 if (Actions.finished) {
+                    if (doneChecks < 1) {
+                        // The screen is checked before the owner is told it is done.
+                        doneChecks++;
+                        Actions.finished = false;
+                        Actions.closing = "";
+                        msgs.add(new Model.Msg("user", "You wrote done. Before I tell the owner it is finished, look at the "
+                                + "screen above. If it shows the result, write done again with one sentence saying what you "
+                                + "see there. If it does not, keep working: write the next command.", null));
+                        continue;
+                    }
                     outcome = Actions.closing.isEmpty() ? "finished" : Actions.closing;
                     end = Journal.State.DONE;
                     break;
@@ -323,15 +397,24 @@ public final class Runner implements Runnable {
                     continue;
                 }
                 if (acts[0] == 0 && !Actions.finished && !Actions.failed) {
-                    // Plans and talk, but nothing done on the phone.
+                    // Plans or talk, but nothing on the phone. Ask once, then change model, then stop.
                     idleTurns++;
-                    if (idleTurns >= 2) {
-                        outcome = "stopped: it kept writing plans without doing anything on the phone";
+                    if (idleTurns == 1) {
+                        Journal.line("that reply had no command in it: asking once more, with the screen");
+                        msgs.add(new Model.Msg("user", "That reply had no command in it, so nothing ran on the phone. "
+                                + "The screen above is the phone right now. Write the next command now, one line: press N, "
+                                + "type, open, key, scroll. If the task is finished write done with what happened; if it cannot "
+                                + "be done write fail and why.", null));
+                    } else if (idleTurns == 2) {
+                        Journal.line("still no command: trying the backup model");
+                        Model.useBackup = true;
+                        msgs.add(new Model.Msg("user", "Again nothing ran. One command on the next line, now.", null));
+                    } else {
+                        outcome = "I stopped because the model kept answering without touching the phone. "
+                                + "The last thing it wrote was: " + oneLine(r.text);
                         end = Journal.State.FAILED;
                         break;
                     }
-                    msgs.add(new Model.Msg("user", "Nothing you wrote ran on the phone. Write the next command now, "
-                            + "one line, press N or type or open. If there is nothing left to do, write done with what happened.", null));
                 } else {
                     idleTurns = 0;
                 }
@@ -371,7 +454,7 @@ public final class Runner implements Runnable {
             Overlay.hide();
             Journal.setState(end, outcome);
             Journal.line("finished: " + outcome);
-            Journal.said((end == Journal.State.DONE ? "Done: " : "Stopped: ") + outcome);
+            Journal.said(chatId, (end == Journal.State.DONE ? "Done: " : "Stopped: ") + outcome);
             Prefs.addRun(goal, outcome, step, (System.currentTimeMillis() - t0) / 1000);
             SessionService.finished();
         }

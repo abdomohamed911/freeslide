@@ -58,6 +58,8 @@ public final class Model {
     }
 
     private static volatile HttpURLConnection current;
+    /** Set by the run when the model it is using keeps answering without acting: start from the next one. */
+    public static volatile boolean useBackup = false;
 
     public static void cancel() {
         HttpURLConnection c = current;
@@ -148,6 +150,10 @@ public final class Model {
     public static Result send(List<Msg> msgs, Cb cb) {
         Result res = new Result();
         List<String> chain = Prefs.chain();
+        if (useBackup) {
+            useBackup = false;
+            if (chain.size() > 1) chain = new ArrayList<>(chain.subList(1, chain.size()));
+        }
         long start = System.currentTimeMillis();
         String last = "the endpoint did not answer";
         for (int mi = 0; mi < chain.size(); mi++) {

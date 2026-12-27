@@ -2,6 +2,7 @@ package com.freeslide;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.PackageManager;
@@ -35,9 +36,11 @@ public class MainActivity extends Activity {
     private EditText goal;
     private Button send, stop, mic, setupBtn, setupRow;
     private TextView status, plan, log, chip, setupWarn, modelChip;
-    private LinearLayout runs, setupCard, chatList;
-    private android.widget.ScrollView chatScroll;
-    private List<String> chatLines = new ArrayList<>();
+    private LinearLayout runs, setupCard, chatList, chatsList;
+    private android.widget.ScrollView chatScroll, chatsScroll;
+    private TextView chatTitle;
+    private String chatLines = "";
+    private boolean showingChats = false;
 
     private final Runnable refresh = this::render;
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -45,11 +48,13 @@ public class MainActivity extends Activity {
     private boolean notifyAsked = false;
     private boolean awaitingBattery = false;
     private String pendingGoal = "";
+    private String pendingChat = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Prefs.init(this);
+        Chats.init(this);
         Crash.install(this);
         setContentView(R.layout.activity_main);
         applyInsets(findViewById(R.id.root));
@@ -58,6 +63,15 @@ public class MainActivity extends Activity {
         send = findViewById(R.id.send);
         chatList = findViewById(R.id.chatList);
         chatScroll = findViewById(R.id.chatScroll);
+        chatsList = findViewById(R.id.chatsList);
+        chatsScroll = findViewById(R.id.chatsScroll);
+        chatTitle = findViewById(R.id.chatTitle);
+        chatTitle.setOnClickListener(v -> showChats(!showingChats));
+        findViewById(R.id.newChat).setOnClickListener(v -> {
+            Chats.newChat();
+            showChats(false);
+            render();
+        });
         stop = findViewById(R.id.stop);
         mic = findViewById(R.id.mic);
         setupBtn = findViewById(R.id.setupBtn);
@@ -79,17 +93,26 @@ public class MainActivity extends Activity {
         send.setOnClickListener(v -> {
             String t = goal.getText().toString().trim();
             if (t.isEmpty()) return;
+            final String open = Chats.openId();
+            final String run = Runner.runningChat();
+            if (run != null && !run.isEmpty() && !run.equals(open)) {
+                // One task at a time, and it stays in its own chat.
+                Chats.add(open, "agent", "A task is still running in another chat. Stop it first, then send this here.");
+                goal.setText("");
+                render();
+                return;
+            }
             goal.setText("");
             boolean busy = Runner.running || Journal.state == Journal.State.RUNNING
                     || Journal.state == Journal.State.WAITING || Journal.state == Journal.State.PAUSED;
-            Journal.said("You: " + t);
+            Journal.said(open, "You: " + t);
             if (busy) {
                 Runner.tell(t);
             } else if (smallTalk(t)) {
-                Journal.said(smallTalkReply(t));
+                Chats.add(open, "agent", smallTalkReply(t));
                 Journal.setState(Journal.State.IDLE, "ready");
             } else {
-                think(t);
+                think(open, t);
             }
         });
         stop.setOnClickListener(v -> SessionService.stop(this));
@@ -150,7 +173,8 @@ public class MainActivity extends Activity {
         findViewById(R.id.logsSection).setVisibility(chatTab ? View.GONE : View.VISIBLE);
     }
 
-    private void begin(String g) {
+    private void begin(String chatId, String g) {
+        pendingChat = chatId;
         if (Journal.state == Journal.State.PAUSED && Runner.current() != null) {
             SessionService.resume(this);
             return;
@@ -222,16 +246,16 @@ public class MainActivity extends Activity {
     }
 
     /** Asks the model whether this is a task or just talk, so a greeting never becomes a run. */
-    private void think(final String t) {
+    private void think(final String chatId, final String t) {
         Journal.setState(Journal.State.IDLE, "reading that");
         render();
         new Thread(() -> {
             final Model.Ask a = Model.triage(t);
             runOnUiThread(() -> {
                 if (a.task) {
-                    begin(a.goal.isEmpty() ? t : a.goal);
+                    begin(chatId, a.goal.isEmpty() ? t : a.goal);
                 } else {
-                    Journal.said(a.reply.isEmpty() ? "Yes?" : a.reply);
+                    Chats.add(chatId, "agent", a.reply.isEmpty() ? "Yes?" : a.reply);
                     Journal.setState(Journal.State.IDLE, "ready");
                     render();
                 }
@@ -272,7 +296,7 @@ public class MainActivity extends Activity {
         if (Setup.connected()) {
             pendingStart = false;
             Journal.clear();
-            SessionService.start(this, pendingGoal);
+            SessionService.start(this, pendingGoal, "", pendingChat);
             render();
             return;
         }
@@ -325,7 +349,10 @@ public class MainActivity extends Activity {
     private void render() {
         Journal.State s = Journal.state;
         chip.setText(label(s));
-        renderChat();
+        Chats.Chat open = Chats.open();
+        chatTitle.setText(showingChats ? "Chats" : (open == null ? "Freeslide" : open.shownTitle()));
+        if (showingChats) renderChats();
+        else renderChat();
         int color;
         switch (s) {
             case RUNNING:
@@ -409,11 +436,14 @@ public class MainActivity extends Activity {
 
     /** The chat is the product: what he said, what it is doing, what happened. */
     private void renderChat() {
-        List<String> lines = Journal.chat(80);
-        if (lines.equals(chatLines)) return;
-        chatLines = lines;
+        if (showingChats) return;
+        List<Chats.Msg> msgs = Journal.chat(120);
+        StringBuilder sig = new StringBuilder();
+        for (Chats.Msg m : msgs) sig.append(m.at).append(m.who).append(m.text.length()).append('|');
+        if (sig.toString().equals(chatLines)) return;
+        chatLines = sig.toString();
         chatList.removeAllViews();
-        if (lines.isEmpty()) {
+        if (msgs.isEmpty()) {
             TextView t = new TextView(this);
             t.setText("Say what you want it to do. It answers here, does it, and says what happened.");
             t.setTextColor(getColor(R.color.dim));
@@ -423,22 +453,15 @@ public class MainActivity extends Activity {
             chatList.addView(t);
             return;
         }
-        for (String line : lines) chatList.addView(bubble(line));
+        for (Chats.Msg m : msgs) chatList.addView(bubble(m));
         chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
-    private TextView bubble(String line) {
-        boolean you = line.startsWith("You:");
-        String body = line;
-        for (String p : new String[]{"You:", "Agent:", "Done:", "Stopped:", "Plan:"}) {
-            if (body.startsWith(p)) {
-                body = body.substring(p.length()).trim();
-                break;
-            }
-        }
-        boolean step = line.startsWith("Step") || line.startsWith("Action") || line.startsWith("Result");
+    private TextView bubble(Chats.Msg m) {
+        boolean you = "you".equals(m.who);
+        boolean step = "step".equals(m.who);
         TextView t = new TextView(this);
-        t.setText(body);
+        t.setText(m.text);
         t.setTextSize(you ? 15f : 14f);
         t.setTextColor(step ? getColor(R.color.dim) : getColor(R.color.text));
         t.setBackgroundResource(you ? R.drawable.bg_bubble_you : R.drawable.bg_bubble);
@@ -452,6 +475,115 @@ public class MainActivity extends Activity {
         lp.topMargin = dp(7);
         t.setLayoutParams(lp);
         return t;
+    }
+
+    /** The chats, newest first. Tapping one opens it; long-pressing offers rename and delete. */
+    private void renderChats() {
+        chatsList.removeAllViews();
+        TextView hint = new TextView(this);
+        hint.setText("Tap a chat to open it. Long-press one to rename or delete it.");
+        hint.setTextColor(getColor(R.color.dim));
+        hint.setTextSize(12f);
+        hint.setPadding(dp(4), dp(2), dp(4), dp(10));
+        chatsList.addView(hint);
+        for (final Chats.Chat c : Chats.all()) {
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setBackgroundResource(R.drawable.bg_bubble);
+            int p = dp(12);
+            row.setPadding(p, p, p, p);
+
+            TextView title = new TextView(this);
+            title.setText(c.shownTitle());
+            title.setTextColor(getColor(R.color.text));
+            title.setTextSize(15f);
+            title.setSingleLine(true);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+
+            TextView sub = new TextView(this);
+            String last = c.msgs.isEmpty() ? "" : c.msgs.get(c.msgs.size() - 1).text;
+            String count = c.msgs.size() + (c.msgs.size() == 1 ? " message" : " messages");
+            sub.setText(last.isEmpty() ? count : count + " · " + last.replace('\n', ' '));
+            sub.setTextColor(getColor(R.color.dim));
+            sub.setTextSize(12f);
+            sub.setSingleLine(true);
+            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
+
+            row.addView(title);
+            row.addView(sub);
+            if (c.id.equals(Chats.openId())) title.setTextColor(getColor(R.color.accent));
+
+            row.setOnClickListener(v -> {
+                Chats.open(c.id);
+                showChats(false);
+                render();
+            });
+            row.setOnLongClickListener(v -> {
+                chatMenu(c);
+                return true;
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.bottomMargin = dp(8);
+            chatsList.addView(row, lp);
+        }
+    }
+
+    private void showChats(boolean on) {
+        showingChats = on;
+        chatsScroll.setVisibility(on ? View.VISIBLE : View.GONE);
+        chatScroll.setVisibility(on ? View.GONE : View.VISIBLE);
+        Chats.Chat open = Chats.open();
+        chatTitle.setText(on ? "Chats" : (open == null ? "Freeslide" : open.shownTitle()));
+        if (on) {
+            renderChats();
+        } else {
+            chatLines = "";
+            renderChat();
+        }
+    }
+
+    private void chatMenu(final Chats.Chat c) {
+        new AlertDialog.Builder(this)
+                .setTitle(c.shownTitle())
+                .setItems(new String[]{"Rename", "Delete"}, (d, which) -> {
+                    if (which == 0) renameChat(c);
+                    else deleteChat(c);
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void renameChat(final Chats.Chat c) {
+        final EditText box = new EditText(this);
+        box.setText(c.title == null ? "" : c.title);
+        box.setHint("Chat name");
+        box.setSingleLine(true);
+        box.setTextColor(getColor(R.color.text));
+        new AlertDialog.Builder(this)
+                .setTitle("Rename chat")
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    Chats.rename(c.id, box.getText().toString());
+                    renderChats();
+                    Chats.Chat open = Chats.open();
+                    if (open != null && open.id.equals(c.id)) chatTitle.setText(open.shownTitle());
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void deleteChat(final Chats.Chat c) {
+        new AlertDialog.Builder(this)
+                .setTitle("Delete this chat?")
+                .setMessage(c.shownTitle() + "\n\nIts messages are removed from this phone. This cannot be undone.")
+                .setPositiveButton("Delete", (d, w) -> {
+                    Chats.remove(c.id);
+                    showChats(true);
+                    render();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void renderRuns() {
