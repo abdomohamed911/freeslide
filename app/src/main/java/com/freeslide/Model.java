@@ -90,6 +90,61 @@ public final class Model {
         return "";
     }
 
+    /** What the owner's message is: something to do on the phone, or just talk. One short call. */
+    public static final class Ask {
+        public boolean task;
+        public String reply = "";
+        public String goal = "";
+    }
+
+    private static final String TRIAGE =
+            "You are Freeslide, an agent that operates the owner's own Android phone. You are reading one message "
+                    + "the owner just typed into the chat. Decide what it is.\n"
+                    + "If it asks for something to be done on this phone (open an app, change a setting, send or find "
+                    + "something, press things, take a photo, anything done with the phone), it is a task.\n"
+                    + "If it is only a greeting, thanks, a question about you, or small talk, it is talk.\n"
+                    + "A polite message that still asks for something on the phone is a task. A greeting is never a task.\n"
+                    + "Answer with JSON only, nothing else, no markdown:\n"
+                    + "{\"kind\":\"task\",\"goal\":\"the goal in one short sentence\"}\n"
+                    + "{\"kind\":\"talk\",\"reply\":\"one or two short sentences, plain words, in the owner's language\"}";
+
+    public static Ask triage(String text) {
+        Ask out = new Ask();
+        List<Msg> msgs = new ArrayList<>();
+        msgs.add(new Msg("system", TRIAGE, null));
+        msgs.add(new Msg("user", text, null));
+        List<String> chain = Prefs.chain();
+        String model = chain.isEmpty() ? Prefs.model() : chain.get(0);
+        Cb quiet = new Cb() {
+            public void onDelta(String s) { }
+            public void onNote(String s) { }
+            public boolean stopped() { return false; }
+        };
+        Attempt a = once(model, msgs, quiet, false);
+        String raw = a.ok && a.text != null ? a.text : "";
+        int i = raw.indexOf('{');
+        int j = raw.lastIndexOf('}');
+        if (i < 0 || j <= i) {
+            // No usable answer: treat it as talk, so nothing runs on the phone by accident.
+            out.task = false;
+            out.reply = raw.trim().isEmpty()
+                    ? "I could not reach the model just now. Try again in a moment."
+                    : raw.trim();
+            return out;
+        }
+        try {
+            org.json.JSONObject o = new org.json.JSONObject(raw.substring(i, j + 1));
+            out.task = "task".equalsIgnoreCase(o.optString("kind", "talk"));
+            out.reply = o.optString("reply", "").trim();
+            out.goal = o.optString("goal", "").trim();
+        } catch (Throwable t) {
+            out.task = false;
+            out.reply = "I could not read that. Say it again?";
+        }
+        if (out.task && out.goal.isEmpty()) out.goal = text.trim();
+        return out;
+    }
+
     public static Result send(List<Msg> msgs, Cb cb) {
         Result res = new Result();
         List<String> chain = Prefs.chain();

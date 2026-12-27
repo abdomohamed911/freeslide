@@ -268,7 +268,6 @@ public final class Actions {
             case "plan":
                 Journal.plan = trim(text, 120);
                 Journal.line("plan: " + trim(text, 120));
-                Journal.said("Plan: " + trim(text, 200));
                 return "plan set";
             case "note":
                 return "noted";

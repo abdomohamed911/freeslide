@@ -52,6 +52,7 @@ public class MainActivity extends Activity {
         Prefs.init(this);
         Crash.install(this);
         setContentView(R.layout.activity_main);
+        applyInsets(findViewById(R.id.root));
 
         goal = findViewById(R.id.goal);
         send = findViewById(R.id.send);
@@ -84,8 +85,11 @@ public class MainActivity extends Activity {
             Journal.said("You: " + t);
             if (busy) {
                 Runner.tell(t);
+            } else if (smallTalk(t)) {
+                Journal.said(smallTalkReply(t));
+                Journal.setState(Journal.State.IDLE, "ready");
             } else {
-                begin(t);
+                think(t);
             }
         });
         stop.setOnClickListener(v -> SessionService.stop(this));
@@ -167,6 +171,72 @@ public class MainActivity extends Activity {
         if (im != null) im.hideSoftInputFromWindow(goal.getWindowToken(), 0);
         pendingGoal = g;
         permissionsThenStart();
+    }
+
+    /**
+     * Keeps the input above the navigation bar and above the keyboard. Android 15 and 16 draw the app
+     * behind both, so the padding has to come from the insets, not from the window.
+     */
+    static void applyInsets(final View root) {
+        if (root == null) return;
+        // From Android 15 the app is drawn behind the bars whether it asks or not. Below that the
+        // window already fits them, and adding the insets again would leave a gap.
+        if (Build.VERSION.SDK_INT < 35) return;
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            android.graphics.Insets bars = insets.getInsets(android.view.WindowInsets.Type.systemBars());
+            android.graphics.Insets ime = insets.getInsets(android.view.WindowInsets.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, Math.max(bars.bottom, ime.bottom));
+            return insets;
+        });
+        root.requestApplyInsets();
+    }
+
+    /** One word or a couple of words that only greet. No model call, no task. */
+    private static boolean smallTalk(String text) {
+        String t = text.toLowerCase(Locale.US).replaceAll("[^\\p{L}\\p{N} ]", " ").trim();
+        if (t.isEmpty()) return false;
+        String[] words = t.split("\\s+");
+        if (words.length > 5) return false;
+        String[] ok = {"hi", "hii", "hey", "heyy", "hello", "hola", "yo", "sup", "salam", "salaam",
+                "good", "morning", "evening", "afternoon", "night", "thanks", "thank", "you", "thx",
+                "ok", "okay", "k", "cool", "nice", "how", "are", "is", "it", "going", "whats", "up",
+                "bro", "buddy", "man", "bye", "see", "ya", "later", "the", "there", "and", "so",
+                "اهلا", "مرحبا", "السلام", "عليكم", "ازيك", "عامل", "ايه", "شكرا", "تمام", "صباح", "مساء", "الخير", "نور"};
+        for (String w : words) {
+            boolean found = false;
+            for (String a : ok) {
+                if (a.equals(w)) {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    private static String smallTalkReply(String text) {
+        String t = text.toLowerCase(Locale.US);
+        if (t.contains("thank") || t.contains("شكرا") || t.contains("thx")) return "Any time.";
+        return "Hi. Tell me what to do on the phone and I will do it.";
+    }
+
+    /** Asks the model whether this is a task or just talk, so a greeting never becomes a run. */
+    private void think(final String t) {
+        Journal.setState(Journal.State.IDLE, "reading that");
+        render();
+        new Thread(() -> {
+            final Model.Ask a = Model.triage(t);
+            runOnUiThread(() -> {
+                if (a.task) {
+                    begin(a.goal.isEmpty() ? t : a.goal);
+                } else {
+                    Journal.said(a.reply.isEmpty() ? "Yes?" : a.reply);
+                    Journal.setState(Journal.State.IDLE, "ready");
+                    render();
+                }
+            });
+        }, "triage").start();
     }
 
     /** Everything the run needs, taken here, so nothing stops it in the middle. */
@@ -359,12 +429,18 @@ public class MainActivity extends Activity {
 
     private TextView bubble(String line) {
         boolean you = line.startsWith("You:");
-        boolean planLine = line.startsWith("Plan:");
+        String body = line;
+        for (String p : new String[]{"You:", "Agent:", "Done:", "Stopped:", "Plan:"}) {
+            if (body.startsWith(p)) {
+                body = body.substring(p.length()).trim();
+                break;
+            }
+        }
         boolean step = line.startsWith("Step") || line.startsWith("Action") || line.startsWith("Result");
         TextView t = new TextView(this);
-        t.setText(you ? line.substring(4).trim() : line);
-        t.setTextSize(you || planLine ? 15f : 14f);
-        t.setTextColor(planLine ? getColor(R.color.accent) : (step ? getColor(R.color.dim) : getColor(R.color.text)));
+        t.setText(body);
+        t.setTextSize(you ? 15f : 14f);
+        t.setTextColor(step ? getColor(R.color.dim) : getColor(R.color.text));
         t.setBackgroundResource(you ? R.drawable.bg_bubble_you : R.drawable.bg_bubble);
         int p = dp(11);
         t.setPadding(p, p, p, p);

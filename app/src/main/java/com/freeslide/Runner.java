@@ -22,6 +22,8 @@ public final class Runner implements Runnable {
     private volatile boolean resume = false;
     private int step = 0;
     private int blanks = 0;
+    /** Turns that wrote plans or talk but ran nothing on the phone. */
+    private int idleTurns = 0;
     private byte[] shot = null;
     private final java.util.Map<String, String> tried = new java.util.HashMap<>();
     /** Every command this task has run, oldest first, with a one line result. */
@@ -79,6 +81,10 @@ public final class Runner implements Runnable {
                     + "numbers point at real controls, coordinates drift.\n"
                     + "- Before your first command, write one plan line: plan then the two or three moves you intend, separated by |. "
                     + "When a command fails or changes nothing, do not repeat it: write a new plan line with a different approach, then act on it.\n"
+                    + "- A plan line is only ever a move on the phone, like \"open WhatsApp | search Sam | send hi\". "
+                    + "\"finish up\", \"complete the task\", \"end task\", \"task is complete\", \"verify completion\" are not plans and "
+                    + "not work: when the work is done write done with what actually happened on the phone.\n"
+                    + "- A plan line is not a way to talk. To tell the owner something, write say.\n"
                     + "- Write at most three commands, then stop. You cannot see what a command did before you write the next one, "
                     + "so keep it short: one press, then look. You get the screen back after them, with what each one did.\n"
                     + "- Most apps have a search field. Typing the name of the setting you want into it is faster and far more "
@@ -139,8 +145,6 @@ public final class Runner implements Runnable {
         msgs.add(new Model.Msg("system", SYSTEM, null));
         msgs.add(new Model.Msg("user", "TASK: " + goal
                 + (agreedPlan.isEmpty() ? "" : "\n\nTHE PLAN THE OWNER ALREADY AGREED TO:\n" + agreedPlan), null));
-        Journal.said("You: " + goal);
-        if (!agreedPlan.isEmpty()) Journal.said("Plan: " + agreedPlan.replace('\n', ' '));
         try {
             while (!stop) {
                 if (Prefs.maxSteps() > 0 && step >= Prefs.maxSteps()) {
@@ -194,6 +198,7 @@ public final class Runner implements Runnable {
                 final long tStep = System.currentTimeMillis();
                 final StringBuilder buf = new StringBuilder();
                 final int[] perTurn = {0};
+                final int[] acts = {0};
                 Model.Result r = Model.send(msgs, new Model.Cb() {
                     @Override
                     public void onDelta(String s) {
@@ -244,6 +249,11 @@ public final class Runner implements Runnable {
                             return;
                         }
                         perTurn[0]++;
+                        String word = t.split("\\s+")[0].toLowerCase(java.util.Locale.US);
+                        if (!word.equals("plan") && !word.equals("say") && !word.equals("note")
+                                && !word.equals("done") && !word.equals("fail")) {
+                            acts[0]++;
+                        }
                         String res = Actions.exec(t);
                         tried.put(t, res);
                         String short1 = res == null ? "" : res.replace('\n', ' ');
@@ -311,6 +321,19 @@ public final class Runner implements Runnable {
                     }
                     Journal.setState(Journal.State.RUNNING, "resumed at step " + step);
                     continue;
+                }
+                if (acts[0] == 0 && !Actions.finished && !Actions.failed) {
+                    // Plans and talk, but nothing done on the phone.
+                    idleTurns++;
+                    if (idleTurns >= 2) {
+                        outcome = "stopped: it kept writing plans without doing anything on the phone";
+                        end = Journal.State.FAILED;
+                        break;
+                    }
+                    msgs.add(new Model.Msg("user", "Nothing you wrote ran on the phone. Write the next command now, "
+                            + "one line, press N or type or open. If there is nothing left to do, write done with what happened.", null));
+                } else {
+                    idleTurns = 0;
                 }
                 if (r.text == null || r.text.trim().isEmpty()) {
                     blanks++;

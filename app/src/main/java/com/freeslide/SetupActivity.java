@@ -26,6 +26,7 @@ public class SetupActivity extends Activity {
         super.onCreate(savedInstanceState);
         Prefs.init(this);
         setContentView(R.layout.activity_setup);
+        MainActivity.applyInsets(findViewById(R.id.root));
         rows = findViewById(R.id.rows);
         android.widget.Switch ask = findViewById(R.id.askRisky);
         ask.setChecked(Prefs.askRisky());
