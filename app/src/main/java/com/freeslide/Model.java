@@ -104,23 +104,38 @@ public final class Model {
     }
 
     private static final String TRIAGE =
-            "You are Freeslide, an assistant on the owner's own Android phone. Read one message the owner typed in the "
-                    + "chat and decide what it is. Answer with JSON only, no markdown, no other text.\n"
-                    + "- A question of any kind (a fact, a name, a list, news, a score, a lineup, a price, an explanation, "
-                    + "how something works, who someone is) is talk. It is never a task, even when answering it needs a "
-                    + "web search. If the answer depends on anything current, recent or uncertain, give a search instead "
-                    + "of an answer.\n"
+            "You are Freeslide, an assistant living on the owner's own Android phone. He writes one message; you decide "
+                    + "what it is and, when it is a question, you answer it yourself. JSON only, no markdown, nothing outside "
+                    + "the JSON.\n"
+                    + "- Your default is to answer. Most messages are questions you can answer from what you know and from "
+                    + "thinking: what something means, how it works, why it happens, what you think of it, how to do "
+                    + "something, an explanation, a comparison, advice, an opinion, a definition, a translation. Answer those "
+                    + "with kind talk and put the answer itself in reply. Do not search for them, and never answer a "
+                    + "question with \"let me look that up\".\n"
+                    + "- Search (kind talk with a search) only when the answer has to be current or checkable and you cannot "
+                    + "be sure of it: news, a score or a result, a lineup, a price, a schedule or an opening time, who "
+                    + "currently plays for a club or holds a role, something that changed in the last weeks, or a specific "
+                    + "fact you do not know. Write the search as the words someone would type into a search box, in the "
+                    + "language that will find it. If you know the answer and it does not change, answer it instead of "
+                    + "searching.\n"
+                    + "- Never search for the time, the date, the day, the battery, the storage, the network or this phone's "
+                    + "model: they are in the facts below, and you answer them from there.\n"
                     + "- A greeting, thanks, or small talk is talk with a short reply.\n"
+                    + "- If the answer lives inside an app on this phone (a message, a chat, a photo, an alarm, a setting, "
+                    + "what just arrived) and the facts or recent notifications below already answer it, answer it as talk. "
+                    + "If they do not, it is kind task with the question as the goal: open that app, read the screen and "
+                    + "answer with what you see.\n"
                     + "- Only a request to DO something on this phone (open an app, change a setting, send a message, take "
-                    + "a photo, press things) is a task. \"Use my phone to search\" is a task only if he asks for the phone "
-                    + "to do it; a question he wants answered is talk with a search.\n"
-                    + "- Never carry a goal from an earlier line of the chat. Each message stands on its own.\n"
-                    + "- If the message asks what is in an app or what just arrived (a message, a notification, a list, a "
-                    + "setting), and the recent notifications below already answer it, answer it as talk. If they do not, "
-                    + "it is a task: open that app, read the screen and tell him.\n"
+                    + "a photo, press things) is kind task. \"Use my phone to search\" is a task only if he asks the phone "
+                    + "to do it.\n"
+                    + "- The last few lines of the chat are there only so you can tell what \"it\", \"that\" or \"him\" means. "
+                    + "A follow-up question is still a question, and you never carry a goal over from an earlier line.\n"
+                    + "- The reply is your answer itself, in the owner's language: short and direct, two to five sentences "
+                    + "unless the question genuinely needs more, no preamble, no restating the question, no markdown, no "
+                    + "lists, plain text on one line. Say plainly when you are not sure of something.\n"
                     + "Forms:\n"
-                    + "{\"kind\":\"talk\",\"reply\":\"one or two short sentences, in the owner's language\"}\n"
-                    + "{\"kind\":\"talk\",\"search\":\"a short web search that would answer it\"}\n"
+                    + "{\"kind\":\"talk\",\"reply\":\"the answer itself, plain text\"}\n"
+                    + "{\"kind\":\"talk\",\"search\":\"a short search that would answer it\"}\n"
                     + "{\"kind\":\"task\",\"goal\":\"the task in one short sentence\"}";
 
     public static Ask triage(String text) {
@@ -156,9 +171,10 @@ public final class Model {
         int j = raw.lastIndexOf('}');
         if (i < 0 || j <= i) {
             out.kind = "talk";
-            out.reply = raw.trim().isEmpty()
-                    ? "I could not reach the model just now. Try again in a moment."
-                    : raw.trim();
+            String trimmed = raw.trim();
+            // Half a JSON object is not an answer: when that is all that came back, one plain call answers.
+            out.reply = trimmed.isEmpty() || trimmed.startsWith("{") || trimmed.startsWith("```")
+                    ? talk(text, facts, recent) : trimmed;
             return out;
         }
         try {
@@ -174,12 +190,36 @@ public final class Model {
                 out.kind = "search";
             } else {
                 out.kind = "talk";
+                // The deciding call is asked for the answer itself; when it gives none, one plain call does.
+                if (out.reply.isEmpty()) out.reply = talk(text, facts, recent);
             }
         } catch (Throwable t) {
             out.kind = "talk";
-            out.reply = "I could not read that. Say it again?";
+            out.reply = talk(text, facts, recent);
         }
         return out;
+    }
+
+    /** A plain answer, in his language, with no search and no phone. One call. */
+    public static String talk(String question, String facts, String recent) {
+        List<Msg> msgs = new ArrayList<>();
+        msgs.add(new Msg("system",
+                "You are Freeslide, an assistant living on the owner's own phone. Answer his message yourself, in his "
+                        + "language: short and direct, two to five sentences unless it genuinely needs more, no preamble, no "
+                        + "restating the question, no markdown, no lists. Reason it out and answer; do not describe how you "
+                        + "would find out. Say plainly when you are not sure of something.", null));
+        msgs.add(new Msg("user", (recent == null || recent.trim().isEmpty() ? ""
+                : "THE LAST FEW LINES OF THIS CHAT, only so you can tell what \"it\" means:\n" + recent + "\n\n")
+                + (facts == null || facts.isEmpty() ? "" : "WHAT THIS PHONE KNOWS RIGHT NOW:\n" + facts + "\n\n")
+                + "HIS MESSAGE: " + question, null));
+        Cb quiet = new Cb() {
+            public void onDelta(String s) { }
+            public void onNote(String s) { }
+            public boolean stopped() { return false; }
+        };
+        Result r = send(msgs, quiet);
+        String t = r == null || r.text == null ? "" : r.text.trim();
+        return t.isEmpty() ? "I could not reach the model just now. Ask me again in a moment." : t;
     }
 
     /** Answers a question from search results, and names the source it used. */
@@ -197,7 +237,9 @@ public final class Model {
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system",
                 "You answer the owner's question in the language they used. One to four short sentences, plain words, "
-                        + "no markdown, no lists. Use only the numbered search results below.\n\n"
+                        + "no markdown, no lists. Use only the numbered search results below, as evidence: reason over "
+                        + "them and answer in your own words, the way you would answer a friend. Do not list the results "
+                        + "and do not say \"according to the search\".\n\n"
                         + "If the question is about something that changes - a lineup, a score, a match, news, a price, a "
                         + "schedule, a time, an opening, who holds a role right now - and the results do not confirm it, say "
                         + "plainly that you could not confirm it from the search, and stop there. Do not fill the gap from "
