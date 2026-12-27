@@ -383,9 +383,10 @@ public final class Runner implements Runnable {
                     end = Journal.State.FAILED;
                     break;
                 }
-                if (Actions.noChange >= 5) {
-                    outcome = "stopped: no progress. " + Actions.noChange
-                            + " actions in a row changed nothing on screen.";
+                if (Actions.noChange >= 3) {
+                    // Three tries that changed nothing: stop and ask him one clear question.
+                    outcome = "Three tries changed nothing on the screen, so I stopped. Where should I start? "
+                            + "Tell me the app or the screen to open for this: " + goal;
                     end = Journal.State.FAILED;
                     break;
                 }
