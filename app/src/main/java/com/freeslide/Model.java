@@ -217,7 +217,7 @@ public final class Model {
             public void onNote(String s) { }
             public boolean stopped() { return false; }
         };
-        Result r = send(msgs, quiet);
+        Result r = send(msgs, quiet, Prefs.answerChain());
         String t = r == null || r.text == null ? "" : r.text.trim();
         return t.isEmpty() ? "I could not reach the model just now. Ask me again in a moment." : t;
     }
@@ -259,7 +259,7 @@ public final class Model {
             public void onNote(String s) { }
             public boolean stopped() { return false; }
         };
-        Result r = send(msgs, quiet);
+        Result r = send(msgs, quiet, Prefs.answerChain());
         return r == null || r.text == null ? "" : r.text.trim();
     }
 
@@ -284,8 +284,13 @@ public final class Model {
     }
 
     public static Result send(List<Msg> msgs, Cb cb) {
+        return send(msgs, cb, Prefs.chain());
+    }
+
+    /** The same, on a chosen chain: the chat answer puts the strong model in front of the usual one. */
+    public static Result send(List<Msg> msgs, Cb cb, List<String> chainIn) {
         Result res = new Result();
-        List<String> chain = Prefs.chain();
+        List<String> chain = chainIn == null || chainIn.isEmpty() ? Prefs.chain() : new ArrayList<>(chainIn);
         if (useBackup) {
             useBackup = false;
             if (chain.size() > 1) chain = new ArrayList<>(chain.subList(1, chain.size()));
@@ -555,7 +560,7 @@ public final class Model {
 
     /** One short call per model, so the owner can see which ones answer right now. */
     public static String test() {
-        List<String> chain = Prefs.chain();
+        List<String> chain = Prefs.answerChain();
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("user", "Reply with the single word: ok", null));
         StringBuilder sb = new StringBuilder();

@@ -30,6 +30,13 @@ public final class Prefs {
     public static final String DEF_RELAY = "https://freeslide-relay.onrender.com";
 
     /**
+     * What a chat answer uses first. The lite model is built for high-volume agent work and reads thin
+     * in conversation; this is the strongest Flash on the free tier, and it has its own daily allowance,
+     * so a question does not eat the run loop's quota. The run loop keeps the fast model.
+     */
+    public static final String ANSWER_MODEL = "gemini-3.8-flash";
+
+    /**
      * Tried in order when a model answers with an error that another model can survive
      * (busy, gone, not on the plan). These are the ids Google lists today for the Gemini
      * API; the app only uses them when the endpoint is Google's.
@@ -93,6 +100,18 @@ public final class Prefs {
         }
         List<String> out = new ArrayList<>(good);
         out.addAll(bad);
+        return out;
+    }
+
+    /** The models a chat answer tries, in order: the strong one, then the usual chain. */
+    public static List<String> answerChain() {
+        List<String> out = new ArrayList<>();
+        if (baseUrl().contains("generativelanguage.googleapis.com") && !isBad(ANSWER_MODEL)) {
+            out.add(ANSWER_MODEL);
+        }
+        for (String m : chain()) {
+            if (!out.contains(m)) out.add(m);
+        }
         return out;
     }
 
