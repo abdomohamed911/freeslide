@@ -9,7 +9,9 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.ColorSpace;
+import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.Rect;
 import android.os.Bundle;
@@ -18,6 +20,7 @@ import android.os.Looper;
 import android.view.Display;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -91,10 +94,13 @@ public class Screen extends AccessibilityService {
 
     private static volatile String lastPkg = "";
     private static volatile long lastPkgAt = 0;
+    /** When the phone last said anything changed on screen: the clock settle detection reads. */
+    private static volatile long lastEventAt = 0;
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event == null) return;
+        lastEventAt = System.currentTimeMillis();
         int type = event.getEventType();
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
@@ -233,6 +239,7 @@ public class Screen extends AccessibilityService {
 
         StringBuilder sb = new StringBuilder();
         Set<String> seen = new HashSet<>();
+        List<Rect> panes = panes();
         ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
         ArrayDeque<Integer> depth = new ArrayDeque<>();
         queue.add(root);
@@ -247,7 +254,8 @@ public class Screen extends AccessibilityService {
             Rect b = new Rect();
             n.getBoundsInScreen(b);
             if (worthShowing(n) && b.width() > 0 && b.height() > 0) {
-                String line = render(n, nodes.size() + 1);
+                String pane = paneOf(b, panes);
+                String line = render(n, nodes.size() + 1) + (pane.isEmpty() ? "" : " in " + pane);
                 if (seen.add(line)) {
                     nodes.add(n);
                     labels.add(line);
@@ -646,9 +654,172 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    // ---------------------------------------------------------------- settling and change
+
+    /**
+     * Waits until the screen stops moving instead of sleeping a fixed time: it returns once the
+     * phone has said nothing for quietMs, and never waits longer than maxMs. The clock is the
+     * accessibility event stream, which is exactly the phone telling us something changed.
+     */
+    public boolean awaitSettled(long quietMs, long maxMs) {
+        long start = System.currentTimeMillis();
+        sleep(50);
+        while (System.currentTimeMillis() - start < maxMs) {
+            long quiet = System.currentTimeMillis() - Math.max(lastEventAt, start);
+            if (quiet >= quietMs) return true;
+            sleep(30);
+        }
+        return false;
+    }
+
+    /** The numbered element lines as they are now, for a before and after comparison. */
+    public synchronized List<String> snapshot() {
+        return new ArrayList<>(labels);
+    }
+
+    /** What appeared between two snapshots, in a few words, or empty when nothing readable did. */
+    public static String diff(List<String> before, List<String> after) {
+        if (before == null || after == null) return "";
+        Set<String> old = new HashSet<>(before);
+        List<String> added = new ArrayList<>();
+        for (String s : after) {
+            if (!old.contains(s)) added.add(s);
+        }
+        if (added.isEmpty()) return "";
+        for (String s : added) {
+            if (s.contains(" focused") && s.contains(" edit")) return "field now holds " + quoted(s);
+        }
+        for (String s : added) {
+            if (s.contains(" on") && (s.contains("[CheckBox") || s.contains("[Switch") || s.contains("[RadioButton")))
+                return "switched on " + quoted(s);
+        }
+        StringBuilder sb = new StringBuilder("new on screen: ");
+        int n = 0;
+        for (String s : added) {
+            String t = quoted(s);
+            if (t.isEmpty()) continue;
+            if (n > 0) sb.append(", ");
+            sb.append(t.length() > 40 ? t.substring(0, 40) + "..." : t);
+            if (++n >= 3) break;
+        }
+        return n == 0 ? "screen changed" : sb.toString();
+    }
+
+    private static String quoted(String line) {
+        int a = line.indexOf('"');
+        if (a < 0) return "";
+        int b = line.indexOf('"', a + 1);
+        return b > a ? line.substring(a + 1, b) : "";
+    }
+
+    /** The panes of a split screen right now, top to bottom then left to right. Empty when full screen. */
+    public List<Rect> panes() {
+        List<Rect> out = new ArrayList<>();
+        try {
+            List<AccessibilityWindowInfo> wins = getWindows();
+            if (wins == null || wins.size() < 2) return out;
+            android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
+            long screen = (long) dm.widthPixels * dm.heightPixels;
+            if (screen <= 0) return out;
+            boolean divider = false;
+            for (AccessibilityWindowInfo w : wins) {
+                if (w == null) continue;
+                if (w.getType() == AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER) divider = true;
+                if (w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                Rect r = new Rect();
+                w.getBoundsInScreen(r);
+                long area = (long) r.width() * r.height();
+                // A real pane takes a share of the screen: not a dialog, not a floating window.
+                if (area >= screen * 0.20 && area <= screen * 0.85) out.add(r);
+            }
+            if (out.size() < 2 && !(divider && out.size() == 1)) {
+                out.clear();
+                return out;
+            }
+            out.sort((x, y) -> x.top != y.top ? Integer.compare(x.top, y.top) : Integer.compare(x.left, y.left));
+        } catch (Throwable t) {
+            out.clear();
+        }
+        return out;
+    }
+
+    /** "split screen: top=com.a, bottom=com.b" for the prompt, or empty when the screen is whole. */
+    public String splitNote() {
+        List<Rect> p = panes();
+        if (p.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder("split screen: ");
+        for (int i = 0; i < p.size() && i < 3; i++) {
+            if (i > 0) sb.append(", ");
+            sb.append(paneName(p, i)).append('=').append(packageIn(p.get(i)));
+        }
+        return sb.toString();
+    }
+
+    private static String paneName(List<Rect> panes, int i) {
+        if (panes.size() < 2) return "pane";
+        Rect a = panes.get(0);
+        Rect b = panes.get(1);
+        boolean sideBySide = Math.abs(b.centerX() - a.centerX()) > Math.abs(b.centerY() - a.centerY());
+        if (sideBySide) return i == 0 ? "left" : "right";
+        return i == 0 ? "top" : "bottom";
+    }
+
+    private String packageIn(Rect r) {
+        try {
+            List<AccessibilityWindowInfo> wins = getWindows();
+            if (wins != null) {
+                for (AccessibilityWindowInfo w : wins) {
+                    if (w == null || w.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                    Rect b = new Rect();
+                    w.getBoundsInScreen(b);
+                    if (b.equals(r)) {
+                        AccessibilityNodeInfo root = w.getRoot();
+                        CharSequence p = root == null ? null : root.getPackageName();
+                        if (p != null && p.length() > 0) return p.toString();
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return "?";
+    }
+
+    /** Which pane a rect is in, for the element list, or empty when the screen is whole. */
+    private String paneOf(Rect r, List<Rect> panes) {
+        if (panes.size() < 2) return "";
+        for (int i = 0; i < panes.size(); i++) {
+            if (panes.get(i).contains(r.centerX(), r.centerY())) return paneName(panes, i);
+        }
+        return "";
+    }
+
     // ---------------------------------------------------------------- screenshot
 
     public byte[] screenshotJpeg(int maxWidth, int quality) {
+        return screenshotJpeg(maxWidth, quality, false);
+    }
+
+    /**
+     * The screenshot, with the element numbers drawn on it when marks is true: the same #N the
+     * model already has in the list, on the pixels, so a picture and the list cannot disagree.
+     */
+    public byte[] screenshotJpeg(int maxWidth, int quality, boolean marks) {
+        final List<int[]> boxes = new ArrayList<>();
+        if (marks) {
+            synchronized (this) {
+                for (int i = 0; i < nodes.size() && boxes.size() < 50; i++) {
+                    AccessibilityNodeInfo n = nodes.get(i);
+                    if (n == null) continue;
+                    Rect r = new Rect();
+                    try {
+                        n.getBoundsInScreen(r);
+                    } catch (Throwable t) {
+                        continue;
+                    }
+                    if (r.width() > 0 && r.height() > 0) boxes.add(new int[]{i + 1, r.left, r.top, r.right, r.bottom});
+                }
+            }
+        }
         final CountDownLatch latch = new CountDownLatch(1);
         final AtomicReference<byte[]> out = new AtomicReference<>();
         TakeScreenshotCallback cb = new TakeScreenshotCallback() {
@@ -658,10 +829,19 @@ public class Screen extends AccessibilityService {
                     Bitmap bmp = Bitmap.wrapHardwareBuffer(result.getHardwareBuffer(), result.getColorSpace());
                     result.getHardwareBuffer().close();
                     if (bmp != null) {
-                        float scale = Math.min(1f, maxWidth / (float) bmp.getWidth());
+                        int fullW = bmp.getWidth();
+                        int fullH = bmp.getHeight();
+                        float scale = Math.min(1f, maxWidth / (float) fullW);
                         Bitmap scaled = scale < 1f
-                                ? Bitmap.createScaledBitmap(bmp, (int) (bmp.getWidth() * scale), (int) (bmp.getHeight() * scale), true)
+                                ? Bitmap.createScaledBitmap(bmp, (int) (fullW * scale), (int) (fullH * scale), true)
                                 : bmp;
+                        if (!boxes.isEmpty()) {
+                            Bitmap drawable = scaled.copy(Bitmap.Config.ARGB_8888, true);
+                            if (drawable != null) {
+                                drawMarks(drawable, fullW, fullH, boxes);
+                                scaled = drawable;
+                            }
+                        }
                         ByteArrayOutputStream baos = new ByteArrayOutputStream();
                         scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos);
                         out.set(baos.toByteArray());
@@ -686,5 +866,38 @@ public class Screen extends AccessibilityService {
             Journal.line("screenshot unavailable: " + t.getClass().getSimpleName());
         }
         return out.get();
+    }
+
+    /** Draws a numbered box on each element, so the picture carries the same numbers as the list. */
+    private static void drawMarks(Bitmap bmp, int fullW, int fullH, List<int[]> boxes) {
+        try {
+            Canvas c = new Canvas(bmp);
+            float sx = bmp.getWidth() / (float) fullW;
+            float sy = bmp.getHeight() / (float) fullH;
+            Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
+            edge.setStyle(Paint.Style.STROKE);
+            edge.setStrokeWidth(2f);
+            edge.setColor(0xCCFF3B30);
+            Paint back = new Paint(Paint.ANTI_ALIAS_FLAG);
+            back.setStyle(Paint.Style.FILL);
+            back.setColor(0xE6111827);
+            Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+            text.setColor(0xFFFFFFFF);
+            text.setTextSize(Math.max(18f, bmp.getWidth() / 40f));
+            text.setFakeBoldText(true);
+            for (int[] b : boxes) {
+                float l = b[1] * sx, t = b[2] * sy, r = b[3] * sx, bo = b[4] * sy;
+                c.drawRect(l, t, r, bo, edge);
+                String tag = "#" + b[0];
+                float tw = text.measureText(tag);
+                float th = text.getTextSize() + 6f;
+                float tx = Math.max(0f, Math.min(l, bmp.getWidth() - tw - 8f));
+                float ty = Math.max(0f, Math.min(t, bmp.getHeight() - th));
+                c.drawRect(tx, ty, tx + tw + 8f, ty + th, back);
+                c.drawText(tag, tx + 4f, ty + th - 6f, text);
+            }
+        } catch (Throwable t) {
+            Journal.line("marks not drawn: " + t.getClass().getSimpleName());
+        }
     }
 }

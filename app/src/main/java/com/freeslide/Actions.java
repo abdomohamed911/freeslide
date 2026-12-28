@@ -173,15 +173,11 @@ public final class Actions {
         String result = run(svc, cmd, text, id, arg);
 
         if (acting && !result.startsWith("error") && !result.startsWith("blocked") && !result.startsWith("denied")) {
-            // Wait for the screen to react instead of always sleeping: a tap usually lands in about
-            // a tenth of a second, and a flat 260ms per command added seconds to every task.
-            long deadline = System.currentTimeMillis() + (cmd.equals("open") ? 1200 : 700);
+            // Wait for the screen to settle, not for a fixed time: it returns as soon as the phone has
+            // stopped reporting changes, so a fast tap costs 180ms and a slow app still gets its 1.8s.
+            boolean opening = cmd.equals("open");
+            svc.awaitSettled(opening ? 260 : 180, opening ? 1800 : 1000);
             String after = svc.signature();
-            while (System.currentTimeMillis() < deadline) {
-                if (before != null && !before.equals(after)) break;
-                Screen.sleep(80);
-                after = svc.signature();
-            }
             if (before != null && before.equals(after)) {
                 noChange++;
                 result = result + " (no change on screen)";

@@ -277,7 +277,7 @@ public final class Runner implements Runnable {
                     + "same reply.\n\n"
                     + "Commands:\n"
                     + "observe                     read the screen again\n"
-                    + "shot                        attach a screenshot to the next view\n"
+                    + "shot                        attach a screenshot to the next view, with the same #N numbers drawn on it\n"
                     + "press N                     press element #N\n"
                     + "long N                      long-press element #N\n"
                     + "type N text                 put text into element #N (clears what is there)\n"
@@ -305,6 +305,11 @@ public final class Runner implements Runnable {
                     + "was, so read the result before you write the next command.\n"
                     + "- First reply: one plan line, plan then the two or three moves you intend separated by |, and on the very "
                     + "next line the first command. Never send a plan on its own.\n"
+                    + "- The screen line says what changed since your last command. Read it before the next one: it is how you "
+                    + "know whether the press landed on the control you meant.\n"
+                    + "- If the screen is split, each element line ends with the pane it is in (in top, in bottom, in left, "
+                    + "in right) and the screen line names the app in each pane. Work in the pane the task belongs to; the "
+                    + "other pane is a different app and pressing there is a mistake.\n"
                     + "- When a command fails or changes nothing, do not repeat it: write a new plan line with a different approach "
                     + "and the command that carries it out, in the same reply.\n"
                     + "- A plan line is only ever a move on the phone, like \"open WhatsApp | search Sam | send hi\". "
@@ -662,7 +667,7 @@ public final class Runner implements Runnable {
                 if (Actions.pendingShot) {
                     Actions.pendingShot = false;
                     Screen s = Screen.I;
-                    shot = s == null ? null : s.screenshotJpeg(900, 60);
+                    shot = s == null ? null : s.screenshotJpeg(900, 60, true);
                 }
                 trim();
             }
@@ -710,6 +715,9 @@ public final class Runner implements Runnable {
         return false;
     }
 
+    /** The element lines of the last step, so the next one can say what changed on screen. */
+    private java.util.List<String> lastElements = null;
+
     private String observation(long t0) {
         Screen s = Screen.I;
         StringBuilder sb = new StringBuilder();
@@ -722,6 +730,16 @@ public final class Runner implements Runnable {
         sb.append(Device.facts(ctx())).append('\n');
         sb.append("elements:\n");
         sb.append(s == null ? "(screen control is off: turn on Freeslide screen control in accessibility settings)" : s.dump());
+        if (s != null) {
+            String split = s.splitNote();
+            if (!split.isEmpty()) sb.append("note: ").append(split).append('\n');
+            java.util.List<String> now = s.snapshot();
+            if (lastElements != null) {
+                String change = Screen.diff(lastElements, now);
+                if (!change.isEmpty()) sb.append("since your last command: ").append(change).append('\n');
+            }
+            lastElements = now;
+        }
         String last = Actions.OBS.toString();
         Actions.OBS.setLength(0);
         if (!last.isEmpty()) sb.append("what your last commands did:\n").append(last);
