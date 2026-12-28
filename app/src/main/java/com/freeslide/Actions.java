@@ -106,6 +106,10 @@ public final class Actions {
     private static String gate(String cmd, String arg, int id, Screen svc) {
         String pkg = svc.foreground();
         String label = id > 0 ? svc.label(id) : "";
+        if ("enter".equals(cmd)) {
+            // Enter sends in a chat field and searches in a search field. The field says which.
+            label = svc.focusedLabel();
+        }
         if (firstApp) {
             firstApp = false;
             if (!pkg.isEmpty()) allowed.add(pkg);
@@ -116,7 +120,8 @@ public final class Actions {
         if ("type".equals(cmd) && id > 0 && label.toLowerCase().contains("password")) {
             return "hard:element #" + id + " is a password field";
         }
-        boolean acts = cmd.equals("press") || cmd.equals("long") || cmd.equals("tap") || cmd.equals("type");
+        boolean acts = cmd.equals("press") || cmd.equals("long") || cmd.equals("tap") || cmd.equals("type")
+                || cmd.equals("enter");
         if (!acts) return null;
         Guard.Decision d = Guard.check(label, pkg);
         if (d.verdict == Guard.Verdict.OK) return null;

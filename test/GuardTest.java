@@ -24,6 +24,12 @@ public final class GuardTest {
         ok("Notes", "com.example.notes", "a plain notes label is fine");
         ok("Settings", "com.example.notes", "settings in another app is fine");
         asks("Developer options", "com.android.settings", "a security setting inside Settings");
+        // A coordinate tap is gated on what is at the point, and that label arrives as "#5 Delete account".
+        asks("#5 Delete account", "", "a labelled element read off the screen for a coordinate tap");
+        asks("#3 ادفع الآن", "", "the same, in Arabic");
+        // Enter in a chat field is a send; in a search field it is a search.
+        asks("Message", "", "enter in a chat field");
+        ok("Search", "", "enter in a search field is fine");
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);

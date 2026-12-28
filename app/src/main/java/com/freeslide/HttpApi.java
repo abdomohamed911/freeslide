@@ -165,7 +165,16 @@ public final class HttpApi {
             boolean presses = act.equals("press") || act.equals("long") || act.equals("type");
             if (presses || act.equals("tap")) {
                 if (presses) s.dump();
-                String label = presses ? s.label(in.optInt("id", 0)) : "";
+                String label;
+                if (presses) {
+                    label = s.label(in.optInt("id", 0));
+                } else {
+                    // A tap by coordinates used to reach the gate with an empty label, so tapping the
+                    // Delete account button at its position was allowed while pressing its number was
+                    // not. Read what is at the point first, then ask the same question.
+                    s.dump();
+                    label = s.at(in.optInt("x"), in.optInt("y"));
+                }
                 Guard.Decision d = Guard.check(label, s.foreground());
                 if (d.verdict != Guard.Verdict.OK) {
                     return err("blocked: " + d.category + " (" + d.what + "). Nothing is watching this screen, so a headless call cannot do it. Run it as a task in the app, where it can ask.");

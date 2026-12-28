@@ -860,6 +860,27 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    /**
+     * The text of the element that has focus, as a label the gate can read. Enter is a send in a chat
+     * field and a search in a search field, and the field itself is what tells them apart.
+     */
+    public synchronized String focusedLabel() {
+        try {
+            AccessibilityNodeInfo f = focusedEditable();
+            if (f == null) return "";
+            StringBuilder sb = new StringBuilder();
+            CharSequence t = f.getText();
+            if (t != null) sb.append(t);
+            CharSequence d = f.getContentDescription();
+            if (d != null && sb.indexOf(d.toString()) < 0) sb.append(' ').append(d);
+            CharSequence h = f.getHintText();
+            if (h != null && sb.indexOf(h.toString()) < 0) sb.append(' ').append(h);
+            return clean(sb.toString(), 60);
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     public boolean isPasswordFocused() {
         AccessibilityNodeInfo f = focusedEditable();
         return isPassword(f);
