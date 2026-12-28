@@ -586,6 +586,8 @@ public final class Runner implements Runnable {
                 Journal.line("step " + step + ": " + (stepMs / 1000.0) + "s on "
                         + (r.model == null || r.model.isEmpty() ? Prefs.model() : r.model));
 
+                // A step that ran something is progress, so the talking-only count starts again.
+                if (!parsed.isEmpty() && acts[0] > 0) talkOnly = 0;
                 // Progress, not a step count, is what ends a run.
                 Screen sc = Screen.I;
                 if (sc != null) {

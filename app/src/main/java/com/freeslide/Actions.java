@@ -63,6 +63,7 @@ public final class Actions {
             "bank", "wallet", "paypal", "instapay", "fawry", "binance", "vodafone", "etisalat", "stc", "paymob"
     };
 
+    /** One call, one session: approvals and the action count never carry over from the last one. */
     static void reset() {
         OBS.setLength(0);
         pendingShot = false;
@@ -186,12 +187,16 @@ public final class Actions {
             }
             String reason = g.substring(8);
             String category = reason.contains(" (") ? reason.substring(0, reason.indexOf(" (")) : reason;
-            if (!Runner.running) return "stopped";
+            // A live call is a run: it has an owner in front of it, so it can be asked. Answering
+            // "stopped" here is what made voice refuse every risky action instead of asking.
+            if (!Runner.running && !Live.active) return "stopped";
             Overlay.showStatus(svc, "waiting for you");
             SessionMachine.apply(SessionMachine.Event.APPROVAL_NEEDED, reason);
             boolean ok = Overlay.confirm(svc, reason);
             SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
-            if (!Runner.running) return "stopped";
+            // A live call is a run: it has an owner in front of it, so it can be asked. Answering
+            // "stopped" here is what made voice refuse every risky action instead of asking.
+            if (!Runner.running && !Live.active) return "stopped";
             if (!ok) {
                 String r = "denied by the owner: " + reason;
                 log(shown(cmd, text), r);

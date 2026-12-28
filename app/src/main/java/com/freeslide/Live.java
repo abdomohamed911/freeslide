@@ -105,6 +105,8 @@ public final class Live {
             return false;
         }
         final String key = Prefs.apiKey();
+        // A new call starts clean: no approvals left over from the last one, and a fresh action count.
+        Actions.reset();
         chatId = Chats.openId();
         active = true;
         ready = false;
