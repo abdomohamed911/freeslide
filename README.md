@@ -176,7 +176,7 @@ Needs a JDK 17 or newer and the Android SDK (platform 35, build-tools 35). No Gr
 ./build.sh
 ```
 
-The APK lands in `build/freeslide-1.32.0-debug.apk`.
+The APK lands in `build/freeslide-1.33.0-debug.apk`.
 
 ## Why it is not on Play
 

@@ -57,18 +57,80 @@ public final class Setup {
         return OFF;
     }
 
-    /** One short line for the card, naming the state he is actually in. */
+    /** True when the phone is set to Arabic, so the card speaks the language he reads. */
+    public static boolean arabic() {
+        try {
+            return "ar".equals(java.util.Locale.getDefault().getLanguage());
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /** One short line for the status chip, naming the state the service is actually in. */
     public static String explain(Context c) {
+        boolean ar = arabic();
         switch (state(c)) {
             case REFUSED:
-                return "The switch is on in Android but Android is not running it. Turn it off, wait three seconds, turn it on. If it still says the service is malfunctioning, the last error line below is the crash.";
+                return ar ? "المفتاح مفتوح لكن أندرويد لا يشغّل الخدمة" : "The switch is on but Android is not running it";
             case STARTING:
-                return "Android has handed it over and the app is waiting for it to start. Tap Retry. If it stays here on a Xiaomi, set Autostart on and battery to No restrictions.";
+                return ar ? "أندرويد بدأ يشغّلها، استنى ثانية" : "Android has handed it over and it is starting";
             case OFF:
-                return "Screen control is off. Turn it on once and come back; the app picks it up by itself.";
+                return ar ? "التحكم في الشاشة مقفول" : "Screen control is off";
             default:
-                return "Screen control is running.";
+                return ar ? "التحكم في الشاشة شغّال" : "Screen control is running";
         }
+    }
+
+    /**
+     * The recovery card: what happened in one sentence, then the exact steps to get it back, in the
+     * phone's language. Shown only when the switch and the service disagree.
+     */
+    public static String recovery(Context c) {
+        boolean ar = arabic();
+        switch (state(c)) {
+            case REFUSED:
+                return ar
+                        ? "المفتاح مفتوح في إعدادات أندرويد، لكن النظام مش مشغّل الخدمة: ده بيحصل لما الخدمة تقع وهي بتقوم، "
+                        + "أو لما التطبيق يتحدّث والمفتاح مفتوح.\n"
+                        + "١. افتح الإعدادات، إمكانية الوصول، Freeslide screen control.\n"
+                        + "٢. اقفل المفتاح، استنى ٣ ثواني، وافتحه تاني.\n"
+                        + "٣. لو رجع يقول malfunctioning، افتح معلومات التطبيق، من النقط التلاتة اختار Allow restricted settings، "
+                        + "وبعدين ارجع للمفتاح واقفله وافتحه.\n"
+                        + "٤. ارجع للتطبيق، هو بياخد باله لوحده."
+                        : "The switch is on in Android, but Android is not running the service. That happens when the "
+                        + "service falls over while starting, or when the app is updated while the switch is on.\n"
+                        + "1. Open Settings, Accessibility, Freeslide screen control.\n"
+                        + "2. Turn the switch off, wait three seconds, turn it on again.\n"
+                        + "3. If it still says malfunctioning: open App info, three dots, Allow restricted settings, "
+                        + "then go back and turn the switch off and on.\n"
+                        + "4. Come back here. The app picks it up on its own.";
+            case STARTING:
+                return ar
+                        ? "أندرويد بدأ يشغّل الخدمة، والتطبيق مستني. لو قعدت كده: اضغط Retry، وعلى شاومي خلّي "
+                        + "Autostart مفتوح والبطارية No restrictions."
+                        : "Android has handed the service over and the app is waiting for it to start. If it stays here: "
+                        + "tap Retry, and on a Xiaomi set Autostart on and battery to No restrictions.";
+            case OFF:
+                return ar
+                        ? "التحكم في الشاشة مقفول. افتحه مرة واحدة من إعدادات إمكانية الوصول، والتطبيق بياخده لوحده."
+                        : "Screen control is off. Turn it on once in accessibility settings; the app picks it up by itself.";
+            default:
+                return ar ? "التحكم في الشاشة شغّال." : "Screen control is running.";
+        }
+    }
+
+    /**
+     * What the app cannot promise, said plainly. Android owns this switch, not the app.
+     */
+    public static String limits(Context c) {
+        boolean ar = arabic();
+        return ar
+                ? "اللي التطبيق ما يقدرش يضمنه: إيقاف قسري للتطبيق، أو موفّر بطارية من الشركة بيقتله، "
+                + "أو إعادة تشغيل على جهاز محتاج Autostart. في الحالات دي أندرويد بيقفل الخدمة، "
+                + "والتطبيق يقدر بس يقولك ويرجّعك للمفتاح."
+                : "What the app cannot promise: a force stop, a manufacturer battery saver that kills the app, or a "
+                + "restart on a phone that needs Autostart. Android switches the service off in those cases, and the "
+                + "app can only tell you and put the switch back in front of you.";
     }
 
     /** What Android reports, for a screenshot when it will not connect. */

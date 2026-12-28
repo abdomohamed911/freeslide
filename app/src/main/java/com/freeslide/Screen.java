@@ -58,8 +58,31 @@ public class Screen extends AccessibilityService {
 
     @Override
     public void onCreate() {
-        super.onCreate();
-        Crash.install(this);
+        try {
+            super.onCreate();
+            Crash.install(this);
+        } catch (Throwable t) {
+            Journal.line("onCreate threw: " + Crash.firstLine(t));
+        }
+    }
+
+    private static volatile long lastCallbackErrorAt = 0;
+
+    /**
+     * A callback that throws is what Android reports as a malfunctioning service. Every callback
+     * goes through here: one line in the app's own log naming the callback, and at most one crash
+     * file a minute, so a repeating fault cannot fill the disk.
+     */
+    private void callbackThrew(String where, Throwable t) {
+        try {
+            Journal.line(where + " threw: " + Crash.firstLine(t));
+            long now = System.currentTimeMillis();
+            if (now - lastCallbackErrorAt > 60000) {
+                lastCallbackErrorAt = now;
+                Crash.recordAsync(this, t);
+            }
+        } catch (Throwable ignored) {
+        }
     }
 
     @Override
@@ -75,7 +98,7 @@ public class Screen extends AccessibilityService {
             // Never let this throw: Android marks a service that throws here as malfunctioning and
             // will not hand it over again until the owner toggles it off and on.
             I = this;
-            Crash.record(this, t);
+            Crash.recordAsync(this, t);
             Journal.line("screen control started with an error: " + Crash.firstLine(t));
         }
     }
@@ -99,16 +122,22 @@ public class Screen extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (event == null) return;
-        lastEventAt = System.currentTimeMillis();
-        int type = event.getEventType();
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-                || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
-            CharSequence p = event.getPackageName();
-            if (p != null && p.length() > 0) {
-                lastPkg = p.toString();
-                lastPkgAt = System.currentTimeMillis();
+        // This runs on the main thread for every change on the phone, so it does nothing but note
+        // the clock and the app in front. Anything slower belongs on the worker, never here.
+        try {
+            if (event == null) return;
+            lastEventAt = System.currentTimeMillis();
+            int type = event.getEventType();
+            if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                    || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+                CharSequence p = event.getPackageName();
+                if (p != null && p.length() > 0) {
+                    lastPkg = p.toString();
+                    lastPkgAt = System.currentTimeMillis();
+                }
             }
+        } catch (Throwable t) {
+            callbackThrew("onAccessibilityEvent", t);
         }
     }
 
@@ -149,19 +178,33 @@ public class Screen extends AccessibilityService {
 
     @Override
     public void onInterrupt() {
+        try {
+            Journal.line("interrupted");
+        } catch (Throwable t) {
+            callbackThrew("onInterrupt", t);
+        }
     }
 
     @Override
     public boolean onUnbind(Intent intent) {
-        if (I == this) I = null;
-        Journal.line("screen control off");
-        return super.onUnbind(intent);
+        try {
+            if (I == this) I = null;
+            Journal.line("screen control off");
+            return super.onUnbind(intent);
+        } catch (Throwable t) {
+            callbackThrew("onUnbind", t);
+            return false;
+        }
     }
 
     @Override
     public void onDestroy() {
-        if (I == this) I = null;
-        super.onDestroy();
+        try {
+            if (I == this) I = null;
+            super.onDestroy();
+        } catch (Throwable t) {
+            callbackThrew("onDestroy", t);
+        }
     }
 
     // ---------------------------------------------------------------- reading
@@ -182,11 +225,165 @@ public class Screen extends AccessibilityService {
         return dm.widthPixels + "x" + dm.heightPixels;
     }
 
+    // ---------------------------------------------------------------- touching a node
+
+    // A node is a handle on the phone's live tree, and the tree moves while it is read: between two
+    // calls a node can be detached or recycled, and every call on it then throws
+    // IllegalStateException. Every touch goes through one of these, so a dead node costs one element
+    // instead of the whole read.
+
+    private static Rect box(AccessibilityNodeInfo n) {
+        if (n == null) return null;
+        try {
+            Rect r = new Rect();
+            n.getBoundsInScreen(r);
+            return r;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static CharSequence textOf(AccessibilityNodeInfo n) {
+        try {
+            return n == null ? null : n.getText();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static CharSequence descOf(AccessibilityNodeInfo n) {
+        try {
+            return n == null ? null : n.getContentDescription();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static CharSequence classOf(AccessibilityNodeInfo n) {
+        try {
+            return n == null ? null : n.getClassName();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static String viewIdOf(AccessibilityNodeInfo n) {
+        try {
+            return n == null ? null : n.getViewIdResourceName();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static boolean isClickable(AccessibilityNodeInfo n) {
+        try {
+            return n != null && n.isClickable();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isLongClickable(AccessibilityNodeInfo n) {
+        try {
+            return n != null && n.isLongClickable();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isEditable(AccessibilityNodeInfo n) {
+        try {
+            return n != null && n.isEditable();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isPassword(AccessibilityNodeInfo n) {
+        try {
+            return n != null && n.isPassword();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isCheckable(AccessibilityNodeInfo n) {
+        try {
+            return n != null && n.isCheckable();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isChecked(AccessibilityNodeInfo n) {
+        try {
+            return n != null && n.isChecked();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isScrollable(AccessibilityNodeInfo n) {
+        try {
+            return n != null && n.isScrollable();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean isFocused(AccessibilityNodeInfo n) {
+        try {
+            return n != null && n.isFocused();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static int childCount(AccessibilityNodeInfo n) {
+        try {
+            return n == null ? 0 : n.getChildCount();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    private static AccessibilityNodeInfo childOf(AccessibilityNodeInfo n, int i) {
+        try {
+            return n == null ? null : n.getChild(i);
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static AccessibilityNodeInfo parentOf(AccessibilityNodeInfo n) {
+        try {
+            return n == null ? null : n.getParent();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static boolean action(AccessibilityNodeInfo n, int what) {
+        try {
+            return n != null && n.performAction(what);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private static boolean action(AccessibilityNodeInfo n, int what, Bundle args) {
+        try {
+            return n != null && n.performAction(what, args);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static boolean worthShowing(AccessibilityNodeInfo n) {
-        if (n.isClickable() || n.isEditable() || n.isLongClickable() || n.isCheckable() || n.isScrollable()) return true;
-        CharSequence t = n.getText();
+        if (isClickable(n) || isEditable(n) || isLongClickable(n) || isCheckable(n) || isScrollable(n)) return true;
+        CharSequence t = textOf(n);
         if (t != null && t.toString().trim().length() > 0) return true;
-        CharSequence d = n.getContentDescription();
+        CharSequence d = descOf(n);
         return d != null && d.toString().trim().length() > 0;
     }
 
@@ -194,34 +391,34 @@ public class Screen extends AccessibilityService {
         if (cs == null) return "";
         String s = cs.toString().replace('\n', ' ').replace('\r', ' ').trim();
         while (s.contains("  ")) s = s.replace("  ", " ");
-        return s.length() > max ? s.substring(0, max) + "…" : s;
+        return s.length() > max ? s.substring(0, max) + "\u2026" : s;
     }
 
     private String render(AccessibilityNodeInfo n, int id) {
-        Rect r = new Rect();
-        n.getBoundsInScreen(r);
+        Rect r = box(n);
         StringBuilder sb = new StringBuilder();
         sb.append('#').append(id).append(' ');
-        String cls = n.getClassName() == null ? "?" : n.getClassName().toString();
+        CharSequence clsCs = classOf(n);
+        String cls = clsCs == null ? "?" : clsCs.toString();
         int dot = cls.lastIndexOf('.');
         if (dot >= 0) cls = cls.substring(dot + 1);
         sb.append('[').append(cls).append(']');
-        String text = clean(n.getText(), 80);
-        String desc = clean(n.getContentDescription(), 50);
-        String vid = n.getViewIdResourceName();
+        String text = clean(textOf(n), 80);
+        String desc = clean(descOf(n), 50);
+        String vid = viewIdOf(n);
         if (!text.isEmpty()) sb.append(" \"").append(text).append('"');
         if (!desc.isEmpty() && !desc.equals(text)) sb.append(" desc=\"").append(desc).append('"');
         if (vid != null && !vid.isEmpty()) {
             int slash = vid.lastIndexOf('/');
             sb.append(" id=").append(slash >= 0 ? vid.substring(slash + 1) : vid);
         }
-        sb.append(" @").append(r.centerX()).append(',').append(r.centerY());
-        if (n.isClickable()) sb.append(" click");
-        if (n.isEditable()) sb.append(" edit");
-        if (n.isPassword()) sb.append(" password");
-        if (n.isCheckable()) sb.append(n.isChecked() ? " on" : " off");
-        if (n.isScrollable()) sb.append(" scroll");
-        if (n.isFocused()) sb.append(" focused");
+        sb.append(" @").append(r == null ? 0 : r.centerX()).append(',').append(r == null ? 0 : r.centerY());
+        if (isClickable(n)) sb.append(" click");
+        if (isEditable(n)) sb.append(" edit");
+        if (isPassword(n)) sb.append(" password");
+        if (isCheckable(n)) sb.append(isChecked(n) ? " on" : " off");
+        if (isScrollable(n)) sb.append(" scroll");
+        if (isFocused(n)) sb.append(" focused");
         return sb.toString();
     }
 
@@ -245,31 +442,34 @@ public class Screen extends AccessibilityService {
         queue.add(root);
         depth.add(0);
         int chars = 0;
+        boolean toldAboutADeadNode = false;
         while (!queue.isEmpty() && nodes.size() < MAX_ELEMENTS && chars < MAX_CHARS) {
             AccessibilityNodeInfo n = queue.poll();
             Integer dBox = depth.poll();
             int d = dBox == null ? 0 : dBox;
             if (n == null) continue;
             if (d > MAX_DEPTH) continue;
-            Rect b = new Rect();
-            n.getBoundsInScreen(b);
-            if (worthShowing(n) && b.width() > 0 && b.height() > 0) {
-                String pane = paneOf(b, panes);
-                String line = render(n, nodes.size() + 1) + (pane.isEmpty() ? "" : " in " + pane);
-                if (seen.add(line)) {
-                    nodes.add(n);
-                    labels.add(line);
-                    sb.append(line).append('\n');
-                    chars += line.length();
+            // One node that died between two calls must not end the read: each element is its own try.
+            try {
+                Rect b = box(n);
+                if (b != null && worthShowing(n) && b.width() > 0 && b.height() > 0) {
+                    String pane = paneOf(b, panes);
+                    String line = render(n, nodes.size() + 1) + (pane.isEmpty() ? "" : " in " + pane);
+                    if (seen.add(line)) {
+                        nodes.add(n);
+                        labels.add(line);
+                        sb.append(line).append('\n');
+                        chars += line.length();
+                    }
+                }
+            } catch (Throwable t) {
+                if (!toldAboutADeadNode) {
+                    toldAboutADeadNode = true;
+                    Journal.line("an element died while the screen was read: " + Crash.firstLine(t));
                 }
             }
-            for (int i = 0; i < n.getChildCount(); i++) {
-                AccessibilityNodeInfo c;
-                try {
-                    c = n.getChild(i);
-                } catch (Throwable t) {
-                    c = null;
-                }
+            for (int i = 0; i < childCount(n); i++) {
+                AccessibilityNodeInfo c = childOf(n, i);
                 if (c != null) {
                     queue.add(c);
                     depth.add(d + 1);
@@ -349,20 +549,16 @@ public class Screen extends AccessibilityService {
             AccessibilityNodeInfo x = queue.poll();
             if (x == null) continue;
             n++;
-            Rect r = new Rect();
-            x.getBoundsInScreen(r);
-            CharSequence t = x.getText();
+            Rect r = box(x);
+            CharSequence t = textOf(x);
             if (t != null) sb.append(t);
-            CharSequence cd = x.getContentDescription();
+            CharSequence cd = descOf(x);
             if (cd != null) sb.append(cd);
-            sb.append(x.isChecked() ? '1' : '0').append(r.top).append(',').append(r.left).append(';');
-            for (int i = 0; i < x.getChildCount(); i++) {
-                AccessibilityNodeInfo c;
-                try {
-                    c = x.getChild(i);
-                } catch (Throwable th) {
-                    c = null;
-                }
+            sb.append(isChecked(x) ? '1' : '0')
+                    .append(r == null ? -1 : r.top).append(',')
+                    .append(r == null ? -1 : r.left).append(';');
+            for (int i = 0; i < childCount(x); i++) {
+                AccessibilityNodeInfo c = childOf(x, i);
                 if (c != null) queue.add(c);
             }
         }
@@ -426,25 +622,15 @@ public class Screen extends AccessibilityService {
     public synchronized String press(int id, boolean hold) {
         AccessibilityNodeInfo n = node(id);
         if (n == null) return "there is no element #" + id + ", read the screen again";
-        Rect r = new Rect();
-        n.getBoundsInScreen(r);
-        if (r.width() <= 0 || r.height() <= 0) return "element #" + id + " has no area on screen";
+        Rect r = box(n);
+        if (r == null || r.width() <= 0 || r.height() <= 0) return "element #" + id + " has no area on screen";
         if (!hold) {
             AccessibilityNodeInfo t = n;
             int guard = 0;
-            while (t != null && !t.isClickable() && guard++ < 6) {
-                try {
-                    t = t.getParent();
-                } catch (Throwable e) {
-                    t = null;
-                }
+            while (t != null && !isClickable(t) && guard++ < 6) {
+                t = parentOf(t);
             }
-            if (t != null && t.isClickable()) {
-                try {
-                    if (t.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return "pressed";
-                } catch (Throwable ignored) {
-                }
-            }
+            if (t != null && isClickable(t) && action(t, AccessibilityNodeInfo.ACTION_CLICK)) return "pressed";
             if (tap(r.centerX(), r.centerY())) return "pressed (by tapping its middle)";
             return "could not press #" + id;
         }
@@ -472,46 +658,34 @@ public class Screen extends AccessibilityService {
         }
         AccessibilityNodeInfo f = n;
         int guard = 0;
-        while (f != null && !f.isEditable() && guard++ < 4) {
-            try {
-                f = f.getParent();
-            } catch (Throwable e) {
-                f = null;
-            }
+        while (f != null && !isEditable(f) && guard++ < 4) {
+            f = parentOf(f);
         }
-        if (f == null || !f.isEditable()) {
-            Rect r = new Rect();
-            n.getBoundsInScreen(r);
-            if (r.width() > 0) {
+        if (f == null || !isEditable(f)) {
+            Rect r = box(n);
+            if (r != null && r.width() > 0) {
                 tap(r.centerX(), r.centerY());
                 sleep(350);
                 f = focusedEditable();
             }
             if (f == null) return "element #" + id + " is not a text field";
         }
-        if (f.isPassword()) return "blocked: that is a password field, ask the owner instead";
+        if (isPassword(f)) return "blocked: that is a password field, ask the owner instead";
         Bundle b = new Bundle();
         b.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
-        try {
-            f.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
-            f.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
-        } catch (Throwable ignored) {
-        }
+        action(f, AccessibilityNodeInfo.ACTION_FOCUS);
+        action(f, AccessibilityNodeInfo.ACTION_SET_TEXT, b);
         sleep(200);
         if (holds(text)) return "typed, and the field shows it";
         if (paste(f, text) && holds(text)) return "typed by pasting, and the field shows it";
         // Last try: tap the field first, then set the text again.
-        Rect r = new Rect();
-        f.getBoundsInScreen(r);
-        if (r.width() > 0) {
+        Rect r = box(f);
+        if (r != null && r.width() > 0) {
             tap(r.centerX(), r.centerY());
             sleep(400);
             AccessibilityNodeInfo g = focusedEditable();
-            if (g != null && !g.isPassword()) {
-                try {
-                    g.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, b);
-                } catch (Throwable ignored) {
-                }
+            if (g != null && !isPassword(g)) {
+                action(g, AccessibilityNodeInfo.ACTION_SET_TEXT, b);
                 sleep(250);
                 if (holds(text)) return "typed after tapping the field first";
             }
@@ -523,7 +697,7 @@ public class Screen extends AccessibilityService {
     private boolean holds(String text) {
         AccessibilityNodeInfo f = focusedEditable();
         if (f == null) return false;
-        CharSequence t = f.getText();
+        CharSequence t = textOf(f);
         String got = t == null ? "" : t.toString();
         String probe = text.length() > 24 ? text.substring(0, 24) : text;
         return !probe.isEmpty() && got.contains(probe);
@@ -556,19 +730,22 @@ public class Screen extends AccessibilityService {
         JSONArray arr = new JSONArray();
         for (int i = 0; i < nodes.size(); i++) {
             AccessibilityNodeInfo n = nodes.get(i);
-            Rect r = new Rect();
-            n.getBoundsInScreen(r);
-            JSONObject o = new JSONObject();
+            Rect r = box(n);
+            if (r == null) continue;
             try {
+                JSONObject o = new JSONObject();
                 o.put("id", i + 1);
-                o.put("class", n.getClassName() == null ? "" : n.getClassName().toString());
-                o.put("text", n.getText() == null ? "" : n.getText().toString());
-                o.put("desc", n.getContentDescription() == null ? "" : n.getContentDescription().toString());
+                CharSequence cls = classOf(n);
+                o.put("class", cls == null ? "" : cls.toString());
+                CharSequence t = textOf(n);
+                o.put("text", t == null ? "" : t.toString());
+                CharSequence d = descOf(n);
+                o.put("desc", d == null ? "" : d.toString());
                 o.put("x", r.centerX());
                 o.put("y", r.centerY());
-                o.put("clickable", n.isClickable());
-                o.put("editable", n.isEditable());
-                o.put("scrollable", n.isScrollable());
+                o.put("clickable", isClickable(n));
+                o.put("editable", isEditable(n));
+                o.put("scrollable", isScrollable(n));
                 arr.put(o);
             } catch (Throwable ignored) {
             }
@@ -579,22 +756,17 @@ public class Screen extends AccessibilityService {
     public synchronized String enter() {
         AccessibilityNodeInfo f = focusedEditable();
         if (f == null) return "no field has focus";
-        try {
-            if (f.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) return "entered";
-        } catch (Throwable ignored) {
-        }
+        if (action(f, AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.getId())) return "entered";
         return "could not press enter";
     }
 
     public synchronized String scroll(boolean down) {
         for (int i = nodes.size() - 1; i >= 0; i--) {
             AccessibilityNodeInfo n = nodes.get(i);
-            if (n.isScrollable()) {
-                try {
-                    if (n.performAction(down ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
-                            : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) return "scrolled";
-                } catch (Throwable ignored) {
-                }
+            if (isScrollable(n)
+                    && action(n, down ? AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
+                                      : AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD)) {
+                return "scrolled";
             }
         }
         android.util.DisplayMetrics dm = getResources().getDisplayMetrics();
@@ -644,7 +816,7 @@ public class Screen extends AccessibilityService {
 
     public boolean isPasswordFocused() {
         AccessibilityNodeInfo f = focusedEditable();
-        return f != null && f.isPassword();
+        return isPassword(f);
     }
 
     public static void sleep(long ms) {

@@ -30,11 +30,19 @@ public class RelayService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        Notification n = build();
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
-        } else {
-            startForeground(ID, n);
+        // startForeground throws when Android will not let a background start, and an exception
+        // here kills the whole process, the screen reader included. Report it and give up quietly.
+        try {
+            Notification n = build();
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(ID, n);
+            }
+        } catch (Throwable t) {
+            Journal.line("relay could not run in the background: " + t.getClass().getSimpleName());
+            stopSelf();
+            return START_NOT_STICKY;
         }
         Relay.start(this);
         return START_STICKY;

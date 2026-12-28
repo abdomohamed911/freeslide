@@ -586,13 +586,19 @@ public class MainActivity extends Activity {
         boolean need = !on || !live || !key;
         setupCard.setVisibility(need ? View.VISIBLE : View.GONE);
         if (need) {
+            boolean ar = Setup.arabic();
             StringBuilder sb = new StringBuilder();
-            if (!key) sb.append("No API key saved. ");
-            if (sc != Setup.LIVE) sb.append(Setup.explain(this));
+            if (!key) sb.append(ar ? "\u0645\u0641\u064a\u0634 \u0645\u0641\u062a\u0627\u062d \u0645\u062d\u0641\u0648\u0638. " : "No API key saved. ");
+            if (sc != Setup.LIVE) {
+                sb.append(Setup.recovery(this));
+                // Only when Android itself is the problem: that is where the limits matter.
+                if (sc == Setup.REFUSED || sc == Setup.STARTING) sb.append("\n").append(Setup.limits(this));
+            }
             sb.append("\n").append(Setup.diagnostic(this));
             String last = Crash.last(this);
-            if (!last.isEmpty()) sb.append("\nLast error: ").append(last);
+            if (!last.isEmpty()) sb.append("\n").append(ar ? "\u0622\u062e\u0631 \u062e\u0637\u0623: " : "Last error: ").append(last);
             setupWarn.setText(sb.toString().trim());
+            setupWarn.setTextDirection(ar ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LOCALE);
             setupBtn.setText(sc == Setup.REFUSED ? "App info" : (sc == Setup.OFF ? "Turn on" : (sc == Setup.STARTING ? "Retry" : "Setup")));
         }
     }

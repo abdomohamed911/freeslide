@@ -1,6 +1,7 @@
 package com.freeslide;
 
 import android.content.Context;
+import android.os.Looper;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -22,18 +23,50 @@ public final class Crash {
 
     private static volatile boolean installed = false;
 
+    /** One writer, so a crash inside a crash cannot interleave two half-written files. */
+    private static final java.util.concurrent.ExecutorService IO =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "crash-write");
+                t.setDaemon(true);
+                return t;
+            });
+
     public static void install(Context c) {
         if (installed || c == null) return;
         installed = true;
         final Context app = c.getApplicationContext();
         final Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
         Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            boolean onMain = t == Looper.getMainLooper().getThread();
             try {
                 write(app, e);
             } catch (Throwable ignored) {
             }
-            if (previous != null) previous.uncaughtException(t, e);
+            if (onMain) {
+                // A broken main thread is a real crash, and it is handed on the way Android expects.
+                if (previous != null) previous.uncaughtException(t, e);
+            } else {
+                // Every other thread runs inside the same process as the screen reader. Letting
+                // Android kill the process here is what makes it show the service as malfunctioning
+                // and switch it off, so the failed thread ends and the rest keeps running.
+                Journal.line("thread " + t.getName() + " died: " + firstLine(e));
+            }
         });
+    }
+
+    /** Records an exception off the main thread: a disk write never belongs in a callback. */
+    public static void recordAsync(Context c, Throwable e) {
+        if (c == null || e == null) return;
+        try {
+            final Context app = c.getApplicationContext();
+            IO.execute(() -> {
+                try {
+                    write(app, e);
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Records an exception that was caught, without letting it go. */
