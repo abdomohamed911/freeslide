@@ -63,26 +63,19 @@ public final class Runner implements Runnable {
      * the raw commands stay in Logs.
      */
     private String report(Journal.State end, String outcome) {
-        String closing = Actions.closing == null ? "" : Actions.closing.trim();
-        String what = closing.isEmpty() ? outcome : closing;
-        StringBuilder sb = new StringBuilder(what);
         int acts = 0;
         for (String row : ledger) {
             String cmd = row.contains(" -> ") ? row.substring(0, row.indexOf(" -> ")) : row;
             if (isScreenAction(cmd)) acts++;
         }
-        sb.append("\n\n");
-        if (end == Journal.State.DONE) {
-            sb.append("Result: done");
-        } else if (end == Journal.State.STOPPED) {
-            sb.append("Result: stopped");
-        } else {
-            sb.append("Result: failed");
-        }
-        if (!outcome.isEmpty() && !outcome.equalsIgnoreCase(what)) sb.append(": ").append(outcome);
-        if (acts > 0) sb.append(" (").append(acts).append(acts == 1 ? " action" : " actions").append(" on the phone)");
-        sb.append('.');
-        return sb.toString();
+        String closing = Actions.closing == null ? "" : Actions.closing.trim();
+        // The outcome is the fallback when the model never wrote a closing line; it is never dropped,
+        // because a stop at the step ceiling has to say that is what happened.
+        String said = closing.isEmpty() ? outcome : closing;
+        String why = "";
+        if (end == Journal.State.FAILED && !outcome.isEmpty() && !outcome.equalsIgnoreCase(said)) why = outcome;
+        String ending = end == Journal.State.DONE ? "done" : end == Journal.State.STOPPED ? "stopped" : "failed";
+        return Report.build(said, lastChange, why, ending, acts);
     }
 
     /**
@@ -99,6 +92,15 @@ public final class Runner implements Runnable {
             default:
                 return false;
         }
+    }
+
+    /** Every numbered element line right now, as one string, for the report check. */
+    private String screenText() {
+        Screen s = Screen.I;
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder();
+        for (String row : s.snapshot()) sb.append(row).append('\n');
+        return sb.toString();
     }
 
     /** The commands that carried the task, without the typed text or the results. */
@@ -593,19 +595,23 @@ public final class Runner implements Runnable {
                     msgs.add(new Model.Msg("assistant", r.text, null));
                 }
                 if (Actions.finished) {
-                    if (doneChecks < 1) {
-                        // The screen is checked before the owner is told it is done.
+                    // The screen is checked before the owner is told it is done, and the line has to carry
+                    // the result: a value read off the screen when a value was asked for, never a bare "done".
+                    String problem = Report.check(Actions.closing, goal, screenText());
+                    if (!problem.isEmpty() && doneChecks < 2) {
                         doneChecks++;
+                        Journal.line("done refused: " + (Report.bare(Actions.closing) ? "the line said nothing" : "no value in it"));
                         Actions.finished = false;
                         Actions.closing = "";
-                        msgs.add(new Model.Msg("user", "You wrote done. Before I tell the owner it is finished, look at the "
-                                + "screen above. If it shows the result, write done again with one sentence saying what you "
-                                + "see there. If it does not, keep working: write the next command. If the goal asked for one "
-                                + "kind of thing (a note, a task, a message, a contact) and the screen shows another kind, do "
-                                + "not write done: write fail and say what was actually created.", null));
+                        msgs.add(new Model.Msg("user", problem, null));
                         continue;
                     }
-                    outcome = Actions.closing.isEmpty() ? "finished" : Actions.closing;
+                    if (!problem.isEmpty()) {
+                        outcome = "I could not get a result to report: " + (Actions.closing == null ? "" : Actions.closing.trim());
+                        end = Journal.State.FAILED;
+                        break;
+                    }
+                    outcome = Actions.closing.trim();
                     end = Journal.State.DONE;
                     break;
                 }
@@ -717,6 +723,8 @@ public final class Runner implements Runnable {
 
     /** The element lines of the last step, so the next one can say what changed on screen. */
     private java.util.List<String> lastElements = null;
+    /** The strongest thing that appeared on screen during this task, used as evidence in the report. */
+    private String lastChange = "";
 
     private String observation(long t0) {
         Screen s = Screen.I;
@@ -736,13 +744,20 @@ public final class Runner implements Runnable {
             java.util.List<String> now = s.snapshot();
             if (lastElements != null) {
                 String change = Screen.diff(lastElements, now);
-                if (!change.isEmpty()) sb.append("since your last command: ").append(change).append('\n');
+                if (!change.isEmpty()) {
+                    sb.append("since your last command: ").append(change).append('\n');
+                    lastChange = change;
+                }
             }
             lastElements = now;
         }
         String last = Actions.OBS.toString();
         Actions.OBS.setLength(0);
         if (!last.isEmpty()) sb.append("what your last commands did:\n").append(last);
+        if (!Actions.deadKind.isEmpty()) {
+            sb.append("note: ").append(Actions.deadKind).append(" has changed nothing ").append(Actions.kindFails(Actions.deadKind))
+                    .append(" times in a row, so it is not working here. Use another kind of action.\n");
+        }
         if (Actions.noChange >= 2) {
             sb.append("stuck: the last ").append(Actions.noChange).append(" actions changed nothing on screen. ")
                     .append("Change approach now: scroll to find the control, use the app's own search, go back, ")

@@ -18,6 +18,35 @@ public final class Actions {
 
     private static int count = 0;
     static int noChange = 0;
+    /** Failures with no change on screen, per kind of action, so each kind gets its own small budget. */
+    private static final java.util.Map<String, Integer> kindFails = new java.util.HashMap<>();
+    /** The kind of action that has used up its budget, empty when none has. */
+    static String deadKind = "";
+
+    static int kindFails(String kind) {
+        Integer n = kindFails.get(kind);
+        return n == null ? 0 : n;
+    }
+
+    /** How many silent failures each kind of action gets before the model is told to stop using it. */
+    private static int capFor(String cmd) {
+        switch (cmd) {
+            case "press":
+            case "long":
+            case "tap":
+            case "open":
+                return 1;
+            case "type":
+            case "enter":
+            case "swipe":
+            case "drag":
+                return 2;
+            case "scroll":
+                return 4;
+            default:
+                return 0;
+        }
+    }
     private static final int MAX_ACTIONS = 240;
 
     static int count() {
@@ -42,6 +71,8 @@ public final class Actions {
         closing = "";
         count = 0;
         noChange = 0;
+        kindFails.clear();
+        deadKind = "";
         allowed.clear();
         approvedCategories.clear();
         firstApp = true;
@@ -180,9 +211,22 @@ public final class Actions {
             String after = svc.signature();
             if (before != null && before.equals(after)) {
                 noChange++;
-                result = result + " (no change on screen)";
+                int cap = capFor(cmd);
+                int n = kindFails.merge(cmd, 1, Integer::sum);
+                if (cap <= 0) {
+                    result = result + " (no change on screen)";
+                } else if (n > cap) {
+                    deadKind = cmd;
+                    result = result + " (no change: " + cmd + " has now changed nothing " + n + " times in a row, so stop "
+                            + "using " + cmd + " here and do it another way)";
+                } else {
+                    result = result + " (no change: retry " + n + " of " + cap + " for " + cmd + ")";
+                }
             } else if (before != null) {
                 noChange = 0;
+                // Anything that moved the screen resets every budget: the screen it was failing on is gone.
+                kindFails.clear();
+                deadKind = "";
                 result = result + " (screen changed)";
             }
         }

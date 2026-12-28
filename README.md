@@ -9,6 +9,8 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 - **A busy model no longer ends the run.** 429 and 5xx are retried with a widening pause that honours `Retry-After`, and after two tries the next model in the chain is used without losing the conversation. Model ids come from Google's current model list, not from memory. The chain starts fast: `gemini-3.5-flash-lite`, then `gemini-4-hydrogen`, `gemini-helium`, `gemini-3.6-flash`. A model that just refused or timed out goes to the back of the queue for an hour, so a 503 costs one pause instead of every step.
 - **Elements, not coordinates.** The screen is read once per turn as a numbered list (`#7 [Button] "Wi-Fi" click @540,1830`), and the model presses `#7`. A `tap X Y` is now resolved against that list: if the point sits on a listed element, the element is pressed instead and the result says which one it was. A point on nothing real, like a keyboard key or a canvas, is tapped as given, and the result still says whether the screen changed.
 - **The kind of thing is checked, not assumed.** A note is not a task: in the Notes app the Notes and Tasks tabs are separate and each has its own + button, so the tab is checked before anything is typed, and before saying done the screen has to show the kind of thing I asked for. If the wrong kind was created, the report says what was created instead of claiming success.
+- **A report carries the result, not a claim.** When a task ends, the line the model wrote is checked before it reaches me: a bare "done" is refused and it has to say what is on the screen, and when the task was asking for a value (a battery level, a speed, a price, a name) the line has to contain the value that was read, or the run ends as a failure saying it could not read it. The report also carries the strongest thing that appeared on screen, and on a failure the reason.
+- **Each kind of action has its own retry budget.** A press gets one silent failure, a type two, a scroll four; after that the model is told that kind has stopped working here and to use another way, instead of the same dead move costing ten steps.
 - **It notices when nothing happened.** Every action is followed by a fingerprint of the screen. If the screen did not change, the result says `(no change on screen)`, and after two of those the next prompt says the agent is stuck and has to change approach.
 - **It waits for the screen to settle, not for a clock.** After every action the app watches the accessibility event stream and moves on as soon as the phone has been quiet for about 180ms, with a hard cap of a second (1.8s for opening an app). A fast press costs a fifth of a second, a slow app still gets its time, and no task is padded with sleeps.
 - **The screen line says what changed.** After each command the next view carries "since your last command: field now holds ..." or "new on screen: ..." built from a diff of the numbered element list, so the agent can see whether the press landed on the control it meant instead of guessing from a fingerprint.
@@ -174,7 +176,7 @@ Needs a JDK 17 or newer and the Android SDK (platform 35, build-tools 35). No Gr
 ./build.sh
 ```
 
-The APK lands in `build/freeslide-1.31.0-debug.apk`.
+The APK lands in `build/freeslide-1.32.0-debug.apk`.
 
 ## Why it is not on Play
 
