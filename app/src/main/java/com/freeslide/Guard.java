@@ -41,7 +41,9 @@ public final class Guard {
 
     private static final Pattern DESTROY = words(
             "uninstall", "remove app", "clear data", "clear storage", "factory reset", "erase all data",
-            "delete account", "deactivate account", "wipe", "format");
+            "delete account", "deactivate account", "wipe", "format",
+            // A button can say just this, and "Delete" on its own is how a list item is removed.
+            "delete", "remove", "erase", "trash", "discard");
 
     private static final Pattern MONEY = words(
             "pay", "payment", "send money", "transfer", "checkout", "buy", "buy now", "place order",
@@ -62,19 +64,77 @@ public final class Guard {
             "pay.google", "android.payments", "checkout", "valu", "amex", "mastercard", "visa"
     };
 
+    /**
+     * Arabic, written the way people actually write it. Diacritics are dropped, the hamza forms of
+     * alef are unified, ta marbuta becomes ha and alef maqsura becomes ya, so "إِرْسَال" and "ارسال"
+     * are the same word to the gate.
+     */
+    static String normaliseArabic(String s) {
+        if (s == null) return "";
+        StringBuilder sb = new StringBuilder(s.length());
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c >= 0x064B && c <= 0x0652) continue; // harakat
+            if (c == 0x0670 || c == 0x0640 || c == 0x0653 || c == 0x0654 || c == 0x0655) continue;
+            switch (c) {
+                case '\u0623': case '\u0625': case '\u0622': case '\u0671': c = '\u0627'; break; // alef
+                case '\u0629': c = '\u0647'; break; // ta marbuta -> ha
+                case '\u0649': c = '\u064A'; break; // alef maqsura -> ya
+                case '\u0624': c = '\u0648'; break; // waw with hamza
+                case '\u0626': c = '\u064A'; break; // ya with hamza
+                default: break;
+            }
+            sb.append(c);
+        }
+        return sb.toString().toLowerCase(Locale.US);
+    }
+
+    /**
+     * Arabic words that cost money, leave the phone or weaken it. Matched as substrings on the
+     * normalised label, because Java's word boundary is ASCII and never fires inside Arabic text.
+     */
+    private static final String[] AR_DESTROY = {
+            "حذف", "احذف", "امسح", "مسح", "ازاله", "ازل", "الغاء الحساب", "حذف الحساب", "الغاء التثبيت",
+            "ازاله التطبيق", "تصفير", "فرمته", "الغاء التنشيط"
+    };
+    private static final String[] AR_MONEY = {
+            "ادفع", "دفع", "شراء", "اشتري", "تحويل", "سداد", "اشتراك", "تبرع", "اطلب", "السله",
+            "تاكيد الطلب", "رصيد", "فواتير", "فلوس"
+    };
+    private static final String[] AR_SENDING = {
+            "ارسال", "ارسل", "ابعث", "نشر", "تعليق", "رد", "مشاركه", "اتصال", "اتصل", "حجز", "احجز",
+            "دعوه", "تاكيد الحجز", "ارسال رساله"
+    };
+    private static final String[] AR_SECURITY = {
+            "خيارات المطور", "تصحيح usb", "اداره الجهاز", "قفل الشاشه", "بصمه", "شبكه خاصه",
+            "صلاحيات خاصه", "اداره التطبيقات", "الصلاحيه", "امان"
+    };
+
+    private static boolean hasAny(String text, String[] phrases) {
+        for (String phrase : phrases) {
+            if (text.contains(phrase)) return true;
+        }
+        return false;
+    }
+
     /** label is the element's text when the action presses an element; pkg is the app in front. */
     public static Decision check(String label, String pkg) {
         String l = label == null ? "" : label.toLowerCase(Locale.US);
+        String ar = normaliseArabic(label);
         String p = pkg == null ? "" : pkg.toLowerCase(Locale.US);
         if (l.isEmpty() && p.isEmpty()) return OK;
 
         if (DESTROY.matcher(l).find()) return deny("uninstall or erase", l);
+        if (hasAny(ar, AR_DESTROY)) return deny("uninstall or erase", l);
         if (MONEY.matcher(l).find()) return deny("money", l);
+        if (hasAny(ar, AR_MONEY)) return deny("money", l);
         for (String k : MONEY_PACKAGES) {
             if (p.contains(k)) return deny("money", pkg);
         }
         if (p.contains("settings") && SECURITY.matcher(l).find()) return deny("a security setting", l);
+        if (p.contains("settings") && hasAny(ar, AR_SECURITY)) return deny("a security setting", l);
         if (SENDING.matcher(l).find()) return deny("sending something", l);
+        if (hasAny(ar, AR_SENDING)) return deny("sending something", l);
         return OK;
     }
 
