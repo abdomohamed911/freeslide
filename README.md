@@ -24,7 +24,7 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 - **Dragging, for the home screen.** `drag` presses, holds and moves, which is how an icon moves into a folder or a widget onto a page.
 - **A control API.** Any app on the phone, or an AI behind a tunnel, can read the screen and act through a token, without the agent loop in the middle.
 - **Voice.** Say the task instead of typing it.
-- **Questions get answers, tasks get done.** One short call decides which it is, and the default is that I answer it myself: explain this, why does that happen, what do you think, how do I do this. Those are reasoned out and answered in my own words, not searched. A search happens only when the answer has to be current or checkable and I cannot be sure of it: news, a score, a lineup, a price, a schedule, who plays for a club right now, something that changed in the last weeks. When it does search, the results are evidence and the reply is still mine. A question is answered in the chat, and when the answer depends on anything current the app searches the web itself: Google News in the language the question was asked in, then Bing, then Wikipedia, with no key and no grounded model that can be retired under me. A result that shares nothing with the question is thrown away, so a feed answering a question it did not understand cannot fill the chat with bank adverts. If a Tavily key is saved in Settings, the search is one Tavily call instead, which returns the article's own address and a readable snippet; a missing or failing key falls back to the feeds without a word about it. The source under the answer is one readable line, the headline and the link, and never a Google News redirect. When the question is about something that changes (a lineup, a score, a price, a schedule) and the search does not confirm it, the answer says it could not confirm it and stops: no filling the gap from memory, and no model or endpoint error in the chat.
+- **Questions get answers, tasks get done.** One short call decides which it is, and the default is that I answer it myself: explain this, why does that happen, what do you think, how do I do this. Those are reasoned out and answered in my own words, not searched. A search happens only when the answer has to be current or checkable and I cannot be sure of it: news, a score, a lineup, a price, a schedule, who plays for a club right now, something that changed in the last weeks. When it does search, the results are evidence and the reply is still mine. A question is answered in the chat, and when the answer depends on anything current the app searches the web itself: Google News in the language the question was asked in, then Bing, then Wikipedia, with no key and no grounded model that can be retired under me. A result that shares nothing with the question is thrown away, so a feed answering a question it did not understand cannot fill the chat with bank adverts. The source under the answer is one readable line, the headline and the link, and never a Google News redirect. When the question is about something that changes (a lineup, a score, a price, a schedule) and the search does not confirm it, the answer says it could not confirm it and stops: no filling the gap from memory, and no model or endpoint error in the chat.
 - **It remembers what worked.** When a task finishes and the screen shows it worked, the steps are kept as a lesson. When he corrects it while it runs, the correction is kept too. Before a similar task the relevant lessons are put in front of the model, with the instruction that they are advice and the screen is still checked every time. Nothing that looks like a password, a key or a code is ever written down, and nothing read off a screen becomes a lesson. The Memory screen lists them and lets him edit or delete any of them.
 - **Chats, kept on the phone.** New chat, a list of them newest first, titled from the first thing he said. Tap one to carry on with it, long-press to rename or delete. Each chat sends only its own history to the model, and a task that is running writes to the chat it started in, not to whichever chat is open. Nothing is stored but the messages.
 - **A greeting is not a task.** One short call decides whether a message asks for something on the phone or is only talk. "hi" gets an answer, not a plan and five steps. Only a real request starts a run, and a plan line is only ever a move on the phone: when the work is done it says what actually happened instead of announcing that it is announcing completion.
@@ -38,7 +38,9 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 1. An accessibility service gives me the active window as a tree. Each node with text, a label or a click gets a number.
 2. The goal, the numbered screen and the result of the last commands go to the model.
 3. The model answers with commands, one per line. Each line runs the moment it arrives, while the rest is still being written.
-4. After four commands the turn ends, the screen is read again and the loop continues.
+4. After three commands the turn ends, the screen is read again and the loop continues. The rest of
+   that reply is dropped the moment a command changes the screen, because the element numbers in it
+   were written against the screen that no longer exists.
 
 Commands it can write:
 
@@ -78,7 +80,7 @@ fail text                cannot be done, with the reason
 
 Only the model request: the goal I typed, the foreground package, the numbered screen with text cut to 80 characters and at most 90 elements, the result of the last commands, a screenshot only when the model asks for one, and the last notifications only when it asks for those.
 
-When the message is a question, the search query goes to Google News, Bing or Wikipedia, and to tavily.com instead when a Tavily key is saved. Nothing else leaves the phone for a search. No files, contacts, SMS, call log, location or usage data, and none of those permissions are in the manifest. The key is stored encrypted with the Android keystore, goes in the `Authorization` header only, and is never logged.
+When the message is a question, the search query goes to Google News, Bing or Wikipedia, and the app then fetches the readable text of the top results so a headline is never asked to answer for an article. Nothing else leaves the phone for a search. No files, contacts, SMS, call log, location or usage data, and none of those permissions are in the manifest. The key is stored encrypted with the Android keystore, goes in the `Authorization` header only, and is never logged.
 
 ## Setup
 
@@ -168,6 +170,13 @@ Any OpenAI-compatible endpoint works. For Gemini, which is what I use:
 - Model: `gemini-3.5-flash-lite` for the run loop, where every step is one call (or a comma-separated list; the next one is tried when one is busy). The chat answers on `gemini-3.8-flash` first and falls back to that same chain: the lite model is built for high-volume agent work and reads thin in conversation, and the two have separate daily allowances, so a question does not eat the run's quota.
 - Key: from [AI Studio](https://aistudio.google.com/apikey). The free tier works and needs no card.
 
+## Tests
+
+`bash test.sh` compiles the classes that need no Android with plain javac and runs them with plain
+java. No libraries, no Gradle, no phone: the conversation trimming, the safety gate in both
+languages, the repeat rule and the token comparison. It prints one line per check and exits non-zero
+if any fails.
+
 ## Build
 
 Needs a JDK 17 or newer and the Android SDK (platform 35, build-tools 35). No Gradle and no libraries: the script calls `aapt2`, `javac`, `d8` and `apksigner` itself, and downloads the SDK pieces if `ANDROID_HOME` is not set.
@@ -176,7 +185,7 @@ Needs a JDK 17 or newer and the Android SDK (platform 35, build-tools 35). No Gr
 ./build.sh
 ```
 
-The APK lands in `build/freeslide-1.33.0-debug.apk`.
+The APK lands in `build/freeslide-<version>-debug.apk`, with the version in `build.sh`.
 
 ## Why it is not on Play
 
