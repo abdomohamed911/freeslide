@@ -10,6 +10,7 @@ public final class GuardTest {
     private static int passed = 0;
 
     public static void main(String[] args) {
+        tokenCompare();
         asks("إرسال", "", "Arabic: send");
         asks("حذف الحساب", "", "Arabic: delete account");
         asks("ادفع الآن", "", "Arabic: pay now");
@@ -33,6 +34,17 @@ public final class GuardTest {
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
+    }
+
+    /** Bug 10: the local API's token is compared without leaking its length or where it differs. */
+    private static void tokenCompare() {
+        check("a matching token is accepted", com.freeslide.Token.same("Bearer abc123", "Bearer abc123"),
+                "same token accepted");
+        check("a different token is refused", !com.freeslide.Token.same("Bearer abc124", "Bearer abc123"),
+                "different token refused");
+        check("a shorter token is refused", !com.freeslide.Token.same("Bearer abc12", "Bearer abc123"),
+                "short token refused");
+        check("an empty token is refused", !com.freeslide.Token.same("", "Bearer abc123"), "empty refused");
     }
 
     private static void asks(String label, String pkg, String what) {

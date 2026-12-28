@@ -423,7 +423,16 @@ public class Screen extends AccessibilityService {
     }
 
     /** Re-reads the screen and numbers its elements. Element ids are valid until the next dump. */
+    /** Which read of the screen this is. An element number only means anything within one of these. */
+    private int readSeq = 0;
+
+    /** The number of the most recent read, for callers that hand element numbers around. */
+    public synchronized int readId() {
+        return readSeq;
+    }
+
     public synchronized String dump() {
+        readSeq++;
         nodes.clear();
         labels.clear();
         AccessibilityNodeInfo root;

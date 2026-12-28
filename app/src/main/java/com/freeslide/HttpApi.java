@@ -24,6 +24,10 @@ import java.util.Map;
  */
 public final class HttpApi {
 
+    /** Wrong tokens in a row, and the time the door opens again. */
+    private static int failedAuth = 0;
+    private static long lockedUntil = 0;
+
     private static volatile boolean running = false;
     private static ServerSocket server;
 
@@ -114,7 +118,23 @@ public final class HttpApi {
             }
 
             String auth = headers.getOrDefault("authorization", "");
-            if (!auth.equals("Bearer " + Prefs.apiToken())) {
+            if (System.currentTimeMillis() < lockedUntil) {
+                reply(out, 429, "{\"ok\":false,\"error\":\"too many wrong tokens, wait a minute\"}");
+                socket.close();
+                return;
+            }
+            if (!Token.same(auth, "Bearer " + Prefs.apiToken())) {
+                failedAuth++;
+                // A token that is being guessed is not a token that is being used. After a handful of
+                // wrong answers the door shuts for a while, so a four-digit guess cannot be walked
+                // through in a minute.
+                if (failedAuth >= 5) {
+                    lockedUntil = System.currentTimeMillis() + 60_000L;
+                    Journal.line("local api: too many wrong tokens, closed for a minute");
+                    reply(out, 429, "{\"ok\":false,\"error\":\"too many wrong tokens, wait a minute\"}");
+                    socket.close();
+                    return;
+                }
                 reply(out, 401, "{\"ok\":false,\"error\":\"send Authorization: Bearer <token>, the token is on the app screen\"}");
                 socket.close();
                 return;
@@ -148,6 +168,9 @@ public final class HttpApi {
 
             if (path.equals("/state")) {
                 String text = s.dump();
+                // The number of this read: a press made with element numbers from an older read is
+                // refused instead of pressing whatever is in that position now.
+                health.put("snapshot", s.readId());
                 health.put("size", s.screenSize());
                 health.put("elements", new JSONArray(s.elementsJson()));
                 health.put("text", text);
@@ -181,7 +204,13 @@ public final class HttpApi {
                 }
             }
             if (path.equals("/tap")) return done("tap", s.tap(in.optInt("x"), in.optInt("y")));
-            if (path.equals("/press")) return text(s.press(in.optInt("id"), false));
+            if (path.equals("/press")) {
+                if (in.has("snapshot") && in.optInt("snapshot", -1) != s.readId()) {
+                    return err("that element number came from an older read of the screen (snapshot "
+                            + in.optInt("snapshot", -1) + ", now " + s.readId() + "). Read /state again and use its numbers.");
+                }
+                return text(s.press(in.optInt("id"), false));
+            }
             if (path.equals("/long")) return text(s.press(in.optInt("id"), true));
             if (path.equals("/type")) return text(s.type(in.optInt("id", 0), in.optString("text", "")));
             if (path.equals("/swipe"))
@@ -280,6 +309,7 @@ public final class HttpApi {
         }
         return o.toString();
     }
+
 
     private static void reply(OutputStream out, int code, String body) throws Exception {
         byte[] b = body.getBytes(StandardCharsets.UTF_8);
