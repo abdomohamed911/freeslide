@@ -314,6 +314,19 @@ public final class Overlay {
                 }
                 Journal.line("overlay: asking at " + at[0] + "," + at[1] + " size " + root.getWidth() + "x"
                         + root.getHeight() + (root.isShown() ? " shown" : " not shown"));
+                if (allow != null) {
+                    // Where the button actually is, after layout. A card that is shown but cannot be
+                    // answered is the same as no card at all.
+                    root.post(() -> {
+                        int[] b = new int[2];
+                        try {
+                            allow.getLocationOnScreen(b);
+                        } catch (Throwable ignored) {
+                        }
+                        Journal.line("overlay: allow at " + (b[0] + allow.getWidth() / 2) + ","
+                                + (b[1] + allow.getHeight() / 2));
+                    });
+                }
             }
             if (allow != null) allow.setOnClickListener(v -> {
                 yes.set(true);

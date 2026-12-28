@@ -124,9 +124,11 @@ public final class SessionMachine {
                 return (from == State.LISTENING || from == State.WORKING || from == State.WAITING_APPROVAL)
                         ? State.LISTENING : from;
             case THINKING:
-                return (from == State.LISTENING || from == State.WAITING_APPROVAL) ? State.WORKING : from;
+                return (from == State.ENDED || from == State.SETUP || from == State.NEEDS_PERMISSION)
+                        ? from : State.WORKING;
             case APPROVAL_NEEDED:
-                return (from == State.WORKING || from == State.LISTENING) ? State.WAITING_APPROVAL : from;
+                // A text task asks for a yes too, and it is not "listening" while it does.
+                return from == State.ENDED ? from : State.WAITING_APPROVAL;
             case APPROVED:
             case REFUSED:
                 return from == State.WAITING_APPROVAL ? State.LISTENING : from;
