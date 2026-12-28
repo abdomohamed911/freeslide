@@ -138,6 +138,17 @@
                 android:text="Speak" />
 
             <Button
+                android:id="@+id/live"
+                style="@style/Btn"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginLeft="6dp"
+                android:minWidth="0dp"
+                android:paddingLeft="12dp"
+                android:paddingRight="12dp"
+                android:text="Live" />
+
+            <Button
                 android:id="@+id/send"
                 style="@style/BtnPrimary"
                 android:layout_width="wrap_content"

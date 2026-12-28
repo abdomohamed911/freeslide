@@ -34,7 +34,7 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFY = 8;
 
     private EditText goal;
-    private Button send, stop, mic, setupBtn;
+    private Button send, stop, mic, setupBtn, live;
     private TextView chip, setupWarn, chatTitle;
     private LinearLayout setupCard, chatList, drawerChats;
     private android.widget.ScrollView chatScroll;
@@ -72,6 +72,8 @@ public class MainActivity extends Activity {
         chatTitle = findViewById(R.id.chatTitle);
         stop = findViewById(R.id.stop);
         mic = findViewById(R.id.mic);
+        live = findViewById(R.id.live);
+        live.setOnClickListener(v -> toggleLive());
         setupBtn = findViewById(R.id.setupBtn);
         chip = findViewById(R.id.chip);
         setupWarn = findViewById(R.id.setupWarn);
@@ -468,6 +470,43 @@ public class MainActivity extends Activity {
             return;
         }
         handler.postDelayed(() -> checkScreen(tries - 1), 250);
+    }
+
+    /**
+     * Live voice: a real time session with the model, which hears him, sees the screen and can act.
+     * The text chat is untouched; this is a mode he turns on and off.
+     */
+    private void toggleLive() {
+        if (Live.active) {
+            Live.stop();
+            live.setText("Live");
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+            return;
+        }
+        if (Runner.running) {
+            Toast.makeText(this, "A task is running. Stop it first, then turn voice on.", Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (Screen.I == null) {
+            Toast.makeText(this, "Screen control is off, so voice could not act. Turn it on in Settings.",
+                    Toast.LENGTH_LONG).show();
+        }
+        live.setText("Connecting");
+        new Thread(() -> {
+            final boolean ok = Live.start(this);
+            runOnUiThread(() -> {
+                live.setText(ok ? "Live on" : "Live");
+                Toast.makeText(this, ok
+                        ? "Voice is on. Talk to me, and say stop when you are done."
+                        : "The voice session did not start. The Logs tab says why.",
+                        Toast.LENGTH_LONG).show();
+                render();
+            });
+        }, "live-start").start();
     }
 
     /** Speak inside the app: record here, let the model write what was said, put it in the box. */

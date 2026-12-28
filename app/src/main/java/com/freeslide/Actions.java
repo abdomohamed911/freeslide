@@ -104,7 +104,7 @@ public final class Actions {
     static String exec(String raw) {
         String line = raw.trim();
         if (line.isEmpty()) return "";
-        if (!Runner.running) return "stopped";
+        if (!Runner.running && !Live.active) return "stopped";
         Screen svc = Screen.I;
         if (svc == null) return "error: screen control is off";
 
