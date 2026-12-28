@@ -17,6 +17,7 @@ public final class RepeatTest {
         allowsTalkingAndReadingAgain();
         allowsTheSameActionOnANewScreen();
         allowsEverythingTheFirstTime();
+        stopsTheBatchWhenTheScreenMoves();
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -53,6 +54,16 @@ public final class RepeatTest {
     private static void allowsEverythingTheFirstTime() {
         Map<String, String> tried = new HashMap<>();
         check("nothing is refused before it runs", !Repeat.refuse(tried, "screen-A", "press 1"), "not refused");
+    }
+
+    /** Bug 5: up to three commands ran against one element list, so a press could hit a stale node. */
+    private static void stopsTheBatchWhenTheScreenMoves() {
+        check("a batch stops when the screen changed", Repeat.stopBatch("screen-A", "screen-B"),
+                "the rest of the reply is dropped");
+        check("a batch carries on when the screen did not change", !Repeat.stopBatch("screen-A", "screen-A"),
+                "nothing was dropped");
+        check("a batch carries on when there was no screen to compare", !Repeat.stopBatch(null, "screen-A"),
+                "nothing was dropped");
     }
 
     private static void check(String what, boolean ok, String detail) {

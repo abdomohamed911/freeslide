@@ -205,8 +205,19 @@ public final class Runner implements Runnable {
             perTurn[0]++;
             parsed.add(t);
             if (isScreenAction(t)) acts[0]++;
+            String before = here;
             String res = Actions.exec(t);
             tried.put(key, res);
+            if (Repeat.stopBatch(before, sig())) {
+                // The elements the rest of this reply was written against are gone. Pressing the next
+                // number now would press whatever happens to be there, which is how a task ends up
+                // deleting the wrong thing.
+                Journal.line("the screen changed after " + t + ", so the rest of that reply was dropped");
+                Actions.OBS.append("note: the screen changed after \"").append(t)
+                        .append("\", so the rest of that reply was not run: the element numbers in it are out of "
+                                + "date. Read the screen again and write the next command against it.\n");
+                break;
+            }
             if (tried.size() > 60) tried.clear();
             String short1 = res == null ? "" : res.replace('\n', ' ');
             if (short1.length() > 90) short1 = short1.substring(0, 90);

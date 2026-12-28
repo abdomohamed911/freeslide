@@ -32,6 +32,15 @@ public final class Repeat {
         }
     }
 
+    /**
+     * True when the screen moved while a batch of commands was running, so the rest of that batch was
+     * written against elements that no longer exist and must not be run.
+     */
+    public static boolean stopBatch(String before, String after) {
+        if (before == null || after == null) return false;
+        return !before.equals(after);
+    }
+
     /** The identity of one command on one screen. */
     public static String key(String signature, String command) {
         return (signature == null ? "" : signature) + "|" + (command == null ? "" : command.trim());
