@@ -31,6 +31,8 @@ import java.util.Locale;
 public class MainActivity extends Activity {
 
     private static final int REQ_MIC = 7;
+    /** What the microphone was asked for: 0 nothing, 1 voice, 2 speak. */
+    private int micFor = 0;
     private static final int REQ_NOTIFY = 8;
 
     private EditText goal;
@@ -434,6 +436,25 @@ public class MainActivity extends Activity {
         if (code == REQ_NOTIFY && pendingStart) {
             pendingStart = false;
             permissionsThenStart();
+            return;
+        }
+        if (code == REQ_MIC) {
+            // This used to be dropped on the floor: the owner tapped Live, the phone asked for the
+            // microphone, and whatever he answered went nowhere. Voice never started and nothing said
+            // why. The answer now carries on with what he asked for.
+            boolean ok = granted != null && granted.length > 0 && granted[0] == PackageManager.PERMISSION_GRANTED;
+            int what = micFor;
+            micFor = 0;
+            Journal.line("microphone: " + (ok ? "allowed" : "not allowed"));
+            if (!ok) {
+                Toast.makeText(this, what == 1
+                        ? "Voice needs the microphone. Allow it in Settings, Apps, Freeslide, Permissions."
+                        : "Speaking needs the microphone. Allow it in Settings, Apps, Freeslide, Permissions.",
+                        Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (what == 1) toggleLive();
+            else if (what == 2) talk();
         }
     }
 
@@ -476,6 +497,8 @@ public class MainActivity extends Activity {
         }
         if (Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Journal.line("voice: asking for the microphone before starting");
+            micFor = 1;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
             return;
         }
@@ -505,6 +528,8 @@ public class MainActivity extends Activity {
     private void talk() {
         if (Build.VERSION.SDK_INT >= 23
                 && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            Journal.line("speak: asking for the microphone first");
+            micFor = 2;
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
             return;
         }

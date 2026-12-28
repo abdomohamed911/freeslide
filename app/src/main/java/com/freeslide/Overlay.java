@@ -303,6 +303,17 @@ public final class Overlay {
             size(root, dp(ctx, 280));
             if (askText != null) askText.setText(reason);
             if (askBox != null) askBox.setVisibility(View.VISIBLE);
+            if (root != null) {
+                // A card that is waiting for an answer and is not on screen is the worst of both: the
+                // task stops and the owner sees nothing. Record where it is so that can be checked.
+                int[] at = new int[2];
+                try {
+                    root.getLocationOnScreen(at);
+                } catch (Throwable ignored) {
+                }
+                Journal.line("overlay: asking at " + at[0] + "," + at[1] + " size " + root.getWidth() + "x"
+                        + root.getHeight() + (root.isShown() ? " shown" : " not shown"));
+            }
             if (allow != null) allow.setOnClickListener(v -> {
                 yes.set(true);
                 askBox.setVisibility(View.GONE);

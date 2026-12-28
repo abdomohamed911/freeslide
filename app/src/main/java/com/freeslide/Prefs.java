@@ -54,6 +54,8 @@ public final class Prefs {
 
     public static void init(Context c) {
         if (sp == null) sp = c.getApplicationContext().getSharedPreferences("freeslide", Context.MODE_PRIVATE);
+        // Every way into the app passes here, so this is where the log file learns where to live.
+        Journal.init(c.getApplicationContext());
     }
 
     private static SharedPreferences p() {

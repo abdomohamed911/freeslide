@@ -779,14 +779,60 @@ public class Screen extends AccessibilityService {
     public String openApp(String pkg) {
         try {
             PackageManager pm = getPackageManager();
-            Intent i = pm.getLaunchIntentForPackage(pkg);
+            String asked = pkg == null ? "" : pkg.trim();
+            Intent i = asked.isEmpty() ? null : pm.getLaunchIntentForPackage(asked);
+            if (i == null) {
+                // A name the owner would say, not a package: "Target", "WhatsApp", "Settings".
+                // Guessing a package is what made the app answer "not installed" for an app that was.
+                String found = bestPackage(asked);
+                if (found != null) {
+                    Journal.line("open " + asked + ": no package by that name, opened " + found);
+                    i = pm.getLaunchIntentForPackage(found);
+                    asked = found;
+                }
+            }
             if (i == null) return "no app on this phone has the package " + pkg + "; use apps to look it up";
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
-            boolean there = waitForPackage(pkg, 7000);
-            return there ? "opened " + pkg : "opened " + pkg + " but the screen is still " + foreground();
+            boolean there = waitForPackage(asked, 7000);
+            return there ? "opened " + asked : "opened " + asked + " but the screen is still " + foreground();
         } catch (Throwable t) {
             return "could not open " + pkg + ": " + t.getClass().getSimpleName();
+        }
+    }
+
+    /**
+     * The installed launchable app that best matches what was asked for, or null. A package name
+     * matches exactly; otherwise the label or the package has to contain the words, and the
+     * best match wins, so "Target" lands on the app called Target.
+     */
+    private String bestPackage(String query) {
+        try {
+            if (query == null || query.trim().isEmpty()) return null;
+            String q = query.toLowerCase().trim();
+            String best = null;
+            int bestScore = 0;
+            PackageManager pm = getPackageManager();
+            Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+                if (ri.activityInfo == null) continue;
+                String pkg = ri.activityInfo.packageName;
+                String label = clean(ri.loadLabel(pm), 60).toLowerCase();
+                int score = 0;
+                if (pkg.equalsIgnoreCase(q)) score = 100;
+                else if (label.equals(q)) score = 90;
+                else if (label.startsWith(q)) score = 80;
+                else if (label.contains(q)) score = 70;
+                else if (pkg.toLowerCase().endsWith("." + q) || pkg.toLowerCase().contains("." + q + ".")) score = 60;
+                else if (pkg.toLowerCase().contains(q)) score = 50;
+                if (score > bestScore) {
+                    bestScore = score;
+                    best = pkg;
+                }
+            }
+            return best;
+        } catch (Throwable t) {
+            return null;
         }
     }
 

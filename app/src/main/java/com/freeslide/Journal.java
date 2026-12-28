@@ -33,16 +33,66 @@ public final class Journal {
     public static volatile int step = 0;
     public static volatile int maxStep = 0;
 
+    /** Where the lines are also kept on disk, so a log outlives the app and can be sent on. */
+    private static volatile java.io.File FILE;
+    private static final java.util.concurrent.ExecutorService WRITER =
+            java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+                Thread t = new Thread(r, "journal-file");
+                t.setDaemon(true);
+                return t;
+            });
+
+    /** Called from Prefs.init, which every screen and service goes through. */
+    public static void init(android.content.Context c) {
+        if (FILE != null || c == null) return;
+        try {
+            FILE = new java.io.File(c.getFilesDir(), "journal.txt");
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void line(String s) {
         String stamp;
         synchronized (CLOCK) {
             stamp = CLOCK.format(new Date());
         }
+        final String row = stamp + "  " + s;
         synchronized (LINES) {
-            LINES.addLast(stamp + "  " + s);
+            LINES.addLast(row);
             while (LINES.size() > KEEP) LINES.removeFirst();
         }
+        write(row);
         fire();
+    }
+
+    /**
+     * Appends one line to the log file off the main thread. The file is cut back to the lines still in
+     * memory when it grows past a quarter of a megabyte, so it never fills the phone.
+     */
+    private static void write(final String row) {
+        final java.io.File f = FILE;
+        if (f == null) return;
+        try {
+            WRITER.execute(() -> {
+                try {
+                    if (f.length() > 400_000L) {
+                        StringBuilder sb = new StringBuilder();
+                        synchronized (LINES) {
+                            for (String l : LINES) sb.append(l).append('\n');
+                        }
+                        try (java.io.FileOutputStream out = new java.io.FileOutputStream(f, false)) {
+                            out.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        }
+                        return;
+                    }
+                    try (java.io.FileOutputStream out = new java.io.FileOutputStream(f, true)) {
+                        out.write((row + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    }
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
     }
 
     /** Which chat a line belongs to: the running task's own chat, otherwise the one on screen. */
