@@ -175,8 +175,11 @@ public final class Runner implements Runnable {
         String verb = sp < 0 ? c : c.substring(0, sp);
         if (verb.endsWith(":")) verb = verb.substring(0, verb.length() - 1);
         switch (verb) {
+            // "open" is deliberately not here: opening an app is how a task gets back to the screen it
+            // needs, and refusing it as a repeat is what made the app answer "not installed" for an app
+            // it had just listed. "key home" and "key back" stay, because a loop of them is a real loop.
             case "press": case "long": case "tap": case "type": case "swipe": case "drag":
-            case "scroll": case "key": case "open": case "home": case "back": case "recents":
+            case "scroll": case "key":
                 return true;
             default:
                 return false;
