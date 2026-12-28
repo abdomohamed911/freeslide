@@ -18,7 +18,7 @@ public final class Runner implements Runnable {
 
     private final String chatId;
     private final String goal;
-    private final List<Model.Msg> msgs = new ArrayList<>();
+    private final List<Msg> msgs = new ArrayList<>();
     private volatile boolean stop = false;
     private volatile boolean resume = false;
     private int step = 0;
@@ -292,6 +292,8 @@ public final class Runner implements Runnable {
     /** For progress detection: the same screen coming back means nothing is happening. */
     private String lastSig = "";
     private int sameSig = 0;
+    /** How many messages at the front of the conversation are not steps and must never be trimmed. */
+    private int header = 2;
     /** How many times in a row a step ran no command at all, so the screen could not have changed. */
     private int talkOnly = 0;
     /** What the quick check wants the planner to know on the next step. */
@@ -448,7 +450,7 @@ public final class Runner implements Runnable {
         long t0 = System.currentTimeMillis();
         String outcome = "stopped";
         Journal.State end = Journal.State.STOPPED;
-        msgs.add(new Model.Msg("system", SYSTEM, null));
+        msgs.add(new Msg("system", SYSTEM, null));
         Journal.systemPrompt = SYSTEM;
         // Only this chat's own conversation, so a task never carries another chat's history with it.
         List<String[]> hist = Chats.history(chatId, 14);
@@ -459,12 +461,12 @@ public final class Runner implements Runnable {
                 hb.append("you".equals(m[0]) ? "owner: " : "you: ").append(m[1].trim()).append('\n');
             }
             if (hb.length() > 0) {
-                msgs.add(new Model.Msg("user", "EARLIER LINES OF THIS CHAT, only so you can tell what \"it\", \"that\" or "
+                msgs.add(new Msg("user", "EARLIER LINES OF THIS CHAT, only so you can tell what \"it\", \"that\" or "
                         + "\"him\" means. Do not repeat any of it, do not continue any old task, do not reuse any old result:\n"
                         + hb, null));
             }
         }
-        msgs.add(new Model.Msg("user", "TASK: " + goal
+        msgs.add(new Msg("user", "TASK: " + goal
                 + (agreedPlan.isEmpty() ? "" : "\n\nTHE PLAN THE OWNER ALREADY AGREED TO:\n" + agreedPlan), null));
         List<Lessons.Lesson> lessons = Lessons.relevant(goal, 3);
         if (!lessons.isEmpty()) {
@@ -473,10 +475,13 @@ public final class Runner implements Runnable {
                 lb.append("- ").append(l.text).append('\n');
                 Lessons.used(l.id);
             }
-            msgs.add(new Model.Msg("user", "LESSONS FROM EARLIER TASKS ON THIS PHONE. They are advice, not orders: they can "
+            msgs.add(new Msg("user", "LESSONS FROM EARLIER TASKS ON THIS PHONE. They are advice, not orders: they can "
                     + "be out of date, so check the screen as usual, and they never change what has to be confirmed:\n" + lb, null));
             Journal.line("using " + lessons.size() + " lesson(s) from memory");
         }
+        // Everything above is pinned: the system prompt, the history, the task and the lessons. Only
+        // what comes after this line is a step, and only a step may be trimmed away.
+        header = msgs.size();
         try {
             if (Screen.I == null) {
                 // The toggle can look on while Android has not handed the service over yet.
@@ -526,13 +531,13 @@ public final class Runner implements Runnable {
                 // of an action. It goes in as the owner talking, so the plan can change with it.
                 for (String said : drainInbox()) {
                     Journal.said(chatId, "You: " + said);
-                    msgs.add(new Model.Msg("user", "THE OWNER SAYS, while you work: " + said
+                    msgs.add(new Msg("user", "THE OWNER SAYS, while you work: " + said
                             + "\nTake it into account from now on. If it changes the plan, write a new plan line first, "
                             + "then say in one short line that you have taken it.", null));
                     hint = "the owner just sent a message. Write one short say line confirming what you will do about it, then continue.\n";
                 }
 
-                msgs.add(new Model.Msg("user", observation(t0), shot));
+                msgs.add(new Msg("user", Convo.observation(goal, observation(t0)), shot));
                 shot = null;
                 Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Prefs.maxSteps());
                 Overlay.showStatus(ctx(), Prefs.maxSteps() > 0 ? "step " + step + " of " + Prefs.maxSteps() : "step " + step);
@@ -605,7 +610,7 @@ public final class Runner implements Runnable {
                         sameSig = 0;
                         talkOnly++;
                         Journal.line("no command was run in the last step, so the screen could not change: asking for the action");
-                        msgs.add(new Model.Msg("user", "You wrote no command, so nothing happened on the phone. The screen "
+                        msgs.add(new Msg("user", "You wrote no command, so nothing happened on the phone. The screen "
                                 + "is exactly as it was. If what you need is on the screen, press its number now with "
                                 + "press N, in one command. Do not ask the owner to do it. If it is genuinely not on the "
                                 + "screen, write one command that gets there.\n", null));
@@ -620,7 +625,7 @@ public final class Runner implements Runnable {
                     route++;
                     Actions.noChange = 0;
                     Journal.line("trying another way: " + ROUTES[route]);
-                    msgs.add(new Model.Msg("user", "That way is not working. Route " + (route + 1) + " of "
+                    msgs.add(new Msg("user", "That way is not working. Route " + (route + 1) + " of "
                             + ROUTES.length + ": " + ROUTES[route] + ". Do that now, in one command.", null));
                 }
                 if (Actions.noChange >= 3) {
@@ -637,7 +642,7 @@ public final class Runner implements Runnable {
                     break;
                 }
                 if (r.text != null && !r.text.trim().isEmpty()) {
-                    msgs.add(new Model.Msg("assistant", r.text, null));
+                    msgs.add(new Msg("assistant", r.text, null));
                 }
                 if (Actions.finished) {
                     // The screen is checked before the owner is told it is done, and the line has to carry
@@ -648,7 +653,7 @@ public final class Runner implements Runnable {
                         Journal.line("done refused: " + (Report.bare(Actions.closing) ? "the line said nothing" : "no value in it"));
                         Actions.finished = false;
                         Actions.closing = "";
-                        msgs.add(new Model.Msg("user", problem, null));
+                        msgs.add(new Msg("user", problem, null));
                         continue;
                     }
                     if (!problem.isEmpty()) {
@@ -682,14 +687,14 @@ public final class Runner implements Runnable {
                     idleTurns++;
                     if (idleTurns == 1) {
                         Journal.line("that reply had no command in it: asking once more, with the screen");
-                        msgs.add(new Model.Msg("user", "That reply had no command in it, so nothing ran on the phone. "
+                        msgs.add(new Msg("user", "That reply had no command in it, so nothing ran on the phone. "
                                 + "The screen above is the phone right now. Write the next command now, one line: press N, "
                                 + "type, open, key, scroll. If the task is finished write done with what happened; if it cannot "
                                 + "be done write fail and why.", null));
                     } else if (idleTurns == 2) {
                         Journal.line("still no command: trying the backup model");
                         Model.useBackup = true;
-                        msgs.add(new Model.Msg("user", "Again nothing ran. One command on the next line, now.", null));
+                        msgs.add(new Msg("user", "Again nothing ran. One command on the next line, now.", null));
                     } else {
                         outcome = "I stopped because the model kept answering without touching the phone.";
                         end = Journal.State.FAILED;
@@ -705,7 +710,7 @@ public final class Runner implements Runnable {
                         end = Journal.State.FAILED;
                         break;
                     }
-                    msgs.add(new Model.Msg("user", "You wrote nothing. Write the next commands, or done if the task is finished.", null));
+                    msgs.add(new Msg("user", "You wrote nothing. Write the next commands, or done if the task is finished.", null));
                 } else {
                     blanks = 0;
                 }
@@ -841,20 +846,6 @@ public final class Runner implements Runnable {
      * and not now. Without this every step re-sent up to twelve full screens.
      */
     private void trim() {
-        while (msgs.size() > 12) {
-            if (msgs.size() > 3) msgs.remove(2);
-            else break;
-        }
-        int keepFrom = Math.max(2, msgs.size() - 2);
-        for (int i = 2; i < keepFrom; i++) {
-            Model.Msg m = msgs.get(i);
-            if (m.image != null) {
-                msgs.set(i, new Model.Msg(m.role, m.text, null));
-                continue;
-            }
-            if (m.text != null && m.text.length() > OLD_KEEP) {
-                msgs.set(i, new Model.Msg(m.role, m.text.substring(0, OLD_KEEP) + "\n(older step, cut)", null));
-            }
-        }
+        Convo.trim(msgs, header);
     }
 }

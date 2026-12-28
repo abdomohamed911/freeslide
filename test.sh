@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# The checks that need no phone and no libraries: plain javac and java, nothing else.
+# Every test file is a main() that prints ok/FAIL lines and exits non-zero when anything failed.
+set -uo pipefail
+cd "$(dirname "$0")"
+
+if [ -z "${JAVA_HOME:-}" ] || [ ! -x "${JAVA_HOME}/bin/javac" ]; then
+  if command -v javac >/dev/null 2>&1; then
+    JAVA_HOME="$(dirname "$(dirname "$(command -v javac)")")"
+  else
+    echo "need a JDK 17 or newer (set JAVA_HOME)" >&2
+    exit 1
+  fi
+fi
+JAVAC="$JAVA_HOME/bin/javac"
+JAVA="$JAVA_HOME/bin/java"
+
+OUT=build/test
+rm -rf "$OUT"
+mkdir -p "$OUT"
+
+# The classes under test, chosen so that nothing here needs Android.
+SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java"
+
+echo "== compiling"
+"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java || {
+  echo "compile failed"
+  exit 1
+}
+
+echo "== running"
+FAILED=0
+for t in ConvoTest; do
+  echo "-- $t"
+  if ! "$JAVA" -cp "$OUT" "$t"; then
+    FAILED=1
+  fi
+done
+
+if [ "$FAILED" = "1" ]; then
+  echo
+  echo "TESTS FAILED"
+  exit 1
+fi
+echo
+echo "TESTS PASSED"

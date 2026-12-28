@@ -48,10 +48,10 @@ public class SetupActivity extends Activity {
                 String reply = "";
                 String error = "";
                 try {
-                    java.util.List<Model.Msg> msgs = new java.util.ArrayList<>();
-                    msgs.add(new Model.Msg("system", Runner.SYSTEM, null));
-                    msgs.add(new Model.Msg("user", "TASK: open the settings app", null));
-                    msgs.add(new Model.Msg("user", "step 1 of 30 | app: com.android.settings | screen 1080x2400 | 0s into the task\n"
+                    java.util.List<Msg> msgs = new java.util.ArrayList<>();
+                    msgs.add(new Msg("system", Runner.SYSTEM, null));
+                    msgs.add(new Msg("user", "TASK: open the settings app", null));
+                    msgs.add(new Msg("user", "step 1 of 30 | app: com.android.settings | screen 1080x2400 | 0s into the task\n"
                             + Device.facts(SetupActivity.this)
                             + "\nelements:\n#1 [Button] \"Settings\" click @540,300\n#2 [TextView] \"Search settings\" click @540,600\n"
                             + "what your last commands did:\n(nothing yet)\n", null));

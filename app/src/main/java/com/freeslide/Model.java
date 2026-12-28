@@ -19,20 +19,6 @@ import java.util.List;
  */
 public final class Model {
 
-    public static class Msg {
-        /** A voice message to send with this turn, as WAV bytes. */
-        public byte[] audio;
-
-        public final String role;
-        public final String text;
-        public final byte[] image;
-
-        public Msg(String role, String text, byte[] image) {
-            this.role = role;
-            this.text = text;
-            this.image = image;
-        }
-    }
 
     public interface Cb {
         void onDelta(String s);
