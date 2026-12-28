@@ -183,7 +183,9 @@ public final class Actions {
             String category = reason.contains(" (") ? reason.substring(0, reason.indexOf(" (")) : reason;
             if (!Runner.running) return "stopped";
             Overlay.showStatus(svc, "waiting for you");
+            SessionMachine.apply(SessionMachine.Event.APPROVAL_NEEDED, reason);
             boolean ok = Overlay.confirm(svc, reason);
+            SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
             if (!Runner.running) return "stopped";
             if (!ok) {
                 String r = "denied by the owner: " + reason;

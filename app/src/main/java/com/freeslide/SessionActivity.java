@@ -1,0 +1,282 @@
+package com.freeslide;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+/**
+ * The call screen: the only place a call lives. Everything on it is drawn from one snapshot, so what
+ * it shows cannot disagree with what the call is doing.
+ */
+public final class SessionActivity extends Activity implements SessionMachine.Listener {
+
+    private TextView chip, line, timer, transcript, codeView, causeView, fixView;
+    private Button end, retry, copy, pause;
+    private LinearLayout errorBox;
+    private final Handler tick = new Handler(Looper.getMainLooper());
+    private long startedAt = 0;
+    private int shown = 0;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Prefs.init(this);
+        setContentView(build());
+        SessionMachine.listen(this);
+        if (Live.active) startedAt = System.currentTimeMillis();
+        tick.post(ticker);
+    }
+
+    @Override
+    protected void onDestroy() {
+        tick.removeCallbacksAndMessages(null);
+        SessionMachine.listen(null);
+        super.onDestroy();
+    }
+
+    private View build() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.parseColor("#0B0F14"));
+        int pad = dp(18);
+        root.setPadding(pad, dp(28), pad, pad);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        chip = new TextView(this);
+        chip.setTextSize(15f);
+        chip.setTypeface(Typeface.DEFAULT_BOLD);
+        chip.setTextColor(Color.parseColor("#E5E7EB"));
+        timer = new TextView(this);
+        timer.setTextSize(13f);
+        timer.setTextColor(Color.parseColor("#8A94A0"));
+        timer.setGravity(Gravity.END);
+        LinearLayout.LayoutParams grow = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        top.addView(chip, grow);
+        top.addView(timer);
+        root.addView(top);
+
+        line = new TextView(this);
+        line.setTextSize(14f);
+        line.setTextColor(Color.parseColor("#9CA3AF"));
+        line.setPadding(0, dp(8), 0, dp(10));
+        root.addView(line);
+
+        ScrollView sc = new ScrollView(this);
+        sc.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        transcript = new TextView(this);
+        transcript.setTextSize(14f);
+        transcript.setTextColor(Color.parseColor("#D1D5DB"));
+        transcript.setLineSpacing(dp(3), 1f);
+        sc.addView(transcript);
+        root.addView(sc);
+
+        errorBox = new LinearLayout(this);
+        errorBox.setOrientation(LinearLayout.VERTICAL);
+        errorBox.setVisibility(View.GONE);
+        errorBox.setBackgroundColor(Color.parseColor("#1F1416"));
+        int ep = dp(12);
+        errorBox.setPadding(ep, ep, ep, ep);
+        codeView = new TextView(this);
+        codeView.setTextSize(13f);
+        codeView.setTypeface(Typeface.DEFAULT_BOLD);
+        codeView.setTextColor(Color.parseColor("#F87171"));
+        causeView = new TextView(this);
+        causeView.setTextSize(14f);
+        causeView.setTextColor(Color.parseColor("#E5E7EB"));
+        causeView.setPadding(0, dp(4), 0, dp(4));
+        fixView = new TextView(this);
+        fixView.setTextSize(14f);
+        fixView.setTextColor(Color.parseColor("#FBBF24"));
+        errorBox.addView(codeView);
+        errorBox.addView(causeView);
+        errorBox.addView(fixView);
+        root.addView(errorBox);
+
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.HORIZONTAL);
+        buttons.setPadding(0, dp(12), 0, 0);
+        pause = button("Pause", "#374151");
+        pause.setOnClickListener(v -> {
+            SessionMachine.State s = SessionMachine.current().state;
+            if (s == SessionMachine.State.PAUSED) {
+                Live.resumeListening();
+                SessionMachine.apply(SessionMachine.Event.RESUME);
+            } else {
+                Live.pauseListening();
+                SessionMachine.apply(SessionMachine.Event.PAUSE);
+            }
+        });
+        retry = button("Try again", "#2563EB");
+        retry.setOnClickListener(v -> startSession());
+        copy = button("Copy details", "#374151");
+        copy.setOnClickListener(v -> {
+            SessionMachine.Snapshot s = SessionMachine.current();
+            String text = Errors.report(this, s);
+            try {
+                ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+                if (cm != null) cm.setPrimaryClip(ClipData.newPlainText("Freeslide details", text));
+                Toast.makeText(this, "Copied. Nothing private is in it.", Toast.LENGTH_SHORT).show();
+            } catch (Throwable t) {
+                Toast.makeText(this, "Could not copy.", Toast.LENGTH_SHORT).show();
+            }
+        });
+        end = button("End call", "#DC2626");
+        end.setOnClickListener(v -> {
+            Live.stop();
+            SessionMachine.apply(SessionMachine.Event.END);
+            finish();
+        });
+        buttons.addView(pause);
+        buttons.addView(retry);
+        buttons.addView(copy);
+        buttons.addView(end);
+        root.addView(buttons);
+        return root;
+    }
+
+    private Button button(String text, String color) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(13f);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(Color.parseColor(color));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.setMargins(dp(3), 0, dp(3), 0);
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void startSession() {
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            SessionMachine.apply(SessionMachine.Event.MICROPHONE_ASKED);
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 7);
+            return;
+        }
+        if (!Prefs.hasKey()) {
+            SessionMachine.apply(SessionMachine.Event.FAILED, "There is no model key saved on this phone.");
+            return;
+        }
+        SessionMachine.apply(SessionMachine.Event.START);
+        startedAt = System.currentTimeMillis();
+        new Thread(() -> {
+            final boolean ok = Live.start(this);
+            if (!ok) {
+                SessionMachine.apply(SessionMachine.Event.FAILED, Live.lastProblem());
+            }
+        }, "call-start").start();
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] granted) {
+        super.onRequestPermissionsResult(code, perms, granted);
+        boolean ok = granted != null && granted.length > 0 && granted[0] == PackageManager.PERMISSION_GRANTED;
+        SessionMachine.apply(SessionMachine.Event.MICROPHONE_ANSWERED);
+        if (ok) startSession();
+        else SessionMachine.apply(SessionMachine.Event.FAILED, "The microphone permission was refused.");
+    }
+
+    private final Runnable ticker = new Runnable() {
+        @Override
+        public void run() {
+            SessionMachine.Snapshot s = SessionMachine.current();
+            if (s.timing && startedAt > 0) {
+                long secs = (System.currentTimeMillis() - startedAt) / 1000;
+                timer.setText(String.format(java.util.Locale.US, "%d:%02d", secs / 60, secs % 60));
+            } else {
+                timer.setText("");
+            }
+            tick.postDelayed(this, 500);
+        }
+    };
+
+    @Override
+    public void onSession(SessionMachine.Snapshot s) {
+        runOnUiThread(() -> {
+            chip.setText(label(s.state));
+            chip.setTextColor(color(s.state));
+            line.setText(s.line);
+            boolean err = s.state == SessionMachine.State.ERROR;
+            errorBox.setVisibility(err ? View.VISIBLE : View.GONE);
+            if (err) {
+                Errors.Info info = Errors.byCode(s.code);
+                codeView.setText(info.code);
+                causeView.setText(info.cause);
+                fixView.setText(info.fix);
+            }
+            retry.setVisibility(err ? View.VISIBLE : View.GONE);
+            copy.setVisibility(err ? View.VISIBLE : View.GONE);
+            pause.setVisibility(s.state == SessionMachine.State.LISTENING || s.state == SessionMachine.State.PAUSED
+                    ? View.VISIBLE : View.GONE);
+            end.setText(s.state == SessionMachine.State.ENDED ? "Close" : "End call");
+            if (s.state == SessionMachine.State.READY) startSession();
+            showTranscript();
+        });
+    }
+
+    private void showTranscript() {
+        String id = Chats.openId();
+        java.util.List<Chats.Msg> msgs = Chats.last(id, 20);
+        if (msgs.size() == shown) return;
+        shown = msgs.size();
+        StringBuilder sb = new StringBuilder();
+        for (Chats.Msg m : msgs) {
+            sb.append("you".equals(m.who) ? "You: " : "Freeslide: ").append(m.text).append("\n\n");
+        }
+        transcript.setText(sb.toString().trim());
+    }
+
+    private String label(SessionMachine.State s) {
+        switch (s) {
+            case SETUP: return "Setup needed";
+            case NEEDS_PERMISSION: return "Microphone";
+            case READY: return "Ready";
+            case CONNECTING: return "Connecting";
+            case LISTENING: return "Listening";
+            case WORKING: return "Working";
+            case WAITING_APPROVAL: return "Your call";
+            case PAUSED: return "Paused";
+            case ENDED: return "Ended";
+            case ERROR: return "Stopped";
+            default: return "";
+        }
+    }
+
+    private int color(SessionMachine.State s) {
+        switch (s) {
+            case LISTENING: return Color.parseColor("#34D399");
+            case WORKING: return Color.parseColor("#60A5FA");
+            case WAITING_APPROVAL: return Color.parseColor("#FBBF24");
+            case ERROR: return Color.parseColor("#F87171");
+            case CONNECTING: return Color.parseColor("#93C5FD");
+            default: return Color.parseColor("#E5E7EB");
+        }
+    }
+
+    private int dp(int v) {
+        return Math.round(getResources().getDisplayMetrics().density * v);
+    }
+
+    public static void open(Activity from) {
+        from.startActivity(new Intent(from, SessionActivity.class));
+    }
+}

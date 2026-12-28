@@ -75,7 +75,7 @@ public class MainActivity extends Activity {
         stop = findViewById(R.id.stop);
         mic = findViewById(R.id.mic);
         live = findViewById(R.id.live);
-        live.setOnClickListener(v -> toggleLive());
+        live.setOnClickListener(v -> SessionActivity.open(this));
         setupBtn = findViewById(R.id.setupBtn);
         chip = findViewById(R.id.chip);
         setupWarn = findViewById(R.id.setupWarn);

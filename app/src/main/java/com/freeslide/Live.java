@@ -41,6 +41,10 @@ public final class Live {
     private static AudioTrack track;
     private static Thread micThread, playThread, frameThread;
     private static final ArrayDeque<byte[]> playQueue = new ArrayDeque<>();
+    /** True while the call is paused: the session stays open, the microphone is not sent. */
+    private static volatile boolean paused = false;
+    /** The last thing that stopped a session, in words, for the call screen to show. */
+    private static volatile String problem = "";
     private static final Object playLock = new Object();
     private static String chatId = "";
 
@@ -68,10 +72,25 @@ public final class Live {
                     + "\"command\":{\"type\":\"STRING\",\"description\":\"one command line, for example: press 3\"}},"
                     + "\"required\":[\"command\"]}}";
 
+    public static String lastProblem() {
+        return problem == null || problem.isEmpty() ? "The voice session did not start." : problem;
+    }
+
+    /** Stop sending the microphone without closing the session. */
+    public static void pauseListening() {
+        paused = true;
+    }
+
+    /** Send the microphone again after a pause. */
+    public static void resumeListening() {
+        paused = false;
+    }
+
     public static boolean start(final Context ctx) {
         if (active) return true;
         if (!Prefs.hasKey()) {
             Journal.line("live: no key saved");
+            problem = "There is no model key saved on this phone.";
             return false;
         }
         if (!Prefs.voiceAvailable()) {
@@ -88,6 +107,7 @@ public final class Live {
         if (!openAudio()) {
             active = false;
             Journal.line("live: the microphone or speaker did not open");
+            problem = "The microphone or the speaker did not open.";
             return false;
         }
 
@@ -102,6 +122,8 @@ public final class Live {
             public void onClosed(String why) {
                 if (why != null && !why.isEmpty() && !why.equals("closed")) lastClose = why;
                 if (active) {
+                    problem = why == null || why.isEmpty() ? "The session ended." : why;
+                    SessionMachine.apply(SessionMachine.Event.FAILED, "The session ended: " + problem);
                     Journal.line("live: session ended (" + why + ")");
                     final String end = "voice off";
                     Overlay.showStatus(SessionService.ctx(), end);
@@ -134,6 +156,8 @@ public final class Live {
         if (!ready) {
             Journal.line("live: no setup confirmation, giving up"
                     + (lastClose.isEmpty() ? " (the socket said nothing)" : ": " + lastClose));
+            problem = lastClose.isEmpty() ? "The session never opened." : lastClose;
+            SessionMachine.apply(SessionMachine.Event.FAILED, "The session never opened: " + problem);
             stop();
             return false;
         }
@@ -142,6 +166,7 @@ public final class Live {
         startPlayback();
         startFrames();
         Overlay.showStatus(SessionService.ctx(), "voice on");
+        SessionMachine.apply(SessionMachine.Event.CONNECTED, "Listening.");
         Journal.line("live: session open on " + MODEL);
         Chats.add(chatId, "agent", "Voice is on. Talk to me; say stop when you are done.");
         return true;
@@ -408,6 +433,7 @@ public final class Live {
                     break;
                 }
                 if (n <= 0) continue;
+                if (paused) continue;
                 byte[] chunk = new byte[n];
                 System.arraycopy(buf, 0, chunk, 0, n);
                 String b64 = Base64.getEncoder().encodeToString(chunk);
