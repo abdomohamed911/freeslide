@@ -168,6 +168,21 @@ public final class Runner implements Runnable {
         return t.replace("`", "").trim();
     }
 
+    /** True for the commands that act on the phone: those are the ones a repeat can be stuck on. */
+    private static boolean changesThePhone(String t) {
+        String c = t == null ? "" : t.trim().toLowerCase();
+        int sp = c.indexOf(' ');
+        String verb = sp < 0 ? c : c.substring(0, sp);
+        if (verb.endsWith(":")) verb = verb.substring(0, verb.length() - 1);
+        switch (verb) {
+            case "press": case "long": case "tap": case "type": case "swipe": case "drag":
+            case "scroll": case "key": case "open": case "home": case "back": case "recents":
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /** Runs one line of a reply: every command on it, in order, within the per step limit. */
     private void handleLine(String line, int[] perTurn, int[] acts, java.util.List<String> parsed, int[] refusals) {
         for (String t : commandsIn(line)) {
@@ -184,6 +199,13 @@ public final class Runner implements Runnable {
             }
             String here = sig();
             String key = here + "|" + t;
+            // A read costs nothing and repeating it is how a model checks what changed. Refusing a
+            // second "apps" or "observe" left it with no way forward and it gave up on the task.
+            if (!changesThePhone(t) && tried.containsKey(key)) {
+                perTurn[0]++;
+                Actions.OBS.append("you already read this screen the same way; here it is again.\n");
+                continue;
+            }
             if (tried.containsKey(key)) {
                 perTurn[0]++;
                 refusals[0]++;

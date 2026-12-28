@@ -133,7 +133,7 @@ public final class Live {
                     SessionMachine.apply(SessionMachine.Event.FAILED, "The session ended: " + problem);
                     Journal.line("live: session ended (" + why + ")");
                     final String end = "voice off";
-                    Overlay.showStatus(SessionService.ctx(), end);
+                    Overlay.showStatus(ctx == null ? null : ctx, end);
                     stop();
                 }
             }
@@ -172,7 +172,7 @@ public final class Live {
         startMic();
         startPlayback();
         startFrames();
-        Overlay.showStatus(SessionService.ctx(), "voice on");
+        Overlay.showStatus(ctx, "voice on");
         Quota.spend("gemini-live-1");
         SessionMachine.apply(SessionMachine.Event.CONNECTED, "Listening.");
         Journal.line("live: session open on " + MODEL);

@@ -38,6 +38,11 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Prefs.init(this);
+        // The call belongs to the service, not to this screen: leaving the screen must not end it.
+        try {
+            startService(new Intent(this, SessionService.class));
+        } catch (Throwable ignored) {
+        }
         setContentView(build());
         SessionMachine.listen(this);
         if (Live.active) startedAt = System.currentTimeMillis();

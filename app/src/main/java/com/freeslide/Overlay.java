@@ -65,6 +65,7 @@ public final class Overlay {
     private static boolean failLogged = false;
 
     private static boolean ensure(Context given) {
+        if (given == null) return false;
         if (root != null) return true;
         // TYPE_ACCESSIBILITY_OVERLAY can only be added by the accessibility service itself. Adding it
         // from the task service threw BadTokenException on every journal line.
