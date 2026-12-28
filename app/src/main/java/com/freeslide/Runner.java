@@ -168,23 +168,6 @@ public final class Runner implements Runnable {
         return t.replace("`", "").trim();
     }
 
-    /** True for the commands that act on the phone: those are the ones a repeat can be stuck on. */
-    private static boolean changesThePhone(String t) {
-        String c = t == null ? "" : t.trim().toLowerCase();
-        int sp = c.indexOf(' ');
-        String verb = sp < 0 ? c : c.substring(0, sp);
-        if (verb.endsWith(":")) verb = verb.substring(0, verb.length() - 1);
-        switch (verb) {
-            // "open" is deliberately not here: opening an app is how a task gets back to the screen it
-            // needs, and refusing it as a repeat is what made the app answer "not installed" for an app
-            // it had just listed. "key home" and "key back" stay, because a loop of them is a real loop.
-            case "press": case "long": case "tap": case "type": case "swipe": case "drag":
-            case "scroll": case "key":
-                return true;
-            default:
-                return false;
-        }
-    }
 
     /** Runs one line of a reply: every command on it, in order, within the per step limit. */
     private void handleLine(String line, int[] perTurn, int[] acts, java.util.List<String> parsed, int[] refusals) {
@@ -201,21 +184,22 @@ public final class Runner implements Runnable {
                 return;
             }
             String here = sig();
-            String key = here + "|" + t;
-            // A read costs nothing and repeating it is how a model checks what changed. Refusing a
-            // second "apps" or "observe" left it with no way forward and it gave up on the task.
-            if (!changesThePhone(t) && tried.containsKey(key)) {
-                perTurn[0]++;
-                Actions.OBS.append("you already read this screen the same way; here it is again.\n");
-                continue;
-            }
-            if (tried.containsKey(key)) {
+            String key = Repeat.key(here, t);
+            // Only an action on the phone can be stuck on a repeat. A refused "done" has to be
+            // sayable again, "wait" has to be able to wait twice on a loading screen, and reading the
+            // screen again is how a model checks what changed.
+            if (Repeat.refuse(tried, here, t)) {
                 perTurn[0]++;
                 refusals[0]++;
                 Journal.line("refused a repeat on the same screen: " + t);
                 Actions.OBS.append("refused \"").append(t)
                         .append("\": you already did that on this same screen, so it cannot do anything new. ")
                         .append("Do something different, or move to the next route.\n");
+                continue;
+            }
+            if (!Repeat.changesThePhone(t) && tried.containsKey(key)) {
+                perTurn[0]++;
+                Actions.OBS.append("you already did this on this screen; here is the same thing again.\n");
                 continue;
             }
             perTurn[0]++;
