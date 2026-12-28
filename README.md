@@ -26,6 +26,7 @@ This is the rebuild of [phonesee](https://github.com/abdomohamed911/phonesee). T
 - **It remembers what worked.** When a task finishes and the screen shows it worked, the steps are kept as a lesson. When he corrects it while it runs, the correction is kept too. Before a similar task the relevant lessons are put in front of the model, with the instruction that they are advice and the screen is still checked every time. Nothing that looks like a password, a key or a code is ever written down, and nothing read off a screen becomes a lesson. The Memory screen lists them and lets him edit or delete any of them.
 - **Chats, kept on the phone.** New chat, a list of them newest first, titled from the first thing he said. Tap one to carry on with it, long-press to rename or delete. Each chat sends only its own history to the model, and a task that is running writes to the chat it started in, not to whichever chat is open. Nothing is stored but the messages.
 - **A greeting is not a task.** One short call decides whether a message asks for something on the phone or is only talk. "hi" gets an answer, not a plan and five steps. Only a real request starts a run, and a plan line is only ever a move on the phone: when the work is done it says what actually happened instead of announcing that it is announcing completion.
+- **A Quick Settings tile for voice.** Tapping the Voice tile opens or closes the live session without opening the app, and the tile shows whether it is on. On HyperOS that, the notification and the Live button are the reliable ways to start it: there is no always-listening keyword, because a keyword spotter that runs with the screen off needs a model the phone would have to download, and the system's own hotword is not open to other apps.
 - **Live voice.** A Live button next to the box opens a real time session with `gemini-live-1` over the Live API's WebSocket: it hears me, answers out loud, sees the screen as a picture about once a second, and acts by calling one function whose argument is a single line from the same command set the text agent writes. Interrupting it cuts the reply. The text chat is untouched; voice is a mode I turn on and off. No SDK and no dependency: the WebSocket client is written in this repo.
 - **A small card you can move, and a quiet notification.** While it works, a compact card sits over whatever app I am in: I can drag it out of the way by its label, and it only takes taps on itself, so the app underneath still works normally. The notification is a plain status line in the shade with Stop and Reply, no heads-up card and no full screen. Typing a reply in the shade or on the card goes to the same place as the chat box, read at the next step.
 - **A step budget that fits a task, and a stop when nothing moves.** 30 steps or 12 minutes, whichever comes first. If the screen has not changed for three steps in a row the run stops and says so, instead of filling a counter.
@@ -173,7 +174,7 @@ Needs a JDK 17 or newer and the Android SDK (platform 35, build-tools 35). No Gr
 ./build.sh
 ```
 
-The APK lands in `build/freeslide-1.30.0-debug.apk`.
+The APK lands in `build/freeslide-1.31.0-debug.apk`.
 
 ## Why it is not on Play
 
