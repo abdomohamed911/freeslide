@@ -292,6 +292,8 @@ public final class Runner implements Runnable {
     /** For progress detection: the same screen coming back means nothing is happening. */
     private String lastSig = "";
     private int sameSig = 0;
+    /** How many times in a row a step ran no command at all, so the screen could not have changed. */
+    private int talkOnly = 0;
     /** What the quick check wants the planner to know on the next step. */
     private String hint = "";
 
@@ -343,6 +345,11 @@ public final class Runner implements Runnable {
                     + "\"finish up\", \"complete the task\", \"end task\", \"task is complete\", \"verify completion\" are not plans and "
                     + "not work: when the work is done write done with what actually happened on the phone.\n"
                     + "- A plan line is not a way to talk. To tell the owner something, write say.\n"
+                    + "- NEVER ask the owner to tap, press, open, type or scroll for you. If you can see the thing on the "
+                    + "screen, it is yours to press: write press N. \"Please tap the Notes tab\", \"open the app and then I "
+                    + "will continue\" and anything like it are wrong, because he asked you to do it, not to be told how. "
+                    + "say is only for a decision you cannot make for him, a permission only the phone can grant, or a value "
+                    + "only he knows, and after saying it you write fail, never a request for a tap.\n"
                     + "- One to three commands per reply, then stop writing. You cannot see what a command did before you write the "
                     + "next one, so keep it short: one press, then look. You get the screen back after them, with what each one did.\n"
                     + "- Most apps have a search field. Typing the name of the setting you want into it is faster and far more "
@@ -591,6 +598,19 @@ public final class Runner implements Runnable {
                     }
                 }
                 if (sameSig >= 3) {
+                    if (parsed.isEmpty() || acts[0] == 0) {
+                        // Nothing was run in those steps, so the screen could not have changed. That is not a
+                        // stuck screen, it is a reply that talked instead of acting: ask once for the action,
+                        // and only give up if it still will not act.
+                        sameSig = 0;
+                        talkOnly++;
+                        Journal.line("no command was run in the last step, so the screen could not change: asking for the action");
+                        msgs.add(new Model.Msg("user", "You wrote no command, so nothing happened on the phone. The screen "
+                                + "is exactly as it was. If what you need is on the screen, press its number now with "
+                                + "press N, in one command. Do not ask the owner to do it. If it is genuinely not on the "
+                                + "screen, write one command that gets there.\n", null));
+                        if (talkOnly < 2) continue;
+                    }
                     outcome = "stopped: no progress. Nothing on the screen changed for " + sameSig
                             + " steps in a row, so I stopped instead of looping.";
                     end = Journal.State.FAILED;
