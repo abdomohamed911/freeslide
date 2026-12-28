@@ -71,6 +71,10 @@ public final class Live {
             Journal.line("live: no key saved");
             return false;
         }
+        if (!Prefs.voiceAvailable()) {
+            Journal.line("live: voice needs the Gemini provider, and " + Prefs.providerLabel() + " is selected");
+            return false;
+        }
         final String key = Prefs.apiKey();
         chatId = Chats.openId();
         active = true;

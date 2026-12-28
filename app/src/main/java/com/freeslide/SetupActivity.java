@@ -276,10 +276,15 @@ public class SetupActivity extends Activity {
                 () -> Setup.askBattery(this),
                 battery);
 
+        row("Provider",
+                Prefs.providerLabel() + ". Gemini is what the app is built around: voice, the search and the free model chain. "
+                        + "OpenRouter or any OpenAI-compatible address works for chat and tasks with its own key",
+                "Change", () -> askProvider(), true);
+
         boolean key = Prefs.hasKey();
-        row("API key",
+        row(Prefs.providerLabel() + " key",
                 key ? "saved on this phone, encrypted with the Android keystore"
-                        : "not set. Paste one on the main screen",
+                        : "not set. Paste it in the key box above and Save",
                 null, null, key);
 
         boolean tav = Prefs.hasTavily();
@@ -324,6 +329,36 @@ public class SetupActivity extends Activity {
         row("Screen on",
                 "A task needs the screen on and unlocked. Locking the phone stops it.",
                 null, null, true);
+    }
+
+    private void askProvider() {
+        final String[] names = {"Gemini (default)", "OpenRouter", "Custom OpenAI-compatible"};
+        final String[] ids = {Prefs.PROVIDER_GEMINI, Prefs.PROVIDER_OPENROUTER, Prefs.PROVIDER_CUSTOM};
+        int current = 0;
+        for (int i = 0; i < ids.length; i++) if (ids[i].equals(Prefs.provider())) current = i;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Provider")
+                .setSingleChoiceItems(names, current, (d, which) -> {
+                    Prefs.setProvider(ids[which]);
+                    if (ids[which].equals(Prefs.PROVIDER_CUSTOM)) {
+                        Toast.makeText(this, "Set the base URL and model in the boxes above, then the key, then Save.",
+                                Toast.LENGTH_LONG).show();
+                    } else if (ids[which].equals(Prefs.PROVIDER_OPENROUTER)) {
+                        Toast.makeText(this, "OpenRouter: paste an OpenRouter key, not a Google one. Free models end in :free; "
+                                + "the model box starts at " + Prefs.OR_MODEL + " and can be changed.",
+                                Toast.LENGTH_LONG).show();
+                    } else {
+                        Toast.makeText(this, "Gemini: voice, search and the free model chain all work here.",
+                                Toast.LENGTH_SHORT).show();
+                    }
+                    baseUrl.setText(Prefs.baseUrl());
+                    model.setText(Prefs.model());
+                    key.setText(Prefs.hasKey() ? "saved" : "");
+                    d.dismiss();
+                    build();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void askTavily() {

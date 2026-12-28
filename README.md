@@ -161,6 +161,7 @@ What it cannot do: change the launcher's own settings that have no on-screen con
 Any OpenAI-compatible endpoint works. For Gemini, which is what I use:
 
 - Base URL: `https://generativelanguage.googleapis.com/v1beta/openai`
+- Provider: Gemini by default. Settings can switch to OpenRouter or any OpenAI-compatible base URL, each with its own key in the same encrypted store; voice, the search and the free model chain stay on Gemini, and the app says so instead of failing quietly. On OpenRouter the model box starts at `z-ai/glm-5.3:free` (free models end in `:free`).
 - Model: `gemini-3.5-flash-lite` for the run loop, where every step is one call (or a comma-separated list; the next one is tried when one is busy). The chat answers on `gemini-3.8-flash` first and falls back to that same chain: the lite model is built for high-volume agent work and reads thin in conversation, and the two have separate daily allowances, so a question does not eat the run's quota.
 - Key: from [AI Studio](https://aistudio.google.com/apikey). The free tier works and needs no card.
 
@@ -172,7 +173,7 @@ Needs a JDK 17 or newer and the Android SDK (platform 35, build-tools 35). No Gr
 ./build.sh
 ```
 
-The APK lands in `build/freeslide-1.29.0-debug.apk`.
+The APK lands in `build/freeslide-1.30.0-debug.apk`.
 
 ## Why it is not on Play
 

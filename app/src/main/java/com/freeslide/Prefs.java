@@ -60,7 +60,40 @@ public final class Prefs {
         return sp;
     }
 
+    // ---- provider: Gemini by default, or any OpenAI-compatible endpoint with its own key ----
+
+    public static final String PROVIDER_GEMINI = "gemini";
+    public static final String PROVIDER_OPENROUTER = "openrouter";
+    public static final String PROVIDER_CUSTOM = "custom";
+    public static final String OR_BASE = "https://openrouter.ai/api/v1";
+    public static final String OR_MODEL = "z-ai/glm-5.3:free";
+
+    public static String provider() {
+        String v = p().getString("provider", PROVIDER_GEMINI);
+        return v == null || v.trim().isEmpty() ? PROVIDER_GEMINI : v.trim();
+    }
+
+    /** Switching provider also moves the model and the key, so a stale one cannot be used by accident. */
+    public static void setProvider(String v) {
+        String from = provider();
+        String to = v == null ? PROVIDER_GEMINI : v.trim();
+        p().edit().putString("provider", to).apply();
+        if (to.equals(PROVIDER_OPENROUTER) && !from.equals(PROVIDER_OPENROUTER)) {
+            setModel(OR_MODEL);
+        } else if (to.equals(PROVIDER_GEMINI) && !from.equals(PROVIDER_GEMINI)) {
+            setModel(DEF_MODEL);
+        }
+    }
+
+    public static String providerLabel() {
+        String v = provider();
+        if (v.equals(PROVIDER_OPENROUTER)) return "OpenRouter";
+        if (v.equals(PROVIDER_CUSTOM)) return "Custom";
+        return "Gemini";
+    }
+
     public static String baseUrl() {
+        if (provider().equals(PROVIDER_OPENROUTER)) return OR_BASE;
         String v = p().getString("base_url", DEF_BASE);
         if (v == null) v = DEF_BASE;
         v = v.trim();
@@ -293,12 +326,24 @@ public final class Prefs {
         return p().getInt("api_port", 8765);
     }
 
+    /** The key of the provider in use: each provider keeps its own, encrypted with the keystore. */
     public static String apiKey() {
+        String v = provider();
+        if (v.equals(PROVIDER_OPENROUTER)) return decrypt(p().getString("or_key", null));
+        if (v.equals(PROVIDER_CUSTOM)) return decrypt(p().getString("custom_key", null));
         return decrypt(p().getString("api_key", null));
     }
 
     public static void setApiKey(String v) {
-        p().edit().putString("api_key", encrypt(v == null ? "" : v.trim())).apply();
+        String prov = provider();
+        String slot = prov.equals(PROVIDER_OPENROUTER) ? "or_key"
+                : prov.equals(PROVIDER_CUSTOM) ? "custom_key" : "api_key";
+        p().edit().putString(slot, encrypt(v == null ? "" : v.trim())).apply();
+    }
+
+    /** True when this provider can run voice: the Live API is Google's. */
+    public static boolean voiceAvailable() {
+        return baseUrl().contains("generativelanguage.googleapis.com");
     }
 
     public static boolean hasKey() {
