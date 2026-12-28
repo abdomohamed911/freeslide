@@ -24,6 +24,9 @@ import java.util.Base64;
 public final class Live {
 
     public static final String MODEL = "gemini-live-1";
+    /** The last thing the socket said when it closed, kept so the give-up line can carry it. */
+    private static volatile String lastClose = "";
+
     private static final String WS = "wss://generativelanguage.googleapis.com/ws/"
             + "google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=";
 
@@ -97,6 +100,7 @@ public final class Live {
 
             @Override
             public void onClosed(String why) {
+                if (why != null && !why.isEmpty() && !why.equals("closed")) lastClose = why;
                 if (active) {
                     Journal.line("live: session ended (" + why + ")");
                     final String end = "voice off";
@@ -111,10 +115,16 @@ public final class Live {
             return false;
         }
 
-        if (!ws.send(setup())) {
+        // The probe proves the server accepts this exact message, so if the session still does not
+        // open, the fault is here in the client. Say what was sent and what came back.
+        final String payload = setup();
+        Journal.line("live: socket open, sending setup (" + payload.length() + " bytes)");
+        if (!ws.send(payload)) {
+            Journal.line("live: the setup was not sent (the socket was already closed)");
             stop();
             return false;
         }
+        Journal.line("live: setup sent, waiting for the server to accept it");
 
         // The session is only usable once the server has accepted the setup.
         long until = System.currentTimeMillis() + 12000;
@@ -122,7 +132,8 @@ public final class Live {
             Screen.sleep(100);
         }
         if (!ready) {
-            Journal.line("live: no setup confirmation, giving up");
+            Journal.line("live: no setup confirmation, giving up"
+                    + (lastClose.isEmpty() ? " (the socket said nothing)" : ": " + lastClose));
             stop();
             return false;
         }
@@ -190,6 +201,16 @@ public final class Live {
         if (text == null || text.isEmpty()) return;
         try {
             JSONObject o = new JSONObject(text);
+            if (o.has("error")) {
+                // A refused setup (bad model, bad key, bad field) arrives as an error message and then
+                // a close. Without this line it reads as a silent close, which is what he saw.
+                JSONObject e = o.optJSONObject("error");
+                String why = e == null ? o.optString("error")
+                        : (e.optInt("code", 0) + " " + e.optString("status", "") + ": " + e.optString("message", ""));
+                Journal.line("live: the server refused the session: " + why.trim());
+                lastClose = why.trim();
+                return;
+            }
             if (o.has("setupComplete")) {
                 ready = true;
                 Journal.line("live: ready");
@@ -240,10 +261,17 @@ public final class Live {
                 if (outT != null) spoken.append(outT.optString("text", ""));
                 if (sc.optBoolean("turnComplete", false)) flushTurn();
             }
+            if (!toldAboutUnknown) {
+                toldAboutUnknown = true;
+                Journal.line("live: the server sent something this build does not read: "
+                        + (text.length() > 160 ? text.substring(0, 160) : text));
+            }
         } catch (Throwable t) {
             Journal.line("live: could not read a message: " + t.getClass().getSimpleName());
         }
     }
+
+    private static volatile boolean toldAboutUnknown = false;
 
     private static void flushTurn() {
         final String you = heard.toString().trim();

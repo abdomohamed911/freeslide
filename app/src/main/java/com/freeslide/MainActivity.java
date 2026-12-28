@@ -351,14 +351,6 @@ public class MainActivity extends Activity {
         }
         String q = query == null || query.isEmpty() ? question : query;
         List<Web.Hit> hits = new ArrayList<>();
-        if (Prefs.hasTavily()) {
-            // A saved Tavily key gets real article addresses; anything wrong with it and the app's own
-            // search takes over, so a bad key costs nothing but a line in the log.
-            Tavily.Answer t = Tavily.searchFor(q, Prefs.tavilyKey());
-            hits = t.hits;
-            Journal.line("tavily search: " + hits.size() + " result(s)"
-                    + (hits.isEmpty() ? " (" + t.error + ")" : ""));
-        }
         if (hits.isEmpty()) {
             hits = Web.search(q);
             Journal.line("web search: " + hits.size() + " result(s)");

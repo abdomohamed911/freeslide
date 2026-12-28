@@ -30,6 +30,8 @@ public final class Web {
         /** The publisher, like sport.es, empty when unknown. */
         public String publisher = "";
         public String snippet = "";
+        /** The readable text of the page itself, when the app could fetch it. */
+        public String body = "";
 
         /** One readable line for the chat: the headline, then the address or the publisher. */
         public String line() {
@@ -61,7 +63,39 @@ public final class Web {
             }
         }
         if (hits.isEmpty()) hits = keepRelevant(q, wikipedia(q));
+        fillBodies(hits, 2);
         return hits;
+    }
+
+    /** The readable text of a page, so a question a headline cannot answer gets the article itself. */
+    static String pageText(String url, int max) {
+        try {
+            String html = get(url);
+            if (html == null || html.isEmpty()) return "";
+            String t = html.replaceAll("(?is)<script.*?</script>", " ")
+                    .replaceAll("(?is)<style.*?</style>", " ")
+                    .replaceAll("(?s)<[^>]+>", " ")
+                    .replace("&nbsp;", " ").replace("&amp;", "&").replace("&quot;", "\"")
+                    .replace("&#39;", "'").replace("&lt;", "<").replace("&gt;", ">")
+                    .replaceAll("\\s+", " ").trim();
+            return t.length() > max ? t.substring(0, max) : t;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** Fills in the page text for the first few results that have a real address, and no more than that. */
+    static void fillBodies(List<Hit> hits, int howMany) {
+        int done = 0;
+        for (Hit h : hits) {
+            if (done >= howMany) break;
+            if (h == null || h.url == null || h.url.isEmpty()) continue;
+            String text = pageText(h.url, 1200);
+            if (text.length() > 120) {
+                h.body = text;
+                done++;
+            }
+        }
     }
 
     /**

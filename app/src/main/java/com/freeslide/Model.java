@@ -233,6 +233,8 @@ public final class Model {
         for (Web.Hit h : hits) {
             sb.append(i++).append(". ").append(h.line()).append('\n');
             if (!h.snippet.isEmpty()) sb.append("   ").append(h.snippet).append('\n');
+            // The article itself, when the app could fetch it: a headline cannot answer a lineup.
+            if (h.body != null && !h.body.isEmpty()) sb.append("   page text: ").append(h.body).append('\n');
         }
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system",

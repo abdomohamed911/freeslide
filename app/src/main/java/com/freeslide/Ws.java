@@ -76,6 +76,7 @@ public final class Ws {
                 // headers, until the blank line
             }
             open = true;
+            Journal.line("live: websocket open (" + status.trim() + ")");
             startReader(listener);
             return true;
         } catch (Throwable t) {
