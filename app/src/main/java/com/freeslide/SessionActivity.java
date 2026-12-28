@@ -176,6 +176,10 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
             SessionMachine.apply(SessionMachine.Event.FAILED, "There is no model key saved on this phone.");
             return;
         }
+        if (!Prefs.voiceAvailable()) {
+            SessionMachine.apply(SessionMachine.Event.FAILED, Prefs.voiceUnavailableWhy());
+            return;
+        }
         SessionMachine.apply(SessionMachine.Event.START);
         startedAt = System.currentTimeMillis();
         new Thread(() -> {

@@ -58,6 +58,11 @@ public final class Prefs {
         Journal.init(c.getApplicationContext());
     }
 
+    /** The same store, for the parts of the app that keep their own counters. */
+    static SharedPreferences prefs() {
+        return p();
+    }
+
     private static SharedPreferences p() {
         return sp;
     }
@@ -344,8 +349,19 @@ public final class Prefs {
     }
 
     /** True when this provider can run voice: the Live API is Google's. */
+    /**
+     * Voice needs a provider that speaks the Live protocol, which today means Gemini. It is asked of
+     * the provider, not guessed from the address text, and when it is false the call screen says why
+     * instead of the button quietly doing nothing.
+     */
     public static boolean voiceAvailable() {
-        return baseUrl().contains("generativelanguage.googleapis.com");
+        return PROVIDER_GEMINI.equals(provider());
+    }
+
+    /** The line the call screen shows when voice is not available on the chosen provider. */
+    public static String voiceUnavailableWhy() {
+        return "Voice needs the Gemini provider. This phone is set to " + providerLabel()
+                + ". Change it in Settings, Provider, Gemini.";
     }
 
     public static boolean hasKey() {

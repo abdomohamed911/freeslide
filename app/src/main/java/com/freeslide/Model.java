@@ -48,6 +48,8 @@ public final class Model {
         public boolean fatal;
         public String model = "";
         public long ms;
+        /** True when nothing ran because the day's allowance is spent: the text says so in one line. */
+        public boolean quotaSpent;
     }
 
     private static class Attempt {
@@ -292,7 +294,19 @@ public final class Model {
     /** The same, on a chosen chain: the chat answer puts the strong model in front of the usual one. */
     public static Result send(List<Msg> msgs, Cb cb, List<String> chainIn) {
         Result res = new Result();
-        List<String> chain = chainIn == null || chainIn.isEmpty() ? Prefs.chain() : new ArrayList<>(chainIn);
+        List<String> wanted = chainIn == null || chainIn.isEmpty() ? Prefs.chain() : new ArrayList<>(chainIn);
+        // Route by what has room left today, not by a fixed order. When nothing has room, say so in one
+        // plain line: failing in the middle of a task is worse than never starting it.
+        List<String> chain = new ArrayList<>();
+        for (String m : wanted) if (Quota.hasRoom(m)) chain.add(m);
+        if (chain.isEmpty()) {
+            res.error = Quota.spentLine(wanted);
+            res.fatal = true;
+            res.quotaSpent = true;
+            res.text = res.error;
+            Journal.line("quota: " + res.error);
+            return res;
+        }
         if (useBackup) {
             useBackup = false;
             if (chain.size() > 1) chain = new ArrayList<>(chain.subList(1, chain.size()));
@@ -305,6 +319,8 @@ public final class Model {
             Journal.model = model;
             for (int attempt = 0; attempt < 3 && !cb.stopped(); attempt++) {
                 Attempt a = once(model, msgs, cb, true);
+                // Count the call, and count a 429 as the number that hit the wall.
+                Quota.spend(model, a.reason != null && a.reason.contains("429"));
                 res.ms = System.currentTimeMillis() - start;
                 if (a.ok) {
                     res.text = a.text;
@@ -560,9 +576,15 @@ public final class Model {
         return ": " + t.substring(t.length() - n);
     }
 
-    /** One short call per model, so the owner can see which ones answer right now. */
+    /**
+     * One short call, to the cheapest model the phone is set to, so proving a key works does not spend
+     * the allowance the tasks need. It walks nothing and it tries once.
+     */
     public static String test() {
-        List<String> chain = Prefs.answerChain();
+        List<String> chain = new ArrayList<>();
+        List<String> set = Prefs.chain();
+        String cheapest = set.isEmpty() ? Prefs.model() : set.get(set.size() - 1);
+        chain.add(cheapest);
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("user", "Reply with the single word: ok", null));
         StringBuilder sb = new StringBuilder();

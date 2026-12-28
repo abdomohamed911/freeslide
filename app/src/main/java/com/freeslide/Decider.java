@@ -66,7 +66,18 @@ public final class Decider {
         final String base = Prefs.baseUrl();
         final String key = Prefs.apiKey();
         List<String> chain = Prefs.chain();
-        final String model = chain.isEmpty() ? Prefs.model() : chain.get(0);
+        // The check runs on a different model than the planner when one is set, so a second look is
+        // really a second look. When there is only one model, it is the same one, and the app says so
+        // rather than calling it independent.
+        final String planner = Prefs.model();
+        String pick = null;
+        for (String m : chain) {
+            if (m != null && !m.equals(planner)) {
+                pick = m;
+                break;
+            }
+        }
+        final String model = pick != null ? pick : (chain.isEmpty() ? planner : chain.get(0));
         EX.submit(() -> {
             try {
                 Say s = call(base, key, model, step, goal, screen, commands);
@@ -79,7 +90,7 @@ public final class Decider {
                 // Three failures in a row and it steps aside for ten minutes: the run matters more.
                 if (fails >= 3) {
                     offUntil = System.currentTimeMillis() + 10 * 60 * 1000L;
-                    Journal.line("second opinion is resting: " + t.getClass().getSimpleName());
+                    Journal.line("the quick check is resting: " + t.getClass().getSimpleName());
                 }
             }
         });

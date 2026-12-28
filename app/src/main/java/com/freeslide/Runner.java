@@ -267,7 +267,7 @@ public final class Runner implements Runnable {
     /** For progress detection: the same screen coming back means nothing is happening. */
     private String lastSig = "";
     private int sameSig = 0;
-    /** What the second opinion wants the planner to know on the next step. */
+    /** What the quick check wants the planner to know on the next step. */
     private String hint = "";
 
     static final String SYSTEM =
@@ -478,16 +478,16 @@ public final class Runner implements Runnable {
                         // Only end it on the second opinion when the planner is already stuck; otherwise
                         // just tell it, so a wrong call cannot close a task that is still moving.
                         if (blanks > 0 || sameSig >= 2 || Actions.noChange >= 1) {
-                            outcome = say.why.isEmpty() ? "done, according to the second opinion" : say.why;
+                            outcome = say.why.isEmpty() ? "done, according to the quick check" : say.why;
                             end = Journal.State.DONE;
                             break;
                         }
-                        hint = "the second opinion thinks the task is finished. If it is, write done now.\n";
+                        hint = "the quick check thinks the task is finished. If it is, write done now.\n";
                     }
-                    if (say.stale) hint += "the second opinion says the screen has nothing to do with the task: go back to where the task starts.\n";
+                    if (say.stale) hint += "the quick check says the screen has nothing to do with the task: go back to where the task starts.\n";
                     if (say.risky) {
-                        Journal.line("second opinion: the next action may spend, send or delete");
-                        hint += "the second opinion flags the next action as risky. The app's own gate still applies.\n";
+                        Journal.line("quick check: the next action may spend, send or delete");
+                        hint += "the quick check flags the next action as risky. The app's own gate still applies.\n";
                     }
                 }
                 // A message typed while the task runs lands here, between steps, never in the middle

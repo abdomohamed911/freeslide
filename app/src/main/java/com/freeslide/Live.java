@@ -94,7 +94,14 @@ public final class Live {
             return false;
         }
         if (!Prefs.voiceAvailable()) {
-            Journal.line("live: voice needs the Gemini provider, and " + Prefs.providerLabel() + " is selected");
+            problem = Prefs.voiceUnavailableWhy();
+            Journal.line("live: " + problem);
+            return false;
+        }
+        if (!Quota.hasRoom("gemini-live-1")) {
+            problem = "Voice has used its " + Quota.LIVE_PER_DAY
+                    + " free sessions today. It resets at midnight Pacific time.";
+            Journal.line("live: " + problem);
             return false;
         }
         final String key = Prefs.apiKey();
@@ -166,6 +173,7 @@ public final class Live {
         startPlayback();
         startFrames();
         Overlay.showStatus(SessionService.ctx(), "voice on");
+        Quota.spend("gemini-live-1");
         SessionMachine.apply(SessionMachine.Event.CONNECTED, "Listening.");
         Journal.line("live: session open on " + MODEL);
         Chats.add(chatId, "agent", "Voice is on. Talk to me; say stop when you are done.");
