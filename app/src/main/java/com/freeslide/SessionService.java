@@ -170,7 +170,11 @@ public class SessionService extends Service {
 
     private void post(Notification n) {
         if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            // While a call is up the service is also holding the microphone, and it says so: a
+            // foreground service that records audio without the type is killed on Android 14.
+            int type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE;
+            if (Live.active) type |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
+            startForeground(ID, n, type);
         } else {
             startForeground(ID, n);
         }
