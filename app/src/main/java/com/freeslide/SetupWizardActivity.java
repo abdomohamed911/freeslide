@@ -1,0 +1,245 @@
+package com.freeslide;
+
+import android.Manifest;
+import android.app.Activity;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Color;
+import android.os.Build;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * The five things the phone has to allow, one page at a time, each with one sentence of why and a
+ * test that actually presses something and says pass or fail. Nothing here asks twice: a page he
+ * skips stays skipped, and the app tells him later what that costs him.
+ */
+public final class SetupWizardActivity extends Activity {
+
+    private static final int PAGE_ACCESSIBILITY = 0;
+    private static final int PAGE_MICROPHONE = 1;
+    private static final int PAGE_BATTERY = 2;
+    private static final int PAGE_KEY = 3;
+    private static final int PAGE_NOTIFICATIONS = 4;
+
+    private int page = PAGE_ACCESSIBILITY;
+    private TextView title, why, result;
+    private Button action, next, skip;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        Prefs.init(this);
+        setContentView(build());
+        show(page);
+    }
+
+    private View build() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(Color.parseColor("#0B0F14"));
+        int pad = dp(22);
+        root.setPadding(pad, dp(40), pad, pad);
+
+        TextView count = new TextView(this);
+        count.setTextSize(12f);
+        count.setTextColor(Color.parseColor("#8A94A0"));
+        count.setText("SETUP");
+        root.addView(count);
+
+        title = new TextView(this);
+        title.setTextSize(24f);
+        title.setTextColor(Color.parseColor("#F9FAFB"));
+        title.setPadding(0, dp(10), 0, dp(10));
+        root.addView(title);
+
+        why = new TextView(this);
+        why.setTextSize(15f);
+        why.setTextColor(Color.parseColor("#9CA3AF"));
+        why.setLineSpacing(dp(4), 1f);
+        root.addView(why);
+
+        result = new TextView(this);
+        result.setTextSize(15f);
+        result.setPadding(0, dp(18), 0, dp(18));
+        result.setTextColor(Color.parseColor("#E5E7EB"));
+        root.addView(result);
+
+        LinearLayout.LayoutParams grow = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
+        root.addView(new View(this), grow);
+
+        action = button("Test it now", "#2563EB");
+        action.setOnClickListener(v -> act());
+        root.addView(action);
+
+        next = button("Next", "#1F2937");
+        next.setOnClickListener(v -> {
+            if (page < PAGE_NOTIFICATIONS) {
+                page++;
+                show(page);
+            } else {
+                finish();
+            }
+        });
+        root.addView(next);
+
+        skip = button("Skip", "#111827");
+        skip.setOnClickListener(v -> {
+            if (page < PAGE_NOTIFICATIONS) {
+                page++;
+                show(page);
+            } else {
+                finish();
+            }
+        });
+        root.addView(skip);
+        return root;
+    }
+
+    private Button button(String text, String color) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(15f);
+        b.setTextColor(Color.WHITE);
+        b.setBackgroundColor(Color.parseColor(color));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(4), 0, dp(4));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
+    private void show(int which) {
+        page = which;
+        result.setText("");
+        switch (which) {
+            case PAGE_ACCESSIBILITY:
+                title.setText("Let it see the screen");
+                why.setText("Without this it cannot press anything, so a task can only talk. Android calls it an "
+                        + "accessibility service; nothing leaves the phone except what the model needs to decide the "
+                        + "next step.");
+                action.setText("Open the switch");
+                result.setText("Right now: " + Setup.explain(this));
+                break;
+            case PAGE_MICROPHONE:
+                title.setText("Let it hear you");
+                why.setText("Only for voice. Typing works without it. Nothing is recorded unless a call is open.");
+                action.setText("Allow the microphone");
+                result.setText("Right now: " + (mic() ? "allowed" : "not allowed"));
+                break;
+            case PAGE_BATTERY:
+                title.setText("Stop the phone killing it");
+                why.setText("On some phones, and on Xiaomi in particular, a long task is killed in the background. "
+                        + "This one setting is what stops that.");
+                action.setText("Open battery settings");
+                result.setText("Right now: " + (Setup.batteryFree(this) ? "unrestricted" : "the phone may still stop it"));
+                break;
+            case PAGE_KEY:
+                title.setText("Give it a model key");
+                why.setText("The app talks to Gemini with your own key. It is stored encrypted on this phone and never "
+                        + "sent anywhere else.");
+                action.setText("Test the key");
+                result.setText(Prefs.hasKey() ? "A key is saved. Testing costs one call." : "No key saved yet.");
+                break;
+            default:
+                title.setText("Notifications, if you want them");
+                why.setText("Only so a long task can tell you it is done while you are in another app. Say no and it "
+                        + "will not ask again.");
+                action.setText("Allow notifications");
+                result.setText("Right now: " + (notificationsAllowed() ? "allowed" : "not allowed"));
+                break;
+        }
+        skip.setVisibility(which == PAGE_NOTIFICATIONS ? View.GONE : View.VISIBLE);
+        next.setText(which == PAGE_NOTIFICATIONS ? "Done" : "Next");
+    }
+
+    private void act() {
+        switch (page) {
+            case PAGE_ACCESSIBILITY:
+                Setup.openScreen(this);
+                break;
+            case PAGE_MICROPHONE:
+                if (Build.VERSION.SDK_INT >= 23 && !mic()) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 7);
+                } else {
+                    pass("The microphone is already allowed.");
+                }
+                break;
+            case PAGE_BATTERY:
+                Setup.askBattery(this);
+                break;
+            case PAGE_KEY:
+                if (!Prefs.hasKey()) {
+                    result.setText("No key yet. Open Settings and paste one, then come back and test it.");
+                    startActivity(new Intent(this, SetupActivity.class));
+                    return;
+                }
+                result.setText("Testing with one short call to the cheapest model...");
+                new Thread(() -> {
+                    final String out = Model.test();
+                    runOnUiThread(() -> result.setText(out));
+                }, "wizard-key-test").start();
+                break;
+            default:
+                if (Build.VERSION.SDK_INT >= 33 && !notificationsAllowed()) {
+                    requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 8);
+                } else {
+                    pass("Notifications are already allowed.");
+                }
+                break;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // Coming back from a settings page is the moment to say whether it worked.
+        if (page == PAGE_ACCESSIBILITY) {
+            result.setText("Right now: " + Setup.explain(this));
+            if (Setup.state(this) == Setup.LIVE) pass("It can see the screen.");
+        } else if (page == PAGE_BATTERY && Setup.batteryFree(this)) {
+            pass("Unrestricted. The phone will not stop a long task.");
+        }
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] perms, int[] granted) {
+        super.onRequestPermissionsResult(code, perms, granted);
+        boolean ok = granted != null && granted.length > 0 && granted[0] == PackageManager.PERMISSION_GRANTED;
+        if (code == 7) {
+            if (ok) pass("The microphone is allowed.");
+            else result.setText("Not allowed. Voice will not start until it is. You can change it in Settings, Apps.");
+        } else if (code == 8) {
+            if (ok) pass("Notifications are allowed.");
+            else result.setText("Not allowed. That is fine: a task still runs, it just cannot tell you when it is done.");
+        }
+    }
+
+    private void pass(String text) {
+        result.setTextColor(Color.parseColor("#34D399"));
+        result.setText(text);
+    }
+
+    private boolean mic() {
+        return Build.VERSION.SDK_INT < 23
+                || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private boolean notificationsAllowed() {
+        return Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private int dp(int v) {
+        return Math.round(getResources().getDisplayMetrics().density * v);
+    }
+
+    public static void open(Activity from) {
+        from.startActivity(new Intent(from, SetupWizardActivity.class));
+    }
+}

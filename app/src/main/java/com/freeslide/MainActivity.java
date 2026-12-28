@@ -140,8 +140,9 @@ public class MainActivity extends Activity {
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
         setupBtn.setOnClickListener(v -> {
             int sc = Setup.state(this);
-            if (!Prefs.hasKey()) {
-                startActivity(new Intent(this, SetupActivity.class));
+            if (sc != Setup.LIVE || !Prefs.hasKey()) {
+                // One page at a time, each with the one thing to do and a test that says pass or fail.
+                SetupWizardActivity.open(this);
             } else if (sc == Setup.REFUSED) {
                 Setup.openAppInfo(this);
             } else if (sc == Setup.OFF) {
