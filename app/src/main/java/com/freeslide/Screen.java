@@ -50,6 +50,8 @@ public class Screen extends AccessibilityService {
 
     /** Nodes of the newest dump; element #N is nodes.get(N-1). */
     private final List<AccessibilityNodeInfo> nodes = new ArrayList<>();
+    /** Which pane each of those nodes was in, so its line can be rebuilt after the order changes. */
+    private final List<String> nodePanes = new ArrayList<>();
     private final List<String> labels = new ArrayList<>();
 
     private static final int MAX_ELEMENTS = 120;
@@ -472,6 +474,7 @@ public class Screen extends AccessibilityService {
     public synchronized String dump() {
         readSeq++;
         nodes.clear();
+        nodePanes.clear();
         labels.clear();
         AccessibilityNodeInfo root;
         try {
@@ -505,6 +508,7 @@ public class Screen extends AccessibilityService {
                     if (seen.add(line)) {
                         nodes.add(n);
                         labels.add(line);
+                        nodePanes.add(pane);
                         sb.append(line).append('\n');
                         chars += line.length();
                     }
@@ -524,7 +528,62 @@ public class Screen extends AccessibilityService {
             }
         }
         if (nodes.isEmpty()) sb.append("(no labelled elements on this screen)\n");
+        // Numbered in the order a person reads the screen, not the order the tree happened to hand the
+        // elements over. Arabic rows run right to left, English rows left to right, rows top to bottom.
+        if (nodes.size() > 1) {
+            try {
+                java.util.List<Order.Box> boxes = new ArrayList<>();
+                java.util.IdentityHashMap<Order.Box, Integer> where = new java.util.IdentityHashMap<>();
+                for (int i = 0; i < nodes.size(); i++) {
+                    Rect b = box(nodes.get(i));
+                    String t = labelOf(nodes.get(i));
+                    Order.Box ob = new Order.Box(b == null ? 0 : b.left, b == null ? 0 : b.top,
+                            b == null ? 0 : b.right, b == null ? 0 : b.bottom, t);
+                    boxes.add(ob);
+                    where.put(ob, i);
+                }
+                java.util.List<Order.Box> ordered = Order.reading(boxes);
+                java.util.List<AccessibilityNodeInfo> n2 = new ArrayList<>();
+                for (Order.Box ob : ordered) {
+                    Integer at = where.get(ob);
+                    if (at != null) n2.add(nodes.get(at));
+                }
+                if (n2.size() == nodes.size()) {
+                    java.util.List<String> panes2 = new ArrayList<>();
+                    for (Order.Box ob : ordered) {
+                        Integer at = where.get(ob);
+                        panes2.add(at == null ? "" : nodePanes.get(at));
+                    }
+                    nodes.clear();
+                    nodes.addAll(n2);
+                    nodePanes.clear();
+                    nodePanes.addAll(panes2);
+                    labels.clear();
+                    sb.setLength(0);
+                    for (int i = 0; i < nodes.size(); i++) {
+                        String pane = nodePanes.get(i);
+                        String line = render(nodes.get(i), i + 1) + (pane.isEmpty() ? "" : " in " + pane);
+                        labels.add(line);
+                        sb.append(line).append('\n');
+                    }
+                }
+            } catch (Throwable t) {
+                Journal.line("the screen order was left as it came: " + Crash.firstLine(t));
+            }
+        }
         return sb.toString();
+    }
+
+    /** The words an element carries, for deciding which way a row reads. */
+    private String labelOf(AccessibilityNodeInfo n) {
+        try {
+            CharSequence t = textOf(n);
+            if (t != null && t.length() > 0) return t.toString();
+            CharSequence d = descOf(n);
+            return d == null ? "" : d.toString();
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     public synchronized int elementCount() {
