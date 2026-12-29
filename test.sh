@@ -20,17 +20,17 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # The classes under test, chosen so that nothing here needs Android.
-SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java"
+SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java app/src/main/java/com/freeslide/Endpoints.java app/src/main/java/com/freeslide/Snapshot.java"
 
 echo "== compiling"
-"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java || {
+"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java || {
   echo "compile failed"
   exit 1
 }
 
 echo "== running"
 FAILED=0
-for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest; do
+for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest; do
   echo "-- $t"
   if ! "$JAVA" -cp "$OUT" "$t"; then
     FAILED=1
@@ -78,6 +78,34 @@ else
   FAILED=1
 fi
 
+echo "== the voice gate is in one place, and the socket has one owner"
+WS=$(grep -rln 'new Ws()' app/src/main/java | sort | tr '\n' ' ')
+if [ "$WS" = "app/src/main/java/com/freeslide/Live.java " ]; then
+  echo "  ok    only Live.java opens the voice socket"
+else
+  echo "  FAIL  another file opens the voice socket: $WS"
+  FAILED=1
+fi
+if grep -q 'Prices.liveAllowed' app/src/main/java/com/freeslide/Live.java; then
+  echo "  ok    Live checks the declared billing tier"
+else
+  echo "  FAIL  Live does not check the declared billing tier"
+  FAILED=1
+fi
+N=$(grep -c 'Prices.liveAllowed' app/src/main/java/com/freeslide/Live.java)
+if [ "$N" -ge 2 ]; then
+  echo "  ok    the tier is checked on start and on resume ($N places)"
+else
+  echo "  FAIL  the tier is checked in only $N place; start and resume both need it"
+  FAILED=1
+fi
+if grep -q 'closeForPolicyChange' app/src/main/java/com/freeslide/Prefs.java; then
+  echo "  ok    a changed tier, key, provider or endpoint closes an open session"
+else
+  echo "  FAIL  nothing closes an open session when the declaration changes"
+  FAILED=1
+fi
+
 echo "== the credit check stands in front of every model call"
 for f in $(grep -rl '/chat/completions' app/src/main/java); do
   case "$f" in
@@ -95,6 +123,13 @@ echo "== only the ledger writes the balance"
 for f in $(grep -rlE '(spentToday|paidCents|reservedToday|paidReservedCents)[[:space:]]*=' app/src/main/java); do
   case "$f" in
     *Credits.java) echo "  ok    $f is the ledger";;
+    *Snapshot.java)
+      # Snapshot parses a saved balance into a State object; it never adds to a balance.
+      if grep -qE '(spentToday|paidMicroUsd|reservedToday|paidReservedMicroUsd)[[:space:]]*(\+=|\+\+|-=|--)' "$f"; then
+        echo "  FAIL  $f does arithmetic on the balance"; FAILED=1
+      else
+        echo "  ok    $f only reads a saved balance, it does no arithmetic"
+      fi;;
     *CreditStore.java)
       # The store restores the balance from its own file and never adds to it: no arithmetic here.
       if grep -qE '(spentToday|paidCents|reservedToday|paidReservedCents)[[:space:]]*(\+=|\+\+|-=|--)' "$f"; then

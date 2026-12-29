@@ -1,90 +1,145 @@
 package com.freeslide;
 
 /**
- * Whether a model is free to run, and what a paid one is expected to cost.
+ * What a request costs, and whether it costs anything at all.
  *
- * Free is a fact about an exact model id on one endpoint, not a word in a name. Google's Gemini
- * Developer API pricing page lists the ids below as "Free of charge" for input and output on the Free
- * Tier, read on 29 December 2026:
+ * Two facts decide the price and the app only knows one of them itself:
  *
- *   gemini-3.8-flash, gemini-3.6-flash, gemini-3.5-flash-lite, gemini-3.1-flash-lite,
- *   gemini-2.5-flash-lite, gemini-helium, gemini-4-hydrogen
+ * 1. The model id and the endpoint. Free is an exact id on Google's Gemini Developer API endpoint, never
+ *    a word in a name.
+ * 2. Whether the owner's Google Cloud project has billing linked. Under Google's terms a project with a
+ *    billing account is a Paid Service whatever the Free Tier price says, and the app cannot see it. So
+ *    the owner declares it: FREE, PAID or UNKNOWN. Unknown is the default, and unknown is priced as paid
+ *    and refused while paid requests are off.
  *
- * The same page says Gemini Carbon and Gemini Neon are not available on the Free tier, and gives the
- * paid prices for all of the above. Two consequences the app cannot escape:
+ * Prices are per million tokens, input and output separately, with the dates they take effect, taken
+ * from Google's pricing page on 29 December 2026:
  *
- * - Free status holds on the Developer API endpoint. A request through any other endpoint (an
- *   OpenRouter route, a proxy, Vertex AI) is not covered by that price list and is treated as paid.
- * - A Google Cloud project with billing enabled is a Paid Service under Google's terms, whatever the
- *   price list says about the Free tier. The app cannot see the project's billing state, so the owner
- *   has to know it: it is written down in KNOWN_LIMITATIONS.md.
+ *   gemini-3.8-flash     in 0.75 -> 1.50, out 3.75 -> 7.50   (changes 1 January 2027)
+ *   gemini-3.6-flash     in 0.75 -> 1.50, out 3.75 -> 7.50   (changes 1 January 2027)
+ *   gemini-3.5-flash-lite in 0.30, out 2.50
+ *   gemini-3.1-flash-lite in 0.25, out 1.50
+ *   gemini-2.5-flash-lite in 0.10, out 0.40
+ *   gemini-helium        in 1.50, out 7.50
+ *   gemini-4-hydrogen    in 1.50, out 7.50
+ *
+ * Money is kept in micro-dollars (one millionth of a dollar), so a fraction of a cent is carried
+ * instead of being rounded up to a whole cent on every request.
  */
 public final class Prices {
 
-    /** Exactly what the pricing page lists as free on the Free Tier of the Developer API. */
-    private static final String[] FREE_IDS = {
-            "gemini-3.8-flash",
-            "gemini-3.6-flash",
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-2.5-flash-lite",
-            "gemini-helium",
-            "gemini-4-hydrogen"
-    };
+    /** What the owner says about his Google project. The app never guesses it. */
+    public enum Tier { FREE, PAID, UNKNOWN }
 
-    /** The one endpoint where those ids are free. */
-    public static final String DEVELOPER_API = "generativelanguage.googleapis.com";
+    /** One price row: an id, input and output micro-dollars per 1000 tokens, and the day it starts. */
+    private static final class Rate {
+        final String id;
+        final long inMicroPer1k;
+        final long outMicroPer1k;
+        final String from;
 
-    /** Cents per thousand tokens for a paid model, by family. The default is the highest of these. */
-    private static final String[][] TABLE = {
-            {"flash-lite", "2"},
-            {"flash", "8"},
-            {"pro", "20"},
-            {"carbon", "20"},
-            {"neon", "20"},
-            {"gpt", "30"},
-            {"o1", "60"},
-            {"o3", "60"},
-            {"claude", "30"},
-    };
-
-    private static final int DEFAULT_CENTS_PER_K = 30;
-
-    /**
-     * True only for an exact free id on the Developer API endpoint.
-     *
-     * The id is compared exactly after removing the "models/" prefix the Gemini API returns. Nothing
-     * else is stripped, so "google/gemini-3.8-flash" is not the free id, and a paid variant such as
-     * "gemini-3.8-flash-thinking" never passes because it contains a free one.
-     */
-    public static boolean isFree(String model, String endpoint) {
-        String id = exactId(model);
-        if (id == null || id.isEmpty()) return false;
-        if (endpoint == null || !endpoint.toLowerCase(java.util.Locale.US).contains(DEVELOPER_API)) return false;
-        for (String f : FREE_IDS) if (f.equals(id)) return true;
-        return false;
+        Rate(String id, long in, long out, String from) {
+            this.id = id;
+            this.inMicroPer1k = in;
+            this.outMicroPer1k = out;
+            this.from = from;
+        }
     }
 
+    /** The ids Google's pricing page lists as Free of charge on the Free Tier. */
+    private static final String[] FREE_IDS = {
+            "gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
+            "gemini-2.5-flash-lite", "gemini-helium", "gemini-4-hydrogen"
+    };
+
+    /** Paid rates in micro-dollars per 1000 tokens, earliest first. */
+    private static final Rate[] RATES = {
+            new Rate("gemini-3.8-flash", 750, 3750, "2000-01-01"),
+            new Rate("gemini-3.8-flash", 1500, 7500, "2027-01-01"),
+            new Rate("gemini-3.6-flash", 750, 3750, "2000-01-01"),
+            new Rate("gemini-3.6-flash", 1500, 7500, "2027-01-01"),
+            new Rate("gemini-3.5-flash-lite", 300, 2500, "2000-01-01"),
+            new Rate("gemini-3.1-flash-lite", 250, 1500, "2000-01-01"),
+            new Rate("gemini-2.5-flash-lite", 100, 400, "2000-01-01"),
+            new Rate("gemini-helium", 1500, 7500, "2000-01-01"),
+            new Rate("gemini-4-hydrogen", 1500, 7500, "2000-01-01"),
+    };
+
     /** The bare model id: "models/gemini-3.8-flash" becomes "gemini-3.8-flash". Nothing else changes. */
-    static String exactId(String model) {
+    public static String exactId(String model) {
         if (model == null) return "";
         String m = model.trim();
         if (m.startsWith("models/")) m = m.substring("models/".length());
         return m;
     }
 
-    /** What this many tokens of this model is expected to cost, in cents, rounded up. */
-    public static int centsFor(String model, int tokens, String endpoint) {
-        if (isFree(model, endpoint) || tokens <= 0) return 0;
-        String m = model == null ? "" : model.toLowerCase(java.util.Locale.US);
-        int perK = DEFAULT_CENTS_PER_K;
-        for (String[] row : TABLE) {
-            if (m.contains(row[0])) {
-                perK = Integer.parseInt(row[1]);
-                break;
+    public static boolean isFreeId(String model) {
+        String id = exactId(model);
+        for (String f : FREE_IDS) if (f.equals(id)) return true;
+        return false;
+    }
+
+    /** True only when the tier is declared Free, the id is an allowlisted one, and the endpoint is Google's. */
+    public static boolean costsNothing(String model, String endpoint, Tier tier) {
+        if (tier != Tier.FREE) return false;
+        if (!Endpoints.isGoogleDeveloperApi(endpoint)) return false;
+        return isFreeId(model);
+    }
+
+    /** The day a rate takes effect is the day it applies from, in UTC. */
+    private static String dayOf(long nowMs) {
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+        f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+        return f.format(new java.util.Date(nowMs));
+    }
+
+    /** The rate in force for this id today, or null when the app has no price for it. */
+    static Rate rateFor(String model, long nowMs) {
+        String id = exactId(model);
+        String day = dayOf(nowMs);
+        Rate best = null;
+        for (Rate r : RATES) {
+            if (!r.id.equals(id)) continue;
+            if (r.from.compareTo(day) <= 0) {
+                if (best == null || r.from.compareTo(best.from) > 0) best = r;
             }
         }
-        return Math.max(1, (tokens * perK + 999) / 1000);
+        return best;
+    }
+
+    public static boolean priced(String model) {
+        return rateFor(model, System.currentTimeMillis()) != null;
+    }
+
+    /**
+     * What this request costs in micro-dollars, or -1 when the app has no price for the model.
+     *
+     * A free request is 0. A paid one is input tokens at the input rate plus output tokens at the output
+     * rate, accumulated in micro-dollars so a fraction of a cent survives.
+     */
+    public static long costMicroUsd(String model, int inTokens, int outTokens, Tier tier, String endpoint, long nowMs) {
+        if (costsNothing(model, endpoint, tier)) return 0;
+        Rate r = rateFor(model, nowMs);
+        if (r == null) return -1;
+        long in = Math.max(0, inTokens);
+        long out = Math.max(0, outTokens);
+        return (in * r.inMicroPer1k + out * r.outMicroPer1k) / 1000L;
+    }
+
+    /**
+     * Voice is allowed only when the owner has declared the project Free.
+     *
+     * Live sessions are charged by the minute on the paid tier, and this phase has no way to reconcile
+     * that, so anything other than a declared Free project is refused. Unknown is not free.
+     */
+    public static boolean liveAllowed(Tier tier) {
+        return tier == Tier.FREE;
+    }
+
+    /** The dollars-and-cents words for an amount in micro-dollars. */
+    public static String dollars(long microUsd) {
+        long cents = microUsd / 10_000L;
+        return (cents / 100) + "." + String.format(java.util.Locale.US, "%02d", cents % 100);
     }
 
     private Prices() {

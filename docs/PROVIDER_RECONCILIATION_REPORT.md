@@ -111,3 +111,15 @@ guessing in either direction.
   and offers the two ways forward.
 - The estimate is reserved in cents for a paid model from a conservative table, so no paid model ever
   runs as a zero-cent request.
+
+
+## 9. Round 4: the declared tier decides the price, and voice is gated on it
+
+- A request costs nothing only when the owner has declared the project Free, the id is allowlisted and
+  the endpoint is Google's Developer API. Declared Paid prices everything at paid rates; declared
+  Unknown is priced as paid and blocked while paid requests are off.
+- Money is kept in micro-dollars, so a small request carries a fraction of a cent instead of being
+  rounded up. The ledger records `microUsd` per line, and the settings line prints dollars and cents.
+- A model with no price in the table is refused rather than run at zero.
+- Live is allowed only on a declared Free tier, checked on start and on resume, and an open session is
+  closed when the tier, key, provider or endpoint changes.

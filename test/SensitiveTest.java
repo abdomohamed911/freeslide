@@ -15,7 +15,36 @@ public class SensitiveTest {
         }
     }
 
+    static void scrub(String what, String want, String text) {
+        String got = com.freeslide.Sensitive.scrub(text);
+        if (!want.equals(got)) {
+            System.out.println("FAIL " + what + ": wanted \"" + want + "\", got \"" + got + "\"");
+            failed++;
+        } else {
+            System.out.println("ok " + what + ": " + got);
+        }
+    }
+
     public static void main(String[] args) {
+        // What leaves the phone is scrubbed. A filter, not a guarantee.
+        scrub("a card number in a line is removed", "card [card removed] ok", "card 4111 1111 1111 1111 ok");
+        scrub("an Egyptian identity number is removed", "id [id removed] here", "id 29801011234567 here");
+        scrub("a plain number is left alone", "order 12345 shipped", "order 12345 shipped");
+        scrub("text with nothing numeric is unchanged", "press the send button", "press the send button");
+        scrub("a phone number is left alone", "call 01012345678", "call 01012345678");
+        if (!com.freeslide.Sensitive.hasSensitive("pay 4111 1111 1111 1111")) {
+            System.out.println("FAIL a card number was not seen by hasSensitive");
+            failed++;
+        } else {
+            System.out.println("ok hasSensitive sees a card number");
+        }
+        if (com.freeslide.Sensitive.hasSensitive("nothing here 42")) {
+            System.out.println("FAIL plain text was reported as sensitive");
+            failed++;
+        } else {
+            System.out.println("ok plain text is not sensitive");
+        }
+
         System.out.println("-- SensitiveTest");
         Sensitive.Kind k;
 

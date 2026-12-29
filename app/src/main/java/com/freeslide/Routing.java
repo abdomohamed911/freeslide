@@ -14,31 +14,32 @@ import java.util.List;
  */
 public final class Routing {
 
-    public static boolean eligible(String model, boolean paidOn, String endpoint) {
+    public static boolean eligible(String model, boolean paidOn, String endpoint, Prices.Tier tier) {
         if (model == null || model.trim().isEmpty()) return false;
-        if (Prices.isFree(model, endpoint)) return true;
-        return paidOn;
+        if (Prices.costsNothing(model, endpoint, tier)) return true;
+        // Anything else may run only when paid is on and the app knows what it costs.
+        return paidOn && Prices.priced(model);
     }
 
     /** The first model that may run, or "" when none may. */
-    public static String firstEligible(List<String> wanted, boolean paidOn, String endpoint) {
+    public static String firstEligible(List<String> wanted, boolean paidOn, String endpoint, Prices.Tier tier) {
         if (wanted == null) return "";
-        for (String m : wanted) if (eligible(m, paidOn, endpoint)) return m;
+        for (String m : wanted) if (eligible(m, paidOn, endpoint, tier)) return m;
         return "";
     }
 
     /** The chain filtered to what may run, in order. */
-    public static java.util.List<String> runnable(List<String> wanted, boolean paidOn, String endpoint) {
+    public static java.util.List<String> runnable(List<String> wanted, boolean paidOn, String endpoint, Prices.Tier tier) {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (wanted == null) return out;
-        for (String m : wanted) if (eligible(m, paidOn, endpoint)) out.add(m);
+        for (String m : wanted) if (eligible(m, paidOn, endpoint, tier)) out.add(m);
         return out;
     }
 
     /** True when every model in the list is paid and paid is off, which is the only "nothing runs" case. */
-    public static boolean allPaid(List<String> wanted, boolean paidOn, String endpoint) {
+    public static boolean allPaid(List<String> wanted, boolean paidOn, String endpoint, Prices.Tier tier) {
         if (wanted == null || wanted.isEmpty()) return false;
-        for (String m : wanted) if (eligible(m, paidOn, endpoint)) return false;
+        for (String m : wanted) if (eligible(m, paidOn, endpoint, tier)) return false;
         return true;
     }
 
@@ -46,7 +47,7 @@ public final class Routing {
     public static String reason(String endpoint) {
         return "every model in the chain is a paid one and paid requests are off, so nothing was sent."
                 + " Turn paid on in settings, or add a free model."
-                + (Prices.isFree(Defaults.ANSWER_MODEL, endpoint) ? "" : "");
+                ;
     }
 
     private Routing() {

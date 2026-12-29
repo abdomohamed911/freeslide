@@ -121,8 +121,8 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
             o.put("spent", s.spentToday);
             o.put("reserved", s.reservedToday);
             o.put("month", s.monthKey);
-            o.put("paid", s.paidCents);
-            o.put("paidReserved", s.paidReservedCents);
+            o.put("paid", s.paidMicroUsd);
+            o.put("paidReserved", s.paidReservedMicroUsd);
             o.put("seen", s.lastSeenMs);
             o.put("allowance", s.allowance);
             o.put("paidOn", s.paidEnabled);
@@ -161,66 +161,41 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
     }
 
     private Credits.State load() {
-        Credits.State s = new Credits.State();
         try {
-            if (!stateFile.exists()) {
-                Credits.State rebuilt = rebuildFromLedger("there was no snapshot");
-                if (rebuilt != null) return rebuilt;
-                // No snapshot and no usable ledger: a genuine first install if there is no ledger file
-                // at all, and unreadable if there is one.
-                return ledgerFile.exists() ? null : s;
-            }
-            StringBuilder sb = new StringBuilder();
-            try (RandomAccessFile r = new RandomAccessFile(stateFile, "r")) {
-                byte[] b = new byte[(int) r.length()];
-                r.readFully(b);
-                sb.append(new String(b, StandardCharsets.UTF_8));
-            }
-            String all = sb.toString();
-            if (!all.endsWith("#end\n")) {
-                Credits.State rebuilt = rebuildFromLedger("the snapshot was cut off mid-write");
-                if (rebuilt != null) return rebuilt;
-            }
-            int cut = all.lastIndexOf('}');
-            if (cut < 0) {
-                Credits.State rebuilt = rebuildFromLedger("the snapshot had no object in it");
-                return rebuilt == null ? s : rebuilt;
-            }
-            JSONObject o = new JSONObject(all.substring(0, cut + 1));
-            s.dayKey = o.optString("day", "");
-            s.spentToday = o.optInt("spent", 0);
-            s.reservedToday = o.optInt("reserved", 0);
-            s.monthKey = o.optString("month", "");
-            s.paidCents = o.optInt("paid", 0);
-            s.paidReservedCents = o.optInt("paidReserved", 0);
-            s.lastSeenMs = o.optLong("seen", 0);
-            s.allowance = o.optInt("allowance", 1000);
-            s.paidEnabled = o.optBoolean("paidOn", false);
-            s.capCents = o.optInt("cap", 500);
-            s.pending = new ArrayList<>();
-            org.json.JSONArray pend = o.optJSONArray("pending");
-            if (pend != null) {
-                for (int i = 0; i < pend.length(); i++) {
-                    String h = pend.optString(i, "");
-                    if (!h.isEmpty()) s.pending.add(h);
+            boolean ledgerThere = ledgerFile.exists();
+            boolean snapshotThere = stateFile.exists();
+            String text = "";
+            if (snapshotThere) {
+                try (RandomAccessFile r = new RandomAccessFile(stateFile, "r")) {
+                    byte[] b = new byte[(int) r.length()];
+                    r.readFully(b);
+                    text = new String(b, StandardCharsets.UTF_8);
                 }
             }
-            s.held = new ArrayList<>();
-            org.json.JSONArray held = o.optJSONArray("held");
-            if (held != null) {
-                for (int i = 0; i < held.length(); i++) {
-                    String h = held.optString(i, "");
-                    if (!h.isEmpty()) s.held.add(h);
-                }
+            Credits.State parsed = Snapshot.parse(text);
+            if (parsed != null) {
+                parsed.allowance = Prefs.creditAllowance();
+                parsed.paidEnabled = Prefs.paidEnabled();
+                parsed.capCents = Prefs.paidCapCents();
+                return parsed;
             }
-        } catch (Throwable t) {
-            Credits.State rebuilt = rebuildFromLedger("the snapshot could not be read ("
-                    + t.getClass().getSimpleName() + ")");
+            Credits.State rebuilt = rebuildFromLedger(snapshotThere
+                    ? "the snapshot was not usable" : "there was no snapshot");
             if (rebuilt != null) return rebuilt;
-            Journal.line("credits: neither the snapshot nor the ledger could be read");
+            if (!CreditGate.canRun(true, ledgerThere, snapshotThere, false, false)) {
+                Journal.line("credits: neither the snapshot nor the ledger could be read");
+                return null;
+            }
+            Journal.line("credits: a genuine first install, starting an empty balance");
+            Credits.State fresh = new Credits.State();
+            fresh.allowance = Prefs.creditAllowance();
+            fresh.paidEnabled = Prefs.paidEnabled();
+            fresh.capCents = Prefs.paidCapCents();
+            return fresh;
+        } catch (Throwable t) {
+            Journal.line("credits: the balance could not be read: " + t.getClass().getSimpleName());
             return null;
         }
-        return s;
     }
 
     /**
@@ -252,6 +227,17 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
         } catch (Throwable t) {
             Journal.line("credits: the ledger could not be replayed: " + t.getClass().getSimpleName());
             return null;
+        }
+    }
+
+    /** The one line a settings screen can show, even when the ledger cannot be read. */
+    public static String describeLine() {
+        try {
+            Credits c = get();
+            if (c == null) return "The credit ledger is not readable, so no request will run";
+            return c.describe();
+        } catch (Throwable t) {
+            return "The credit ledger is not readable, so no request will run";
         }
     }
 

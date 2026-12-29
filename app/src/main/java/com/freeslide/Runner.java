@@ -532,7 +532,20 @@ public final class Runner implements Runnable {
                     hint = "the owner just sent a message. Write one short say line confirming what you will do about it, then continue.\n";
                 }
 
-                msgs.add(new Msg("user", Convo.observation(goal, observation(t0)), shot));
+                // What leaves the phone is scrubbed of anything that looks like a card number, an
+                // identity number or a one-time code, and the picture is not sent at all when the screen
+                // holds one of those. A filter, not a guarantee: see KNOWN_LIMITATIONS.md.
+                String seen = Convo.observation(goal, observation(t0));
+                String clean = Sensitive.scrub(seen);
+                if (!clean.equals(seen)) {
+                    Journal.line("privacy: removed sensitive numbers from the screen text before sending");
+                }
+                byte[] picture = shot;
+                if (picture != null && Sensitive.hasSensitive(seen)) {
+                    Journal.line("privacy: the screenshot was not sent because the screen holds a sensitive number");
+                    picture = null;
+                }
+                msgs.add(new Msg("user", clean, picture));
                 shot = null;
                 Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Prefs.maxSteps());
                 Overlay.showStatus(ctx(), Prefs.maxSteps() > 0 ? "step " + step + " of " + Prefs.maxSteps() : "step " + step);

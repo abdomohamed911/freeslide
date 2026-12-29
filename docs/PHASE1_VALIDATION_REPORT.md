@@ -40,10 +40,10 @@ No release was made, no Phase 2 work started, and no existing test was changed o
 
 | | Count |
 |---|---|
-| Test files | 21 |
-| Java checks | 420 |
-| Structural checks in `test.sh` | 9 |
-| Total assertions | 429 |
+| Test files | 23 |
+| Java checks | 458 |
+| Structural checks in `test.sh` | 19 |
+| Total assertions | 477 |
 | Failures | 0 |
 
 `CreditsTest` alone is 100 checks, up from 53, and 14 of those are threaded. `UsageTest` (11) and
@@ -114,3 +114,46 @@ The classification settled on for each default model, with the source:
 | `gemini-2.5-flash-lite` | Free on the Developer API, in the allowlist, not in the shipped chain | same page |
 | `gemini-carbon`, `gemini-neon` | Not free: the page says no Free tier | same page |
 | anything else | Paid: refused while paid is off, reserved in cents when on | policy in `Prices` |
+
+
+---
+
+## 8. Round 4: billing tier, Live gate, fail-closed load, exact endpoint, privacy
+
+**1. Billing tier, declared not guessed.** `Prices.Tier` is FREE, PAID or UNKNOWN, default UNKNOWN, and
+it is the owner's declaration about his Google project. The app never verifies it and the screen says
+so. It is reset to UNKNOWN whenever the key, the provider or the endpoint changes, and that reset also
+closes an open voice session. The tier is shown at the top of the settings screen with the credits line,
+and tapping it cycles Free, Paid, Unknown.
+
+- FREE: the allowlisted ids on Google's endpoint cost nothing.
+- PAID: every model is priced at paid rates, allowlisted ones included.
+- UNKNOWN: priced as paid, and blocked while paid requests are off.
+
+**2. Prices per model, input and output, with dates.** In micro-dollars so a fraction of a cent is
+carried instead of being rounded up per request. Verified on Google's pricing page on 29 December 2026:
+3.8 Flash and 3.6 Flash are 0.75 in / 3.75 out per million through 31 December 2026 and 1.50 / 7.50 from
+1 January 2027; 3.5 Flash-Lite 0.30 / 2.50; 3.1 Flash-Lite 0.25 / 1.50; 2.5 Flash-Lite 0.10 / 0.40;
+Helium and Hydrogen 1.50 / 7.50. A model with no known price is refused whenever charges are possible.
+
+**3. Live is blocked unless the declared tier is Free**, in one place: `Live.startOnce` before anything
+opens, and again in `resume`. `Prices.liveAllowed` is the single predicate. A tier, key, provider or
+endpoint change calls `Live.closeForPolicyChange`, which stops an open session. No Live cost
+reconciliation in this phase, as instructed.
+
+**4. Fail closed inside the load itself.** `Snapshot.parse` is a plain function that refuses an empty
+snapshot, a missing sentinel, a truncated one, one with no day, and one with a negative allowance. When
+it refuses, the ledger is replayed; when that fails too, `CreditGate` refuses and the app sends nothing.
+A genuine first install still starts.
+
+**5. Exact endpoint.** `Endpoints.isGoogleDeveloperApi` parses the URL: https only, host exactly
+`generativelanguage.googleapis.com`, no user-info, no port other than the default or 443. No contains,
+prefix or suffix matching anywhere the app decides an endpoint is Google's.
+
+**6. Privacy.** Before a key is used, the settings screen states Google's current data-use terms for the
+Free and Paid tiers, in Google's own words: free tier prompts and responses are used to improve its
+products and reviewers may read them; paid tier content is not, except unpaid quota in the EEA,
+Switzerland and the UK; and a project with billing linked is a Paid Service even when the price list
+shows a free tier. `Sensitive.scrub` removes card numbers, Egyptian identity numbers and one-time codes
+from the screen text before it is sent, and a screenshot or a Live frame is withheld entirely when the
+screen holds one of those. Tested in `SensitiveTest`.

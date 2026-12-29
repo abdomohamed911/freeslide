@@ -17,14 +17,14 @@ public class DefaultsTest {
     }
 
     public static void main(String[] a) {
-        check("the default task model is free", Prices.isFree(Defaults.MODEL, API), Defaults.MODEL);
-        check("the default answer model is free", Prices.isFree(Defaults.ANSWER_MODEL, API), Defaults.ANSWER_MODEL);
+        check("the default task model is free", Prices.costsNothing(Defaults.MODEL, API, Prices.Tier.FREE), Defaults.MODEL);
+        check("the default answer model is free", Prices.costsNothing(Defaults.ANSWER_MODEL, API, Prices.Tier.FREE), Defaults.ANSWER_MODEL);
         check("the default answer model is the one he named", "gemini-3.8-flash".equals(Defaults.ANSWER_MODEL),
                 Defaults.ANSWER_MODEL);
         int n = 0;
         for (String m : Defaults.CHAIN) {
             n++;
-            check("chain model " + m + " is free", Prices.isFree(m, API), m);
+            check("chain model " + m + " is free", Prices.costsNothing(m, API, Prices.Tier.FREE), m);
         }
         check("the chain is not empty", n > 0, n + " models");
         check("the default task model is the first of the chain",

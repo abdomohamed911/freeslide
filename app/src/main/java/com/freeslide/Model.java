@@ -64,12 +64,12 @@ public final class Model {
      * the chain is skipped, not fatal.
      */
     public static boolean eligible(String model) {
-        return Routing.eligible(model, Prefs.paidEnabled(), Prefs.baseUrl());
+        return Routing.eligible(model, Prefs.paidEnabled(), Prefs.baseUrl(), Prefs.billingTier());
     }
 
     /** The first model in the list that may run, or "" when none may. */
     public static String firstEligible(List<String> wanted) {
-        return Routing.firstEligible(wanted, Prefs.paidEnabled(), Prefs.baseUrl());
+        return Routing.firstEligible(wanted, Prefs.paidEnabled(), Prefs.baseUrl(), Prefs.billingTier());
     }
 
     /** Every request gets an id of its own, so a retry can never be mistaken for the same request. */
@@ -131,20 +131,27 @@ public final class Model {
         Attempt a = new Attempt();
         String reqId = nextRequestId();
         int estimate = Credits.estimateFor(msgs, 400);
-        int cents = Prices.centsFor(model, estimate * 1000, Prefs.baseUrl());
+        long microUsd = Prices.costMicroUsd(model, estimate * 1000, 0, Prefs.billingTier(),
+                Prefs.baseUrl(), System.currentTimeMillis());
+        if (microUsd < 0) {
+            a.reason = "there is no price for " + model + " in this build, so it was not sent";
+            return a;
+        }
         Credits ledger = CreditStore.get();
         if (ledger == null) {
             a.reason = "the credit ledger is not available, so nothing was sent to the model";
             return a;
         }
-        if (ledger.reserve(reqId, model, what, estimate, cents) != Credits.Result.OK) {
+        if (ledger.reserve(reqId, model, what, estimate, microUsd) != Credits.Result.OK) {
             a.reason = ledger.note();
             Journal.line("credits: " + model + " not called: " + a.reason);
             return a;
         }
         a = once(model, msgs, cb, stream);
         if (a.tokens > 0) {
-            ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Prices.centsFor(model, a.tokens, Prefs.baseUrl()), "provider");
+            long actual = Prices.costMicroUsd(model, a.tokens, 0, Prefs.billingTier(),
+                    Prefs.baseUrl(), System.currentTimeMillis());
+            ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Math.max(0L, actual), "provider");
         } else if (a.zeroUsage || !a.sent) {
             ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
         } else {
@@ -375,7 +382,7 @@ public final class Model {
         if (chain.isEmpty()) {
             // Two different reasons, two different sentences. A paid model that was skipped is not the
             // same as an allowance that is spent, and neither should end the request without saying so.
-            if (Routing.allPaid(wanted, Prefs.paidEnabled(), Prefs.baseUrl())) {
+            if (Routing.allPaid(wanted, Prefs.paidEnabled(), Prefs.baseUrl(), Prefs.billingTier())) {
                 res.error = Routing.reason(Prefs.baseUrl());
                 res.fatal = true;
                 res.paidOff = true;
@@ -422,7 +429,16 @@ public final class Model {
                 int estimate = Credits.estimateFor(msgs, 400);
                 // A paid model is never a zero-cent request: it reserves its estimated cents, and if
                 // paid requests are off the ledger refuses it outright.
-                int cents = Prices.centsFor(model, estimate * 1000, Prefs.baseUrl());
+                long microUsd = Prices.costMicroUsd(model, estimate * 1000, 0, Prefs.billingTier(),
+                        Prefs.baseUrl(), System.currentTimeMillis());
+                if (microUsd < 0) {
+                    // No known price and a request that could be charged: refuse rather than guess.
+                    res.error = "there is no price for " + model + " in this build, so it was not sent while charges are possible";
+                    res.text = res.error;
+                    res.fatal = true;
+                    Journal.line("model: " + res.error);
+                    return res;
+                }
                 Credits ledger = CreditStore.get();
                 if (ledger == null) {
                     // No ledger means no proof of what was spent. The request is refused rather than
@@ -433,7 +449,7 @@ public final class Model {
                     Journal.line("credits: " + model + " not called: " + res.error);
                     return res;
                 }
-                Credits.Result cr = ledger.reserve(reqId, model, "model call", estimate, cents);
+                Credits.Result cr = ledger.reserve(reqId, model, "model call", estimate, microUsd);
                 if (cr != Credits.Result.OK) {
                     res.error = ledger.note();
                     res.text = res.error;
@@ -450,7 +466,9 @@ public final class Model {
                 // settled at its estimate and left pending, because handing back money the provider may
                 // have taken is as wrong as inventing a charge.
                 if (a.tokens > 0) {
-                    ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Prices.centsFor(model, a.tokens, Prefs.baseUrl()), "provider");
+                    long actual = Prices.costMicroUsd(model, a.tokens, 0, Prefs.billingTier(),
+                            Prefs.baseUrl(), System.currentTimeMillis());
+                    ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Math.max(0L, actual), "provider");
                 } else if (a.zeroUsage || !a.sent) {
                     ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
                 } else {

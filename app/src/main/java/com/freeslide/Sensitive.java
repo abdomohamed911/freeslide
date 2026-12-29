@@ -69,6 +69,54 @@ public final class Sensitive {
         return Kind.NONE;
     }
 
+    /**
+     * The text with anything that looks like a card number, an identity number or a one-time code taken
+     * out, for the things that leave the phone: the screen text sent to the model, a transcript, a page.
+     *
+     * This is a filter, not a guarantee. It finds numbers, so it cannot see a name, an address, a
+     * photograph of a document, or a secret written in words. It is the app's own rule, and the report
+     * says plainly what it cannot do.
+     */
+    public static String scrub(String text) {
+        if (text == null || text.isEmpty()) return text;
+        StringBuilder out = new StringBuilder(text.length());
+        StringBuilder run = new StringBuilder();
+        for (int i = 0; i <= text.length(); i++) {
+            char c = i < text.length() ? text.charAt(i) : ' ';
+            boolean numeric = (c >= '0' && c <= '9') || ((c == ' ' || c == '-' || c == '.') && run.length() > 0);
+            if (numeric && i < text.length()) {
+                run.append(c);
+                continue;
+            }
+            if (run.length() > 0) {
+                String token = run.toString();
+                String d = digits(token);
+                Kind k = Kind.NONE;
+                if (d.length() >= 13 && d.length() <= 19 && luhn(d)) k = Kind.CARD;
+                else if (d.length() == 14 && (d.startsWith("2") || d.startsWith("3"))) k = Kind.ID;
+                else if (d.length() >= 6 && d.length() <= 8 && token.trim().length() == d.length()
+                        && (d.startsWith("0") || token.trim().length() <= 6)) k = Kind.CODE;
+                // The separators at the end of the run belong to the sentence, not to the number.
+                int tail = 0;
+                for (int j = token.length() - 1; j >= 0; j--) {
+                    char t = token.charAt(j);
+                    if (t == ' ' || t == '-' || t == '.') tail++;
+                    else break;
+                }
+                out.append(k == Kind.NONE ? token : "[" + k.name().toLowerCase() + " removed]"
+                        + token.substring(token.length() - tail));
+                run.setLength(0);
+            }
+            if (i < text.length()) out.append(c);
+        }
+        return out.toString();
+    }
+
+    /** True when the text holds anything the scrubber would remove. */
+    public static boolean hasSensitive(String text) {
+        return text != null && !text.equals(scrub(text));
+    }
+
     /** The sentence the owner sees, and the log keeps. */
     public static String why(Kind k) {
         switch (k) {

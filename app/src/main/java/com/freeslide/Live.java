@@ -139,6 +139,15 @@ public final class Live {
             Journal.line("live: " + problem);
             return false;
         }
+        // One gate, before anything opens: voice runs only on a project the owner has declared Free.
+        // Unknown is not free, and a paid project cannot be reconciled in this phase, so it is refused.
+        if (!Prices.liveAllowed(Prefs.billingTier())) {
+            problem = Prefs.billingTier() == Prices.Tier.PAID
+                    ? "Voice is off on a paid project: this build cannot account for Live minutes. Declare the project Free in settings to use voice."
+                    : "Voice is off until you say which project this key belongs to. Set the billing tier to Free in settings.";
+            Journal.line("live: blocked, " + Prefs.billingTier() + " tier: " + problem);
+            return false;
+        }
         if (!Quota.hasRoom("gemini-live-1")) {
             problem = "Voice has used its " + Quota.LIVE_PER_DAY
                     + " free sessions today. It resets at midnight Pacific time.";
@@ -307,6 +316,11 @@ public final class Live {
     /** Rebuild the socket on the resumption handle, twice at most in one call. */
     private static synchronized void resume(String why) {
         if (resuming || !active) return;
+        if (!Prices.liveAllowed(Prefs.billingTier())) {
+            Journal.line("live: not resuming, the billing tier is " + Prefs.billingTier());
+            stop();
+            return;
+        }
         if (resumesThisCall >= 2) {
             Journal.line("live: " + why + "; two resumes already in this call, so it is left as it is");
             return;
@@ -337,6 +351,18 @@ public final class Live {
         } finally {
             resuming = false;
         }
+    }
+
+    /**
+     * Close an open session because the thing it was authorised on changed.
+     *
+     * Called when the billing tier, the key, the provider or the endpoint changes: the session was
+     * opened under one declaration and must not keep running under another.
+     */
+    public static void closeForPolicyChange(String why) {
+        if (!active) return;
+        Journal.line("live: closing the session because " + why);
+        stop();
     }
 
     public static void stop() {
@@ -583,7 +609,7 @@ public final class Live {
                 if (s != null) {
                     // Cut by element count, with a line saying what was left out, instead of cutting the
                     // text at 1,800 characters and leaving the model numbers it cannot see.
-                    screen = s.dumpForVoice(60);
+                    screen = Sensitive.scrub(s.dumpForVoice(60));
                 }
             } catch (Throwable ignored) {
             }
@@ -807,6 +833,11 @@ public final class Live {
                 Screen s = Screen.I;
                 if (s != null && ready) {
                     byte[] jpg = s.screenshotJpeg(480, 45, false);
+                    if (jpg != null && jpg.length > 0 && Sensitive.hasSensitive(s.dumpForVoice(40))) {
+                        // The frame would carry a card number or a code off the phone; it is not sent.
+                        Journal.line("privacy: a Live frame was withheld because the screen holds a sensitive number");
+                        jpg = null;
+                    }
                     if (jpg != null && jpg.length > 0) {
                         try {
                             JSONObject o = new JSONObject();

@@ -3,7 +3,7 @@
 Every automated check that covers the credit ledger, what it proves, and the counts. Run with
 `bash test.sh` on the machine that builds the app; no phone and no emulator involved.
 
-Result: **429 assertions, 0 failures.** 21 test files, 420 Java checks, plus 9 structural checks in
+Result: **477 assertions, 0 failures.** 23 test files, 458 Java checks, plus 19 structural checks in
 `test.sh` itself.
 
 ---
@@ -35,9 +35,11 @@ Result: **429 assertions, 0 failures.** 21 test files, 420 Java checks, plus 9 s
 | RoutingTest | 11 |
 | DefaultsTest | 10 |
 | CreditGateTest | 9 |
-| **Java total** | **420** |
-| Structural (`test.sh`) | 9 |
-| **Total** | **429** |
+| EndpointsTest | 16 |
+| SnapshotTest | 12 |
+| **Java total** | **458** |
+| Structural (`test.sh`) | 19 |
+| **Total** | **477** |
 
 ## 2. CreditsTest: what each group proves
 

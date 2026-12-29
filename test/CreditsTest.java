@@ -199,13 +199,13 @@ public class CreditsTest {
             Credits k = new Credits(new Credits.State(), c, b);
             check("paid is off by default", !k.paidEnabled());
             check("a paid request is refused while paid is off",
-                    k.reserve("p1", "m", "step", 1, 25) == Credits.Result.PAID_OFF);
+                    k.reserve("p1", "m", "step", 1, 25 * 10_000L) == Credits.Result.PAID_OFF);
             k.setPaid(true);
             check("a paid request inside the cap is accepted",
-                    k.reserve("p2", "m", "step", 1, 200) == Credits.Result.OK);
+                    k.reserve("p2", "m", "step", 1, 200 * 10_000L) == Credits.Result.OK);
             check("a paid request that would pass the cap is refused",
-                    k.reserve("p3", "m", "step", 1, 400) == Credits.Result.OVER_CAP);
-            k.settle("p2", 1, 200, "provider");
+                    k.reserve("p3", "m", "step", 1, 400 * 10_000L) == Credits.Result.OVER_CAP);
+            k.settle("p2", 1, 200 * 10_000L, "provider");
             check("the paid spend is counted", k.paidLeftCents() == 300, "left " + k.paidLeftCents());
             check("a free model costs no credits",
                     k.reserve("f1", "free-model", "step", 0, 0) == Credits.Result.OK);
@@ -213,7 +213,7 @@ public class CreditsTest {
             k.settle("f1", 0, 0, "provider");
             check("a free model leaves the balance alone", k.leftToday() == before, "left " + k.leftToday());
             check("a paid request is refused at the cap even with credits left",
-                    k.reserve("p4", "m", "step", 1, 301) == Credits.Result.OVER_CAP);
+                    k.reserve("p4", "m", "step", 1, 301 * 10_000L) == Credits.Result.OVER_CAP);
         }
 
         // 11. The allowance is a setting, and running out says so plainly.
@@ -236,8 +236,8 @@ public class CreditsTest {
             Credits k = new Credits(new Credits.State(), c, new Book());
             k.setAllowance(1000);
             k.setPaid(true);
-            k.reserve("a", "m", "step", 10, 140);
-            k.settle("a", 10, 140, "provider");
+            k.reserve("a", "m", "step", 10, 140 * 10_000L);
+            k.settle("a", 10, 140 * 10_000L, "provider");
             String line = k.describe();
             check("the line says what is left today", line.contains("Credits 990 of 1000 left today"), line);
             check("the line says when it resets", line.contains("00:00 Cairo"), line);
@@ -405,7 +405,7 @@ public class CreditsTest {
                     replayed.dayKey + " vs " + k.state().dayKey);
             check("the replay gets the same spend", replayed.spentToday == k.spentToday(),
                     replayed.spentToday + " vs " + k.spentToday());
-            check("the replay gets the same paid spend", replayed.paidCents == k.state().paidCents);
+            check("the replay gets the same paid spend", replayed.paidMicroUsd == k.state().paidMicroUsd);
             check("a torn ledger line is skipped, not counted", Credits.replay(java.util.Arrays.asList(
                     b.lines.get(0), "{\"kind\":\"settle\",\"credits\":")).spentToday == 0);
         }

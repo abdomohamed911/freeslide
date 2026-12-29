@@ -119,3 +119,22 @@ Three things follow, and the app can only do the first two:
    state for that project (AI Studio shows the project and whether it is on the free tier); or open the
    Google Cloud console for the same project and check that no billing account is linked. If a billing
    account is linked, either unlink it or turn paid on in the app so the spend is counted and capped.
+
+
+## 9. Round 4 limits, stated plainly
+
+- **The billing tier is a declaration.** The app cannot see whether his project has billing linked, so
+  it asks, defaults to Unknown, and treats Unknown as paid. If he declares Free and the project is
+  actually billed, the ledger will show those requests as free.
+- **Privacy filtering is a number filter.** `Sensitive.scrub` finds card numbers, Egyptian identity
+  numbers and one-time codes. It cannot see a name, an address, a photograph of a document, a password
+  written in words, or a secret in a language it does not pattern-match. Screenshots are withheld when a
+  sensitive number is on screen, but a screen full of private text without such a number is still sent.
+- **Encryption protects the files on the phone, nothing else.** Once a request leaves the phone, what
+  happens to it is governed by Google's terms, which the settings screen now states.
+- **Voice is off unless the tier is Free.** On a paid or unknown tier the voice button refuses with a
+  sentence. There is no Live cost reconciliation in this phase.
+- **A price the app does not know is refused, not guessed.** Only the seven allowlisted Gemini ids have
+  prices in this build. Any other model is refused whenever charges are possible, even with paid on.
+- **The price table is dated.** It was read on 29 December 2026 and carries the 1 January 2027 change for
+  3.8 and 3.6 Flash. A later change by Google is not in the build until the table is updated.

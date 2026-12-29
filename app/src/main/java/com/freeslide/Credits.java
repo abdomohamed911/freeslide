@@ -44,8 +44,8 @@ public final class Credits {
         public int spentToday = 0;
         public int reservedToday = 0;
         public String monthKey = "";
-        public int paidCents = 0;
-        public int paidReservedCents = 0;
+        public long paidMicroUsd = 0;
+        public long paidReservedMicroUsd = 0;
         public long lastSeenMs = 0;
         public int allowance = 1000;
         public boolean paidEnabled = false;
@@ -68,15 +68,15 @@ public final class Credits {
         final String model;
         final String operation;
         final int credits;
-        final int cents;
+        final long microUsd;
         final long atMs;
 
-        Reservation(String id, String model, String operation, int credits, int cents, long atMs) {
+        Reservation(String id, String model, String operation, int credits, long microUsd, long atMs) {
             this.id = id;
             this.model = model;
             this.operation = operation;
             this.credits = credits;
-            this.cents = cents;
+            this.microUsd = microUsd;
             this.atMs = atMs;
         }
     }
@@ -94,7 +94,7 @@ public final class Credits {
     private final LinkedHashSet<String> done = new LinkedHashSet<>();
     /** What each settled request was charged, so a pending one can be corrected later. */
     private final LinkedHashMap<String, Integer> settledCredits = new LinkedHashMap<>();
-    private final LinkedHashMap<String, Integer> settledCents = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Long> settledMicroUsd = new LinkedHashMap<>();
     /** Requests settled at their estimate because the provider never said what it used. */
     private final LinkedHashSet<String> pending = new LinkedHashSet<>();
     private long txSeq = 0;
@@ -112,7 +112,7 @@ public final class Credits {
             try {
                 pending.add(p[0]);
                 settledCredits.put(p[0], Integer.parseInt(p[1]));
-                settledCents.put(p[0], Integer.parseInt(p[2]));
+                settledMicroUsd.put(p[0], Long.parseLong(p[2]));
             } catch (Throwable ignored) {
             }
         }
@@ -123,7 +123,7 @@ public final class Credits {
     }
 
     private static String encode(Reservation r) {
-        return r.id + "|" + r.model + "|" + r.operation + "|" + r.credits + "|" + r.cents + "|" + r.atMs;
+        return r.id + "|" + r.model + "|" + r.operation + "|" + r.credits + "|" + r.microUsd + "|" + r.atMs;
     }
 
     private static Reservation decode(String enc) {
@@ -131,7 +131,7 @@ public final class Credits {
         String[] p = enc.split("\\|", -1);
         if (p.length < 6) return null;
         try {
-            return new Reservation(p[0], p[1], p[2], Integer.parseInt(p[3]), Integer.parseInt(p[4]),
+            return new Reservation(p[0], p[1], p[2], Integer.parseInt(p[3]), Long.parseLong(p[4]),
                     Long.parseLong(p[5]));
         } catch (Throwable t) {
             return null;
@@ -209,11 +209,11 @@ public final class Credits {
         if (s.monthKey.isEmpty()) {
             s.monthKey = month;
         } else if (!month.equals(s.monthKey) && month.compareTo(s.monthKey) > 0) {
-            ledger.append(line("month_closed", "", "", 0, s.paidCents, "local",
-                    s.monthKey + " closed with " + s.paidCents + " cents of " + s.capCents + " spent"));
+            ledger.append(line("month_closed", "", "", 0, s.paidMicroUsd, "local",
+                    s.monthKey + " closed with " + s.paidMicroUsd + " cents of " + s.capCents + " spent"));
             s.monthKey = month;
-            s.paidCents = 0;
-            s.paidReservedCents = 0;
+            s.paidMicroUsd = 0;
+            s.paidReservedMicroUsd = 0;
         }
         s.lastSeenMs = now;
     }
@@ -226,7 +226,7 @@ public final class Credits {
      * @param credits what the request is expected to cost in credits, 0 for a free model
      * @param cents   what it is expected to cost in cents, 0 unless it is a paid request
      */
-    public synchronized Result reserve(String id, String model, String operation, int credits, int cents) {
+    public synchronized Result reserve(String id, String model, String operation, int credits, long microUsd) {
         if (id == null || id.trim().isEmpty()) {
             note = "a request with no id was refused, because it could not be settled later";
             return Result.BAD_ID;
@@ -234,36 +234,38 @@ public final class Credits {
         tick();
         if (open.containsKey(id) || done.contains(id)) {
             note = "request " + id + " was already reserved or settled, so it was not reserved again";
-            ledger.append(line("reserve_refused", id, model, credits, cents, "local", note));
+            ledger.append(line("reserve_refused", id, model, credits, microUsd, "local", note));
             return Result.DUPLICATE;
         }
         int ask = Math.max(0, credits);
         if (s.spentToday + s.reservedToday + ask > s.allowance) {
             note = "the daily allowance is spent: " + leftToday() + " of " + s.allowance
                     + " credits left and this needs " + ask;
-            ledger.append(line("reserve_refused", id, model, ask, cents, "local", note));
+            ledger.append(line("reserve_refused", id, model, ask, microUsd, "local", note));
             return Result.NO_CREDITS;
         }
-        int centsAsk = Math.max(0, cents);
-        if (centsAsk > 0) {
+        long microAsk = Math.max(0, microUsd);
+        if (microAsk > 0) {
             if (!s.paidEnabled) {
                 note = "paid requests are switched off, so nothing was spent";
-                ledger.append(line("reserve_refused", id, model, ask, centsAsk, "local", note));
+                ledger.append(line("reserve_refused", id, model, ask, microAsk, "local", note));
                 return Result.PAID_OFF;
             }
-            if (s.paidCents + s.paidReservedCents + centsAsk > s.capCents) {
-                note = "the monthly cap would be passed: " + (s.capCents - s.paidCents) + " cents left and this needs " + centsAsk;
-                ledger.append(line("reserve_refused", id, model, ask, centsAsk, "local", note));
+            long capMicro = s.capCents * 10_000L;
+            if (s.paidMicroUsd + s.paidReservedMicroUsd + microAsk > capMicro) {
+                note = "the monthly cap would be passed: " + Prices.dollars(capMicro - s.paidMicroUsd - s.paidReservedMicroUsd)
+                        + " dollars left and this needs " + Prices.dollars(microAsk);
+                ledger.append(line("reserve_refused", id, model, ask, microAsk, "local", note));
                 return Result.OVER_CAP;
             }
         }
         Reservation made = new Reservation(id, model == null ? "" : model, operation == null ? "" : operation,
-                ask, centsAsk, clock.nowMs());
+                ask, microAsk, clock.nowMs());
         open.put(id, made);
         hold(made);
         s.reservedToday += ask;
-        s.paidReservedCents += centsAsk;
-        ledger.append(line("reserve", id, model, ask, centsAsk, "estimate",
+        s.paidReservedMicroUsd += microAsk;
+        ledger.append(line("reserve", id, model, ask, microAsk, "estimate",
                 operation == null ? "" : operation));
         note = "reserved " + ask + " credits for " + (operation == null ? "a request" : operation);
         return Result.OK;
@@ -275,29 +277,29 @@ public final class Credits {
      * source is "provider" when the provider reported usage, "estimated" when it did not, and the
      * ledger keeps that word so no estimate is ever read as a bill.
      */
-    public synchronized Result settle(String id, int actualCredits, int actualCents, String source) {
+    public synchronized Result settle(String id, int actualCredits, long actualMicroUsd, String source) {
         if (id == null || id.trim().isEmpty()) return Result.BAD_ID;
         tick();
         if (done.contains(id)) {
             note = "request " + id + " was already settled, so the second settlement was refused";
-            ledger.append(line("settle_refused", id, "", actualCredits, actualCents, "local", note));
+            ledger.append(line("settle_refused", id, "", actualCredits, actualMicroUsd, "local", note));
             return Result.ALREADY_SETTLED;
         }
         Reservation r = open.remove(id);
         release(id);
         if (r == null) {
             note = "a settlement arrived for " + id + ", which was never reserved";
-            ledger.append(line("settle_refused", id, "", actualCredits, actualCents, "local", note));
+            ledger.append(line("settle_refused", id, "", actualCredits, actualMicroUsd, "local", note));
             return Result.NO_RESERVATION;
         }
         int actual = Math.max(0, actualCredits);
-        int cents = Math.max(0, actualCents);
+        long microUsd = Math.max(0, actualMicroUsd);
         s.reservedToday -= r.credits;
         if (s.reservedToday < 0) s.reservedToday = 0;
-        s.paidReservedCents -= r.cents;
-        if (s.paidReservedCents < 0) s.paidReservedCents = 0;
+        s.paidReservedMicroUsd -= r.microUsd;
+        if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
         s.spentToday += actual;
-        s.paidCents += cents;
+        s.paidMicroUsd += microUsd;
         done.add(id);
         if (done.size() > 500) {
             java.util.Iterator<String> it = done.iterator();
@@ -306,14 +308,14 @@ public final class Credits {
         }
         String why = source == null || source.isEmpty() ? "estimated" : source;
         settledCredits.put(id, actual);
-        settledCents.put(id, cents);
+        settledMicroUsd.put(id, microUsd);
         if ("unconfirmed".equals(why)) {
             pending.add(id);
             s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
-            s.pending.add(id + "|" + actual + "|" + cents);
+            s.pending.add(id + "|" + actual + "|" + microUsd);
         }
         String status = "unconfirmed".equals(why) ? "pending" : ("provider".equals(why) ? "confirmed" : "estimated");
-        ledger.append(line("settle", id, r.model, actual, cents, why,
+        ledger.append(line("settle", id, r.model, actual, microUsd, why,
                 (actual == r.credits ? "as reserved" : (actual > r.credits ? "over the estimate by " + (actual - r.credits)
                         : "under the estimate by " + (r.credits - actual))), 0, status, id));
         note = "settled " + actual + " credits (" + why + ")";
@@ -335,10 +337,10 @@ public final class Credits {
             if (pending.contains(id) || done.contains(id)) return Result.ALREADY_SETTLED;
             return Result.NO_RESERVATION;
         }
-        Result res = settle(id, r.credits, r.cents, "unconfirmed");
+        Result res = settle(id, r.credits, r.microUsd, "unconfirmed");
         if (res == Result.OK) {
             note = "settled at the estimate and left pending: " + (why == null ? "the provider said nothing" : why);
-            ledger.append(line("pending", id, r.model, r.credits, r.cents, "unconfirmed", note, 0, "pending", id));
+            ledger.append(line("pending", id, r.model, r.credits, r.microUsd, "unconfirmed", note, 0, "pending", id));
         }
         return res;
     }
@@ -349,25 +351,25 @@ public final class Credits {
      * The difference is applied once. A second resolution of the same id is refused, so a replay cannot
      * move the balance twice.
      */
-    public synchronized Result resolve(String id, int actualCredits, int actualCents, String source) {
+    public synchronized Result resolve(String id, int actualCredits, int actualMicroUsd, String source) {
         if (id == null || id.trim().isEmpty()) return Result.BAD_ID;
         tick();
         if (!pending.contains(id)) {
             note = "nothing is pending for " + id + ", so there was nothing to resolve";
-            ledger.append(line("resolve_refused", id, "", actualCredits, actualCents, "local", note));
+            ledger.append(line("resolve_refused", id, "", actualCredits, actualMicroUsd, "local", note));
             return done.contains(id) ? Result.ALREADY_SETTLED : Result.NO_RESERVATION;
         }
         int was = settledCredits.containsKey(id) ? settledCredits.get(id) : 0;
-        int wasCents = settledCents.containsKey(id) ? settledCents.get(id) : 0;
+        long wasMicro = settledMicroUsd.containsKey(id) ? settledMicroUsd.get(id) : 0L;
         int delta = Math.max(0, actualCredits) - was;
-        int deltaCents = Math.max(0, actualCents) - wasCents;
+        long deltaMicro = Math.max(0, actualMicroUsd) - wasMicro;
         s.spentToday += delta;
-        s.paidCents += deltaCents;
+        s.paidMicroUsd += deltaMicro;
         settledCredits.put(id, Math.max(0, actualCredits));
-        settledCents.put(id, Math.max(0, actualCents));
+        settledMicroUsd.put(id, Math.max(0L, actualMicroUsd));
         pending.remove(id);
         s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
-        ledger.append(line("resolve", id, "", delta, deltaCents, source == null ? "provider" : source,
+        ledger.append(line("resolve", id, "", delta, deltaMicro, source == null ? "provider" : source,
                 "was " + was + ", now " + Math.max(0, actualCredits), 0, "confirmed", id));
         note = "resolved " + id + " at " + Math.max(0, actualCredits) + " credits";
         return Result.OK;
@@ -388,8 +390,8 @@ public final class Credits {
         if (r == null) return Result.NO_RESERVATION;
         s.reservedToday -= r.credits;
         if (s.reservedToday < 0) s.reservedToday = 0;
-        s.paidReservedCents -= r.cents;
-        if (s.paidReservedCents < 0) s.paidReservedCents = 0;
+        s.paidReservedMicroUsd -= r.microUsd;
+        if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
         done.add(id);
         ledger.append(line("refund", id, r.model, 0, 0, "none",
                 reason == null ? "nothing ran" : reason, 0, "refunded", id));
@@ -414,9 +416,9 @@ public final class Credits {
         for (String id : stale) {
             Reservation r = open.get(id);
             if (r == null) continue;
-            settle(id, r.credits, r.cents, "unconfirmed");
+            settle(id, r.credits, r.microUsd, "unconfirmed");
             note = "recovered an unfinished request (" + id + ") at its estimate, marked unconfirmed";
-            ledger.append(line("recovered", id, r.model, r.credits, r.cents, "unconfirmed", note, 0, "pending", id));
+            ledger.append(line("recovered", id, r.model, r.credits, r.microUsd, "unconfirmed", note, 0, "pending", id));
         }
         return stale.size();
     }
@@ -476,16 +478,16 @@ public final class Credits {
 
     public synchronized void setPaid(boolean on) {
         s.paidEnabled = on;
-        ledger.append(line("paid_switched", "", "", 0, 0, "local", on ? "paid requests allowed" : "paid requests switched off"));
+        ledger.append(line("paid_switched", "", "", 0, 0L, "local", on ? "paid requests allowed" : "paid requests switched off"));
     }
 
     public synchronized boolean paidEnabled() {
         return s.paidEnabled;
     }
 
-    public synchronized void setCapCents(int cents) {
-        s.capCents = clampCap(cents);
-        ledger.append(line("cap_changed", "", "", 0, s.capCents, "local", "the monthly cap is now " + s.capCents + " cents"));
+    public synchronized void setCapCents(int capCents) {
+        s.capCents = clampCap(capCents);
+        ledger.append(line("cap_changed", "", "", 0, s.capCents * 10_000L, "local", "the monthly cap is now " + s.capCents + " cents"));
     }
 
     public synchronized int leftToday() {
@@ -500,7 +502,9 @@ public final class Credits {
 
     public synchronized int paidLeftCents() {
         tick();
-        return Math.max(0, s.capCents - s.paidCents - s.paidReservedCents);
+        long capMicro = s.capCents * 10_000L;
+        long left = capMicro - s.paidMicroUsd - s.paidReservedMicroUsd;
+        return (int) Math.max(0L, left / 10_000L);
     }
 
     public synchronized int openCount() {
@@ -510,9 +514,10 @@ public final class Credits {
     /** The one line the owner reads, always the same shape. */
     public synchronized String describe() {
         tick();
+        long capMicro = s.capCents * 10_000L;
         return "Credits " + leftToday() + " of " + s.allowance + " left today, resets 00:00 Cairo"
-                + " · Paid " + (s.paidEnabled ? (s.paidCents / 100) + "." + String.format(Locale.US, "%02d", s.paidCents % 100)
-                + " of " + (s.capCents / 100) + "." + String.format(Locale.US, "%02d", s.capCents % 100) + " dollars this month"
+                + " · Paid " + (s.paidEnabled
+                ? Prices.dollars(s.paidMicroUsd) + " of " + Prices.dollars(capMicro) + " dollars this month"
                 : "off");
     }
 
@@ -540,7 +545,7 @@ public final class Credits {
         java.util.LinkedHashMap<String, Integer> held = new java.util.LinkedHashMap<>();
         String day = "";
         int spent = 0;
-        int paid = 0;
+        long paid = 0;
         long last = 0;
         if (lines != null) {
             for (String l : lines) {
@@ -554,7 +559,7 @@ public final class Credits {
                 }
                 String kind = field(l, "kind");
                 int credits = number(l, "credits");
-                int cents = number(l, "cents");
+                long microUsd = numberLong(l, "microUsd");
                 String id = field(l, "id");
                 long at = number(l, "at");
                 if (at > last) last = at;
@@ -563,14 +568,14 @@ public final class Credits {
                     if (id != null) {
                         held.put(id, credits);
                         s.held.add(id + "|" + nz(field(l, "model")) + "|" + "" + "|" + credits + "|"
-                                + cents + "|" + at);
+                                + microUsd + "|" + at);
                     }
                 } else if (kind.equals("settle")) {
                     spent += credits;
-                    paid += cents;
+                    paid += microUsd;
                     if (id != null && "unconfirmed".equals(field(l, "source"))) {
                         s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
-                        s.pending.add(id + "|" + credits + "|" + cents);
+                        s.pending.add(id + "|" + credits + "|" + microUsd);
                     }
                     if (id != null) {
                         held.remove(id);
@@ -578,12 +583,12 @@ public final class Credits {
                     }
                 } else if (kind.equals("resolve")) {
                     spent += credits;
-                    paid += cents;
+                    paid += microUsd;
                     if (id != null) s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
                 } else if (kind.equals("recovered")) {
                     // A marker, not a charge: the settle line that came with it already counted it.
                     if (id != null && !hasPending(s, id)) {
-                        s.pending.add(id + "|" + credits + "|" + cents);
+                        s.pending.add(id + "|" + credits + "|" + microUsd);
                     }
                 } else if (kind.equals("refund")) {
                     if (id != null) {
@@ -597,7 +602,7 @@ public final class Credits {
         }
         s.dayKey = day;
         s.spentToday = Math.max(0, spent);
-        s.paidCents = Math.max(0, paid);
+        s.paidMicroUsd = Math.max(0L, paid);
         int reserved = 0;
         for (Integer v : held.values()) reserved += v == null ? 0 : v;
         s.reservedToday = reserved;
@@ -634,6 +639,29 @@ public final class Credits {
         return sb.toString();
     }
 
+    /** The numeric value of a field that can be large, such as micro-dollars. */
+    static long numberLong(String json, String name) {
+        String key = "\"" + name + "\":";
+        int i = json.indexOf(key);
+        if (i < 0) return 0;
+        int j = i + key.length();
+        StringBuilder sb = new StringBuilder();
+        while (j < json.length()) {
+            char c = json.charAt(j);
+            if (c == '-' || (c >= '0' && c <= '9')) {
+                sb.append(c);
+                j++;
+            } else {
+                break;
+            }
+        }
+        try {
+            return Long.parseLong(sb.toString());
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     /** The numeric value of a field in one of our own ledger lines, 0 when it is not there. */
     static int number(String json, String name) {
         String key = "\"" + name + "\":";
@@ -659,8 +687,8 @@ public final class Credits {
 
     // ------------------------------------------------------------------ the ledger line
 
-    private String line(String kind, String id, String model, int credits, int cents, String source, String why) {
-        return line(kind, id, model, credits, cents, source, why, 0, "", id);
+    private String line(String kind, String id, String model, int credits, long microUsd, String source, String why) {
+        return line(kind, id, model, credits, microUsd, source, why, 0, "", id);
     }
 
     /**
@@ -671,7 +699,7 @@ public final class Credits {
      * reservation it belongs to, its status, and the token count when the provider gave one. Never the
      * prompt text and never a key.
      */
-    private String line(String kind, String id, String model, int credits, int cents, String source,
+    private String line(String kind, String id, String model, int credits, long microUsd, String source,
                         String why, int tokens, String status, String reservation) {
         StringBuilder sb = new StringBuilder("{");
         sb.append("\"tx\":\"").append(kind).append('-').append(clock.nowMs()).append('-').append(++txSeq).append("\"");
@@ -685,7 +713,7 @@ public final class Credits {
         if (model != null && !model.isEmpty()) sb.append(",\"model\":\"").append(escape(model)).append("\"");
         sb.append(",\"provider\":\"").append(escape(providerOf(model))).append("\"");
         sb.append(",\"credits\":").append(credits);
-        sb.append(",\"cents\":").append(cents);
+        sb.append(",\"microUsd\":").append(microUsd);
         if (tokens > 0) sb.append(",\"tokens\":").append(tokens);
         if (source != null && !source.isEmpty()) sb.append(",\"source\":\"").append(source).append("\"");
         if (status != null && !status.isEmpty()) sb.append(",\"status\":\"").append(status).append("\"");

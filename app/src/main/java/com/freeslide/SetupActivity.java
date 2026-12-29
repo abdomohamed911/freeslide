@@ -260,6 +260,30 @@ public class SetupActivity extends Activity {
     private void build() {
         rows.removeAllViews();
 
+        // The billing tier, and the credits, at the top where he can see them. The app cannot see
+        // whether his Google project has billing linked, so it asks, and it says so plainly.
+        Prices.Tier tier = Prefs.billingTier();
+        String tierWords = tier == Prices.Tier.FREE ? "Free: allowlisted models cost nothing"
+                : (tier == Prices.Tier.PAID ? "Paid: every model is charged, and the monthly cap applies"
+                : "Unknown: priced as paid, and paid requests are off until you say otherwise");
+        row("Billing tier",
+                tierWords + ". " + CreditStore.describeLine(),
+                tier == Prices.Tier.FREE ? "Say paid" : (tier == Prices.Tier.PAID ? "Say unknown" : "Say free"),
+                () -> {
+                    Prices.Tier now = Prefs.billingTier();
+                    Prefs.setBillingTier(now == Prices.Tier.FREE ? Prices.Tier.PAID
+                            : (now == Prices.Tier.PAID ? Prices.Tier.UNKNOWN : Prices.Tier.FREE));
+                    build();
+                },
+                tier == Prices.Tier.FREE);
+
+        // Before a key is used, what Google does with what is sent. This is a disclosure, not advice.
+        row("What Google does with what is sent",
+                "Free tier: Google says prompts and responses are used to improve its products, and reviewers may read them."
+                        + " Paid tier: they are not used to improve products, except for unpaid quota in the EEA, Switzerland and the UK."
+                        + " A project with billing linked is a Paid Service under Google's terms even when the price list shows a free tier.",
+                null, null, true);
+
         boolean screen = Setup.screenOn(this) && Screen.I != null;
         row("Screen control",
                 screen ? "on. The app can read the screen and tap"

@@ -76,6 +76,7 @@ public final class Prefs {
 
     /** Switching provider also moves the model and the key, so a stale one cannot be used by accident. */
     public static void setProvider(String v) {
+        resetTier("the provider changed");
         String from = provider();
         String to = v == null ? PROVIDER_GEMINI : v.trim();
         p().edit().putString("provider", to).apply();
@@ -103,6 +104,7 @@ public final class Prefs {
     }
 
     public static void setBaseUrl(String v) {
+        resetTier("the endpoint changed");
         p().edit().putString("base_url", v.trim()).apply();
     }
 
@@ -276,6 +278,7 @@ public final class Prefs {
     }
 
     public static String rotateAiKey() {
+        resetTier("the key changed");
         String k = freshToken();
         p().edit().putString("ai_key", k).apply();
         return k;
@@ -297,6 +300,36 @@ public final class Prefs {
 
     public static void setRelayKey(String v) {
         p().edit().putString("relay_key", v.trim()).apply();
+    }
+
+    /**
+     * What the owner says about his Google project: Free, Paid or Unknown.
+     *
+     * The app cannot see whether a billing account is linked to the project, and must not pretend to.
+     * Unknown is the default, and unknown is priced as paid. It is reset to Unknown whenever the key,
+     * the provider or the endpoint changes, because a declaration is about one project on one endpoint.
+     */
+    public static Prices.Tier billingTier() {
+        String v = p().getString("billing_tier", "unknown");
+        if ("free".equals(v)) return Prices.Tier.FREE;
+        if ("paid".equals(v)) return Prices.Tier.PAID;
+        return Prices.Tier.UNKNOWN;
+    }
+
+    public static void setBillingTier(Prices.Tier tier) {
+        String v = tier == Prices.Tier.FREE ? "free" : (tier == Prices.Tier.PAID ? "paid" : "unknown");
+        p().edit().putString("billing_tier", v).apply();
+        Journal.line("billing tier declared " + v);
+        Live.closeForPolicyChange("the billing tier changed to " + v);
+    }
+
+    /** A declaration belongs to one key, one provider and one endpoint. Changing any of them voids it. */
+    private static void resetTier(String why) {
+        if (!"unknown".equals(p().getString("billing_tier", "unknown"))) {
+            p().edit().putString("billing_tier", "unknown").apply();
+            Journal.line("billing tier reset to unknown because " + why);
+            Live.closeForPolicyChange(why);
+        }
     }
 
     /** How many free credits a day, and the paid budget. His to set; the defaults are the plan's. */
