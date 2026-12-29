@@ -182,9 +182,22 @@ public final class Live {
         Journal.line("live: setup sent, waiting for the server to accept it");
 
         // The session is only usable once the server has accepted the setup.
-        long until = System.currentTimeMillis() + 12000;
+        //
+        // The same bytes, asked from a runner, are accepted in a tenth of a second, and on the phone
+        // they get no answer at all. That leaves two possibilities: our frames never reach the server,
+        // or the first one lands before the server is ready for it. One more attempt tells them apart:
+        // if the server answers "Setup message must only be sent once", the frames do arrive and the
+        // first was dropped; if it stays silent again, the frames are not arriving.
+        final long startedAt = System.currentTimeMillis();
+        boolean resent = false;
+        long until = startedAt + 12000;
         while (active && !ready && System.currentTimeMillis() < until) {
             Screen.sleep(100);
+            if (!resent && !ready && System.currentTimeMillis() - startedAt > 2500) {
+                resent = true;
+                Journal.line("live: no answer in 2.5s, sending the same setup once more");
+                if (!ws.send(payload)) Journal.line("live: the second setup was not sent");
+            }
         }
         if (!ready) {
             Journal.line("live: no setup confirmation, giving up"
