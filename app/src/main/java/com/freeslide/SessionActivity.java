@@ -185,6 +185,7 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
             SessionMachine.apply(SessionMachine.Event.FAILED, Prefs.voiceUnavailableWhy());
             return;
         }
+        Journal.line("call: start pressed, opening a voice session");
         SessionMachine.apply(SessionMachine.Event.START);
         startedAt = System.currentTimeMillis();
         new Thread(() -> {

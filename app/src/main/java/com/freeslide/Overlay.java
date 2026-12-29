@@ -272,6 +272,17 @@ public final class Overlay {
             }
             return false;
         }
+        // Where the bar's own stop button is, in the log, so a test can press it and a run can show
+        // that pressing it did something.
+        box.post(() -> {
+            try {
+                int[] b = new int[2];
+                stop.getLocationOnScreen(b);
+                Journal.line("overlay: stop at " + (b[0] + stop.getWidth() / 2) + ","
+                        + (b[1] + stop.getHeight() / 2));
+            } catch (Throwable ignored) {
+            }
+        });
         root = box;
         status = st;
         ticker = tk;

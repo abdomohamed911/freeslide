@@ -504,10 +504,14 @@ public class MainActivity extends Activity {
             return;
         }
         if (Runner.running) {
+            // A refusal the owner sees as a toast and nobody can find afterwards. It goes in the log
+            // too, so a run can tell "refused" apart from "the button was never pressed".
+            Journal.line("voice: not started, a task is still running");
             Toast.makeText(this, "A task is running. Stop it first, then turn voice on.", Toast.LENGTH_LONG).show();
             return;
         }
         if (Screen.I == null) {
+            Journal.line("voice: not started, screen control is off");
             Toast.makeText(this, "Screen control is off, so voice could not act. Turn it on in Settings.",
                     Toast.LENGTH_LONG).show();
         }
