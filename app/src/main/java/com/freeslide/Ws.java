@@ -201,7 +201,12 @@ public final class Ws {
                         continue;
                     }
                     if (opcode == 0xA) continue;
-                    if (opcode == 0x1 || opcode == 0x0) {
+                    // Every frame is named in the log. A frame that arrives and is not recognised is
+                    // the same as no frame at all from the outside, which is how a session can be
+                    // refused without the app noticing.
+                    Journal.line("live: frame opcode=" + opcode + " length=" + payload.length
+                            + (fin ? "" : " (continued)"));
+                    if (opcode == 0x1 || opcode == 0x2 || opcode == 0x0) {
                         String text = new String(payload, StandardCharsets.UTF_8);
                         if (fin) {
                             if (listener != null) listener.onText(text);
