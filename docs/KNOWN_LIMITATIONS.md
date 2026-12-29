@@ -29,6 +29,20 @@ changed by the network, a timezone change, and a model or tool trying to spend.
   fixtures.
 - **Voice is not in the ledger.** Live sessions are charged as sessions under the provider's published
   limits (5 a minute, 20 a day) through the existing `Quota`, as decided. They do not draw on credits.
+  In plain terms: `Live.java` has no credit code at all — no reserve, no settle, no gate — so a voice
+  session is the one model path that never touches the ledger. Nothing checks that the live model is on
+  the free tier either: the id is a constant (`Live.MODEL`) with no price attached. This round did not
+  change voice accounting; it is recorded here so it is not mistaken for covered work.
+- **The reuse of a reading depends on Android reporting a change.** A screen that changes without an
+  accessibility event is reused for up to five seconds (`Observe.REUSE_MS`) before it is read again. Five
+  seconds is a chosen bound, not a measured one.
+- **The thin-tree threshold is a first guess.** Fewer than five labelled elements means a picture is
+  attached (`Observe.THIN_LABELS`). No run on a phone has tuned that number.
+- **The safety groups are read off words.** The classifier sees the words on a control and the app it is
+  in. A control labelled in a way its lists do not know is judged by where it is, and a harmless press in
+  an app that is not on the sensitive list is navigation. The three refusals depend on those word lists
+  covering how the phone actually writes them, in English and Egyptian Arabic.
+- **Nothing in this round has run on a phone.**
 - **No reconciliation with the provider's dashboard.** `resolve` can apply a number when one arrives;
   nothing yet fetches one automatically, because no provider in the app exposes it.
 - **`Quota` still counts calls.** It is now an availability signal that feeds the router, not a second

@@ -6,6 +6,9 @@ Step 0 of the five-stage directive, written before any code. Branch `feature/rea
 Verdicts: **done**, **partial**, **unreliable**, **missing**, **impossible on Android**,
 **provider-dependent**. Every line names the file and method that proves it.
 
+The verdicts below are the state of the tree **when this audit was written** (`c4e3064`). The round after
+it changed some of them; where it did, the stage says what changed and the commit that changed it.
+
 ---
 
 ## 1. What I ran
@@ -32,6 +35,12 @@ lines are the new structural checks for the 1.41.1 ledger work, all `ok`.
 
 That is a control he asked for that does not exist, and it is the reason "Paid: every model is charged"
 can be shown while nothing paid can happen.
+
+**This is not the cause of the failure he saw in all three tiers.** That failure was the credit ledger's
+context bug: `CreditStore.get()` took its context only from the running session service, so before any
+task had run the store was never asked to open the files at all, and every tier showed the same "not
+readable" line. It is fixed in main at `c4e3064` and shipped in 1.41.1. The missing switch is a separate
+bug with a separate cause, and nothing here should be read as saying otherwise.
 
 ## 3. One real task, end to end
 
@@ -72,6 +81,20 @@ second opinion.
 | Accessibility screenshots to start with | **done** | `Screen.screenshotJpeg` (`Screen.java:1437`) uses `AccessibilityService.takeScreenshot` and `getHardwareBuffer()`. No MediaProjection anywhere in the tree (`grep -rn MediaProjection` is empty), so no extra permission and nothing to explain. |
 | MediaProjection only if measurements prove accessibility too slow | **not measured** | No device timing exists (see §7). Nothing to decide yet. |
 | On-device OCR, optional | **missing, and optional** | No OCR in the tree, no dependency. Only worth adding if he asks. |
+
+**Changed since this audit:** a reading now owns its element list and its fingerprint
+(`Observation.java`), a step that finds the same screen reuses the reading and sends one line instead of
+the whole list (`Screen.observe`, `Observe.reuse`, `Runner.observation`), a command is checked against the
+list it came from rather than against a counter (`Observe.outdated`, `Actions.gate`), and a tree with
+fewer than five labelled elements gets a picture with the numbers drawn on it (`Observe.needsPicture`).
+The "never tap coordinates from an outdated observation" row is now done for every command that names
+something it saw in a list, coordinates included.
+
+**A bug this audit found, now fixed:** `Screen.clearSetupScreen` read the screen on every single command,
+which advanced the element numbering before the gate looked at it, so the stale-number check added earlier
+the same day refused **every** press with an element number. In the published 1.41.0 and 1.41.1 that check
+could never pass. It is fixed by the reading above: a re-read only happens when the screen really changed,
+and the check is against the list rather than the counter.
 
 ## 5. Stage 2: reliable actions
 
@@ -117,7 +140,7 @@ second opinion.
 | Low runs, medium runs and shows what is happening, high asks immediately before the action | **partial** | There is no low/medium/high grading. `Policy.Act {SEND, PAY, DELETE, INSTALL, PERMISSION, OTHER}` and `Guard` (OK/ASK/DENY) decide ask-or-not. "Shows what is happening" is the overlay status line. Asking happens in `Actions.exec` → `Overlay.confirm` **before** the action, which is the right moment. |
 | Subject to his existing switch, never refuses | **conflict, decision needed** | When `Prefs.askRisky()` is off, `Actions.gate` returns `hard: ... and the ask switch is off` — a refusal. `Guard.Verdict.DENY` refuses money-moving presses outright (`Actions.java:159`). Both are refusals, and "never refuses" forbids them. This is the one place where the directive and the existing safety rules disagree; see §12. |
 | The check runs in code outside the model | **done** | `Actions.gate` runs before every acting command and consults `Policy` and `Guard`, never the model. Nothing the model writes can skip it. |
-| An approval expires if the screen or the task changes | **missing** | `approvalKey(category, cmd, text)` is kept in `Actions.approvedActions` and cleared only by `Actions.reset()` at run start (`Actions.java:64`, `:80`). A screen change does not clear it. The stale-number check (`readingIsStale`) is separate and does not touch approvals. |
+| An approval expires if the screen or the task changes | **missing at the audit, now done** | `approvalKey(category, cmd, text)` is kept in `Actions.approvedActions` and cleared only by `Actions.reset()` at run start (`Actions.java:64`, `:80`). A screen change does not clear it. The stale-number check (`readingIsStale`) is separate and does not touch approvals. |
 
 ## 10. The rules that override anything convenient
 
