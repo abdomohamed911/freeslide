@@ -45,6 +45,8 @@ public final class Live {
     private static volatile boolean paused = false;
     /** The last thing that stopped a session, in words, for the call screen to show. */
     private static volatile String problem = "";
+    /** Whether this session holds audio focus, so music steps aside while the owner talks. */
+    private static int audioFocus = AudioManager.AUDIOFOCUS_REQUEST_FAILED;
     private static final Object playLock = new Object();
     private static String chatId = "";
 
@@ -138,6 +140,18 @@ public final class Live {
             return false;
         }
 
+        // Audio focus, so music and other apps step aside for the call instead of playing under it.
+        try {
+            AudioManager am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null) {
+                audioFocus = am.requestAudioFocus(null, AudioManager.STREAM_MUSIC,
+                        AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE);
+                Journal.line("live: audio focus " + (audioFocus == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                        ? "granted" : "refused"));
+            }
+        } catch (Throwable t) {
+            Journal.line("live: audio focus could not be asked for: " + Crash.firstLine(t));
+        }
         ws = new Ws();
         boolean connected = ws.connect(WS + key.trim(), new Ws.Listener() {
             @Override
@@ -149,11 +163,15 @@ public final class Live {
             public void onClosed(String why) {
                 if (why != null && !why.isEmpty() && !why.equals("closed")) lastClose = why;
                 if (active) {
+                    // A session that drops on its own is not restarted behind the owner's back: one
+                    // offer, in plain words, and he decides. A reconnect loop would burn his quota.
+                    Journal.line("live: the session dropped (" + why + "); press Live to start a new one");
                     problem = why == null || why.isEmpty() ? "The session ended." : why;
                     SessionMachine.apply(SessionMachine.Event.FAILED, "The session ended: " + problem);
                     Journal.line("live: session ended (" + why + ")");
-                    final String end = "voice off";
+                    final String end = "voice dropped, press Live to start again";
                     Overlay.showStatus(ctx == null ? null : ctx, end);
+                    Overlay.hideAfter(end, 8000);
                     stop();
                 }
             }
@@ -222,6 +240,15 @@ public final class Live {
     public static void stop() {
         boolean was = active;
         active = false;
+        try {
+            if (audioFocus == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                AudioManager am = (AudioManager) SessionService.ctx().getSystemService(Context.AUDIO_SERVICE);
+                if (am != null) am.abandonAudioFocus(null);
+                audioFocus = AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+                Journal.line("live: audio focus given back");
+            }
+        } catch (Throwable ignored) {
+        }
         ready = false;
         if (ws != null) {
             ws.close();
@@ -403,8 +430,9 @@ public final class Live {
             try {
                 Screen s = Screen.I;
                 if (s != null) {
-                    String dump = s.dump();
-                    screen = dump.length() > 1800 ? dump.substring(0, 1800) + "\n(cut)" : dump;
+                    // Cut by element count, with a line saying what was left out, instead of cutting the
+                    // text at 1,800 characters and leaving the model numbers it cannot see.
+                    screen = s.dumpForVoice(60);
                 }
             } catch (Throwable ignored) {
             }

@@ -682,6 +682,25 @@ public class Screen extends AccessibilityService {
         return "";
     }
 
+    /**
+     * The screen for the voice session: the same numbered elements, cut by count rather than by
+     * characters, with a line saying how many were left out. The old cut at 1,800 characters could end
+     * in the middle of the list, so the model was shown numbers it could no longer see.
+     */
+    public synchronized String dumpForVoice(int maxElements) {
+        int n = Math.min(nodes.size(), Math.max(1, maxElements));
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            String line = labels.get(i);
+            // Each line is squeezed, not dropped: the number and the words are what the model needs.
+            sb.append(line.length() > 160 ? line.substring(0, 160) + "…" : line).append('\n');
+        }
+        if (nodes.size() > n) {
+            sb.append("(").append(nodes.size() - n).append(" more elements below; scroll or read again to see them)\n");
+        }
+        return sb.toString();
+    }
+
     /** The class name of element #id, or null. Used to tell a button from a container. */
     public String classOfElement(int id) {
         try {

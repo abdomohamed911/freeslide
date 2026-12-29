@@ -60,7 +60,14 @@ public final class Voice {
         if (!on) return null;
         on = false;
         try {
-            if (pump != null) pump.join(800);
+            if (pump != null) {
+                pump.join(2000);
+                if (pump.isAlive()) {
+                    // The tail is worth more than the wait, but a pump that never finishes must not
+                    // hold the stop for ever. Say it, rather than losing the end silently.
+                    Journal.line("voice: the recorder was still running when the stop was asked for");
+                }
+            }
         } catch (Throwable ignored) {
         }
         stopQuietly();

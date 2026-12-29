@@ -10,7 +10,7 @@ import java.util.regex.Pattern;
  */
 public final class Guard {
 
-    public enum Verdict { OK, ASK, DENY }
+    public enum Verdict { OK, ASK }
 
     public static final class Decision {
         public final Verdict verdict;
