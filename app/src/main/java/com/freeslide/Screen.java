@@ -770,6 +770,18 @@ public class Screen extends AccessibilityService {
         return longPress(r.centerX(), r.centerY()) ? "held" : "could not hold #" + id;
     }
 
+    /** The first field on the screen that can take text, focused or not. */
+    private AccessibilityNodeInfo firstEditable() {
+        for (int i = 0; i < nodes.size(); i++) {
+            AccessibilityNodeInfo n = nodes.get(i);
+            try {
+                if (n != null && isEditable(n)) return n;
+            } catch (Throwable ignored) {
+            }
+        }
+        return null;
+    }
+
     private AccessibilityNodeInfo focusedEditable() {
         try {
             AccessibilityNodeInfo f = findFocus(AccessibilityNodeInfo.FOCUS_INPUT);
@@ -787,7 +799,14 @@ public class Screen extends AccessibilityService {
             if (n == null) return "there is no element #" + id + ", read the screen again";
         } else {
             n = focusedEditable();
-            if (n == null) return "no field has focus, name the field by number";
+            if (n == null) {
+                // Pressing a launcher widget or a search box often leaves nothing focused, and the old
+                // answer was to give up. The field is still on the screen, so it is found and written
+                // into directly, which is what a person does after tapping it.
+                n = firstEditable();
+                if (n == null) return "there is no text field on this screen; read it and name the field by number";
+                Journal.line("type: nothing had focus, so the text went into the first text field on screen");
+            }
         }
         AccessibilityNodeInfo f = n;
         int guard = 0;
@@ -936,7 +955,25 @@ public class Screen extends AccessibilityService {
                     asked = found;
                 }
             }
-            if (i == null) return "no app on this phone has the package " + pkg + "; use apps to look it up";
+            if (i == null) {
+                // An app that is not here is not the end of the step: if there is a browser, it can open
+                // the same place, and a search for the name is the next best thing to opening the app.
+                String browser = firstBrowser();
+                if (browser != null) {
+                    Intent web = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q="
+                            + android.net.Uri.encode(asked)));
+                    web.setPackage(browser);
+                    web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    try {
+                        startActivity(web);
+                        Journal.line("open " + asked + ": no app by that name, used the browser " + browser);
+                        return "no app called " + asked + " is installed, so the browser " + browser
+                                + " was opened to search for it instead";
+                    } catch (Throwable ignored) {
+                    }
+                }
+                return "no app on this phone has the package " + pkg + ", and no browser was found to open it instead; use apps to look it up";
+            }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
             boolean there = waitForPackage(asked, 7000);
@@ -989,6 +1026,21 @@ public class Screen extends AccessibilityService {
         } catch (Throwable t) {
             return null;
         }
+    }
+
+    /** A browser that is actually installed, or null. Checked against the phone, not assumed. */
+    private String firstBrowser() {
+        try {
+            String[] known = {"com.android.chrome", "org.mozilla.firefox", "com.sec.android.app.sbrowser",
+                    "com.brave.browser", "com.opera.browser", "com.microsoft.emmx", "com.android.browser"};
+            PackageManager pm = getPackageManager();
+            for (String p : known) {
+                Intent i = pm.getLaunchIntentForPackage(p);
+                if (i != null) return p;
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     /** Installed launchable apps whose name contains the query, as "Name = package". */

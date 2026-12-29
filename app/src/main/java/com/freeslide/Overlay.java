@@ -386,7 +386,7 @@ public final class Overlay {
                     dot.setVisibility(View.VISIBLE);
                 }
                 Journal.line("overlay: pointer at " + x + "," + y);
-                MAIN.postDelayed(Overlay::hidePointer, 900);
+                MAIN.postDelayed(Overlay::hidePointer, 1800);
             } catch (Throwable t) {
                 Journal.line("overlay: no pointer (" + t.getClass().getSimpleName() + ")");
             }

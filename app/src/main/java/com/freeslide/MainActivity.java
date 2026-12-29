@@ -166,6 +166,30 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Journal.addListener(refresh);
+        // Coming back from a sleep or a lock, Android may have taken the screen control away. The app
+        // says so in plain words and puts the fix one tap away, instead of quietly failing every step.
+        if (Screen.I == null && Prefs.hasKey() && !Prefs.clean()) {
+            Journal.line("screen control is off after coming back to the app");
+            Toast.makeText(this, "Screen control is off. Tap Settings, then Freeslide screen control, to turn it on.",
+                    Toast.LENGTH_LONG).show();
+            final android.widget.TextView warn = findViewById(R.id.setupWarn);
+            final android.view.View card = findViewById(R.id.setupCard);
+            final android.widget.Button fix = findViewById(R.id.setupBtn);
+            if (warn != null && card != null) {
+                warn.setText("Screen control is off, so the app cannot see or touch the screen. "
+                        + "Android can take it away when the phone sleeps.");
+                card.setVisibility(android.view.View.VISIBLE);
+                if (fix != null) {
+                    fix.setText("Turn screen control back on");
+                    fix.setOnClickListener(v -> {
+                        try {
+                            startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS));
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                }
+            }
+        }
         if (pendingStart && awaitingBattery) {
             awaitingBattery = false;
             permissionsThenStart();
