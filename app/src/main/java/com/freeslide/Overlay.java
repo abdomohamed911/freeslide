@@ -355,38 +355,55 @@ public final class Overlay {
     private static android.view.WindowManager dotWm;
 
     /**
-     * Shows a ring at a point on the screen for a moment, so the owner can see where a touch is going
-     * before it lands. It is not touchable and it never blocks anything: touches pass straight through.
+     * Shows the cursor at a point on the screen for a moment, so the owner can see where a touch is
+     * going before it lands: an arrow whose tip is on the point, with the app's name and what it is
+     * doing on a rounded label beside it. It is not touchable and it never blocks anything.
      */
     public static void showPointer(final Context ctx, final int x, final int y) {
+        showPointer(ctx, x, y, "");
+    }
+
+    public static void showPointer(final Context ctx, final int x, final int y, final String what) {
         if (ctx == null) return;
         MAIN.post(() -> {
             try {
+                int density = (int) ctx.getResources().getDisplayMetrics().density;
+                // Only the arrow is drawn here. The words that go with it belong to the bar's step
+                // line, which the owner asked to keep as the one place the next action is written.
+                int w = 34 * density;
+                int h = 34 * density;
                 if (dot == null) {
                     dot = new Pointer(ctx);
                     dotWm = (android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
-                    int size = (int) (28 * ctx.getResources().getDisplayMetrics().density);
                     android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(
-                            size, size,
+                            w, h,
                             android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                             android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                                     | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                                     | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                             android.graphics.PixelFormat.TRANSLUCENT);
                     p.gravity = Gravity.TOP | Gravity.START;
-                    p.x = x - size / 2;
-                    p.y = y - size / 2;
+                    p.x = x - Math.round(dot.tipX());
+                    p.y = y - Math.round(dot.tipY());
                     dotWm.addView(dot, p);
                 } else {
                     android.view.WindowManager.LayoutParams p =
                             (android.view.WindowManager.LayoutParams) dot.getLayoutParams();
-                    p.x = x - dot.getWidth() / 2;
-                    p.y = y - dot.getHeight() / 2;
+                    p.width = w;
+                    p.height = h;
+                    p.x = x - Math.round(dot.tipX());
+                    p.y = y - Math.round(dot.tipY());
                     dotWm.updateViewLayout(dot, p);
                     dot.setVisibility(View.VISIBLE);
                 }
-                Journal.line("overlay: pointer shown at " + x + "," + y + " for 2000 ms");
+                Journal.line("overlay: pointer at " + x + "," + y + " (cursor)"
+                        + (what == null || what.isEmpty() ? "" : ", \"" + what + "\""));
+                // The caption lives in the bar's step line, so the arrow itself carries no words.
+                if (what != null && !what.trim().isEmpty() && SessionService.overlayReady()) {
+                    Overlay.showLine(ctx, what.trim());
+                }
                 extendPointer(2000);
+                Journal.line("overlay: pointer shown for 2000 ms");
             } catch (Throwable t) {
                 Journal.line("overlay: no pointer (" + t.getClass().getSimpleName() + ")");
             }

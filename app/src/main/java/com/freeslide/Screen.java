@@ -848,7 +848,7 @@ public class Screen extends AccessibilityService {
             try {
                 android.graphics.RectF b = new android.graphics.RectF();
                 path.computeBounds(b, true);
-                Overlay.showPointer(this, (int) b.centerX(), (int) b.centerY());
+                Overlay.showPointer(this, (int) b.centerX(), (int) b.centerY(), "tap here");
             } catch (Throwable ignored) {
             }
             GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, Math.max(1, ms));
@@ -909,7 +909,9 @@ public class Screen extends AccessibilityService {
         // The ring first: a press by node action never goes through a gesture, so without this the
         // pointer only appeared for the presses that fell back to tapping.
         try {
-            Overlay.showPointer(this, r.centerX(), r.centerY());
+            String what = label(id);
+            Overlay.showPointer(this, r.centerX(), r.centerY(),
+                    what == null || what.trim().isEmpty() ? "press " + id : "tap " + what.trim());
         } catch (Throwable ignored) {
         }
         if (!hold) {
