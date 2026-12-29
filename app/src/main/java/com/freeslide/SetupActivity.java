@@ -113,6 +113,14 @@ public class SetupActivity extends Activity {
         android.widget.Switch ask = findViewById(R.id.askRisky);
         ask.setChecked(Prefs.askRisky());
         ask.setOnCheckedChangeListener((v, on) -> Prefs.setAskRisky(on));
+        android.widget.Switch clean = findViewById(R.id.cleanMode);
+        if (clean != null) {
+            clean.setChecked(Prefs.clean());
+            clean.setOnCheckedChangeListener((v, on) -> {
+                Prefs.setClean(on);
+                Journal.line("clean mode: " + (on ? "on" : "off"));
+            });
+        }
         wireSettings();
     }
 

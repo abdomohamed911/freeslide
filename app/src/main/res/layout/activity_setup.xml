@@ -108,6 +108,14 @@
                 android:text="Ask before sending, paying or deleting"
                 android:textColor="@color/text"
                 android:textSize="13sp" />
+
+            <Switch
+                android:id="@+id/cleanMode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Keep the bar out of the way (a dot stays, tap it to open)"
+                android:textColor="@color/text"
+                android:textSize="13sp" />
         </LinearLayout>
 
         <LinearLayout

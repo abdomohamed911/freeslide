@@ -152,6 +152,23 @@ public final class Overlay {
         row.addView(stop, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         row.addView(close, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
+        // Out of the way, without being gone. The bar folds to a dot, and the dot opens it again: a
+        // control a person can use and a test can find, rather than a setting buried in a menu.
+        Button fold = new Button(ctx);
+        fold.setText("\u25cf");
+        fold.setTextSize(11f);
+        fold.setTextColor(color("#8A94A0"));
+        fold.setBackgroundColor(Color.TRANSPARENT);
+        fold.setPadding(6, 0, 6, 0);
+        fold.setOnClickListener(v -> {
+            boolean on = !Prefs.clean();
+            Prefs.setClean(on);
+            Journal.line("overlay: clean " + (on ? "on" : "off") + " from the bar");
+            row.setVisibility(on ? View.GONE : View.VISIBLE);
+            if (ticker != null) ticker.setVisibility(on ? View.GONE : View.VISIBLE);
+        });
+        row.addView(fold, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+
         TextView tk = new TextView(ctx);
         tk.setTextColor(color("#8A94A0"));
         tk.setTextSize(11f);
@@ -289,8 +306,24 @@ public final class Overlay {
         // The clean view: the bar itself out of the way, while the card that asks a question still
         // shows, because a question nobody can see is worse than no question.
         if (Prefs.clean()) {
+            // Folded: the row and the ticker are out of the way, and a small dot is left in their place
+            // so the bar can be brought back without going into Settings.
             row.setVisibility(View.GONE);
             tk.setVisibility(View.GONE);
+            Button dot = new Button(ctx);
+            dot.setText("\u25cf");
+            dot.setTextSize(12f);
+            dot.setTextColor(color("#F97316"));
+            dot.setBackgroundColor(Color.TRANSPARENT);
+            dot.setOnClickListener(v -> {
+                Prefs.setClean(false);
+                Journal.line("overlay: clean off from the dot");
+                row.setVisibility(View.VISIBLE);
+                tk.setVisibility(View.VISIBLE);
+                dot.setVisibility(View.GONE);
+            });
+            box.addView(dot, 0, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         }
         root = box;
         status = st;
