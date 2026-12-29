@@ -118,6 +118,15 @@ public final class Actions {
         if ("type".equals(cmd) && svc.isPasswordFocused()) {
             return "hard:the field that has focus is a password field";
         }
+        // The app's own refusal, made before the text goes anywhere. The instructions to the model
+        // say not to type these, but instructions are not a boundary: this is.
+        if ("type".equals(cmd)) {
+            Sensitive.Kind kind = Sensitive.classify(arg, label);
+            if (kind != Sensitive.Kind.NONE) {
+                Journal.line("refused to type: " + Sensitive.why(kind));
+                return "hard:" + Sensitive.why(kind);
+            }
+        }
         if ("type".equals(cmd) && id > 0 && label.toLowerCase().contains("password")) {
             return "hard:element #" + id + " is a password field";
         }
