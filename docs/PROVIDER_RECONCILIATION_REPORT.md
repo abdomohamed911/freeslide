@@ -97,3 +97,17 @@ stay pending indefinitely:
 
 That is the honest position: the app knows what it does not know, and says so in the record rather than
 guessing in either direction.
+
+
+## 8. What counts as free, and what happens to a paid model in the chain
+
+- Free is an exact model id on the Gemini Developer API endpoint, taken from Google's pricing page (the
+  table and the date are in KNOWN_LIMITATIONS.md). Nothing else is free: not a name containing "flash",
+  not the same id through another endpoint, not a variant with a suffix.
+- A paid model at the front of the chain is skipped and the next eligible free model runs, so one paid
+  entry cannot end a chat answer. `Routing` decides this and `Model.send` applies it; `plan()` and
+  `triage()` pick the first eligible model the same way.
+- Only when nothing in the chain may run does the request stop, with one sentence that says paid is off
+  and offers the two ways forward.
+- The estimate is reserved in cents for a paid model from a conservative table, so no paid model ever
+  runs as a zero-cent request.

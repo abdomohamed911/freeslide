@@ -40,10 +40,10 @@ No release was made, no Phase 2 work started, and no existing test was changed o
 
 | | Count |
 |---|---|
-| Test files | 20 |
-| Java checks | 370 |
+| Test files | 21 |
+| Java checks | 420 |
 | Structural checks in `test.sh` | 9 |
-| Total assertions | 379 |
+| Total assertions | 429 |
 | Failures | 0 |
 
 `CreditsTest` alone is 100 checks, up from 53, and 14 of those are threaded. `UsageTest` (11) and
@@ -87,3 +87,30 @@ Build: green. Version number unchanged at 1.41.0 / 50, because this is not a rel
 | 8 | Refund rule restated | Same as 4, for both callers. | 400, 401, 403, 404, 405, 413, 422, 429 and a request that never left the phone: refund. 408, 5xx, timeouts after the write, a 2xx with no count, a partial stream: pending. | The three-state tests and the reconciliation report |
 | 9 | Paid enforcement | Every request reserved zero cents, so a paid model would have run for free. | `Prices` classifies models: the shipped free-tier ones and anything marked free cost nothing; everything else reserves estimated cents from a conservative table, and with paid off it is refused before it runs. | `PricesTest` (11 checks) |
 | 10 | Fail closed | With no context the app got a throwaway balance, and an unreadable snapshot started a fresh one. | `CreditStore.get()` returns null when there is no trustworthy ledger, and `Model`/`Decider` refuse the request with a plain sentence. A genuine first install (no files at all) still starts normally. | Code path plus the device round; there is no unit test that can build an Android store |
+
+
+---
+
+## 7. Round 3: the five fixes
+
+| # | What he asked for | What it is now | The test that pins it |
+|---|---|---|---|
+| 1 | Verify `gemini-3.8-flash` free status and add it | Checked on Google's own pricing page on 29 December 2026: input and output "Free of charge" on the Free Tier, paid $0.75/$3.75 per million through 31 Dec 2026. All seven verified ids are in `Prices.FREE_IDS`, including `gemini-3.8-flash`. Carbon and Neon are excluded because the page says they have no free tier. | `DefaultsTest` (the answer model is free and is the one he named), `PricesTest` (each id free; carbon and neon not) |
+| 2 | Paid model in the chain must not fail the request | `Routing` picks the first model that may run; `Model.send` filters the chain, logs how many paid models it skipped, and only stops when nothing may run, with one sentence. `plan()` and `triage()` use the same rule. | `RoutingTest`: paid first then free, several paid before a free, none eligible, and with paid on nothing is blocked |
+| 3 | Default model coverage | The defaults live in `Defaults.java`, free of Android, and a test walks every one of them. | `DefaultsTest`, 10 checks |
+| 4 | Exact ids, never substrings | `Prices.isFree(model, endpoint)` strips only `models/`, requires an exact id, and requires the Developer API endpoint. | `PricesTest`, 31 checks including provider prefixes, suffixes, preview, carbon, neon, empty and null |
+| 5 | Fail-closed regression test | `CreditGate.canRun` is a tested decision: no context refuses, files that exist but cannot be read refuse, a genuine first install runs. `CreditStore` uses it. | `CreditGateTest`, 9 checks |
+
+The classification settled on for each default model, with the source:
+
+| Model | Classification | Source |
+|---|---|---|
+| `gemini-3.8-flash` (ANSWER_MODEL) | Free on the Developer API | Google pricing page, Free Tier row: input "Free of charge", output "Free of charge" |
+| `gemini-3.6-flash` | Free on the Developer API | same page |
+| `gemini-3.5-flash-lite` (MODEL) | Free on the Developer API | same page |
+| `gemini-3.1-flash-lite` | Free on the Developer API | same page |
+| `gemini-helium` | Free on the Developer API | same page |
+| `gemini-4-hydrogen` | Free on the Developer API | same page |
+| `gemini-2.5-flash-lite` | Free on the Developer API, in the allowlist, not in the shipped chain | same page |
+| `gemini-carbon`, `gemini-neon` | Not free: the page says no Free tier | same page |
+| anything else | Paid: refused while paid is off, reserved in cents when on | policy in `Prices` |

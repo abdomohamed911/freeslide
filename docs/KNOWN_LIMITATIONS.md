@@ -83,5 +83,39 @@ changed by the network, a timezone change, and a model or tool trying to spend.
   line to change.
 - **The paid path has never charged a real cent.** No paid provider is configured. The cap, the refusal
   and the cents accounting are tested with fixtures.
-- **`Live` voice is outside the ledger by design.** Sessions are counted under the provider's published
-  Live limits, as approved.
+- **`Live` voice is an open decision, not a settled policy.** It is outside the credit ledger today and
+  counted as sessions under the provider's published Live limits, but whether it should draw on the
+  daily allowance is his to decide.
+
+
+## 8. Free status: what it is true of, and what the app cannot see
+
+Verified on Google's Gemini Developer API pricing page, read on 29 December 2026:
+
+| Model id | Free Tier input | Free Tier output | Paid tier, per 1M tokens |
+|---|---|---|---|
+| `gemini-3.8-flash` | Free of charge | Free of charge | $0.75 in / $3.75 out through 31 Dec 2026; $1.50 / $7.50 from 1 Jan 2027 |
+| `gemini-3.6-flash` | Free of charge | Free of charge | paid |
+| `gemini-3.5-flash-lite` | Free of charge | Free of charge | paid |
+| `gemini-3.1-flash-lite` | Free of charge | Free of charge | paid |
+| `gemini-2.5-flash-lite` | Free of charge | Free of charge | paid |
+| `gemini-helium` | Free of charge | Free of charge | paid |
+| `gemini-4-hydrogen` | Free of charge | Free of charge | paid |
+
+The same page says Gemini Carbon and Gemini Neon are not available on the Free tier. Vertex AI is a
+different price list and is not covered by any of this.
+
+Three things follow, and the app can only do the first two:
+
+1. **Free holds on the Developer API endpoint only.** `Prices.isFree` requires the endpoint to be
+   `generativelanguage.googleapis.com`. Through OpenRouter, a proxy or Vertex, the same id is treated as
+   paid.
+2. **Free holds for an exact id.** `models/gemini-3.8-flash` is accepted; `google/gemini-3.8-flash`,
+   `gemini-3.8-flash-thinking` and `gemini-3.8-flash-preview` are not free.
+3. **The app cannot see whether his Google Cloud project has billing enabled.** Under Google's terms, a
+   project with an active billing account is a Paid Service even when the price list shows a free tier.
+   If his project has billing on, the "free" models are billed and the app's ledger will show them as
+   free. **How he can check:** open Google AI Studio, pick the project, and look at the plan and billing
+   state for that project (AI Studio shows the project and whether it is on the free tier); or open the
+   Google Cloud console for the same project and check that no billing account is linked. If a billing
+   account is linked, either unlink it or turn paid on in the app so the spend is counted and capped.
