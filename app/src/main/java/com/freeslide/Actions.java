@@ -164,6 +164,11 @@ public final class Actions {
         // A number or a point only means what it meant on the list it was read from. Checked against the
         // list in hand, so a re-read that found the same screen invalidates nothing, and a screen that
         // really moved invalidates everything built from the old one.
+        // No app in front means nothing to act on: read the screen again rather than press blind.
+        if (pkg.isEmpty()) {
+            return "hard:the app in front is unknown, so nothing is pressed. Read the screen again and say "
+                    + "which app the task is in";
+        }
         // This app's own screen is never a target: its chat text is data he wrote or read, and a run that
         // presses it is talking to itself.
         if (Front.own(pkg, svc.ownPackage())) {

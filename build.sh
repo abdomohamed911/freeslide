@@ -35,7 +35,14 @@ fi
 ANDROID_JAR="$SDK/platforms/android-35/android.jar"
 BT="$SDK/build-tools/35.0.0"
 OUT=build
-NAME=freeslide-1.41.2-debug.apk
+# The version comes from the app itself, so the file name, the manifest and the app agree.
+VER_NAME=$(sed -n 's/.*String NAME = "\(.*\)";.*/\1/p' app/src/main/java/com/freeslide/Version.java)
+VER_CODE=$(sed -n 's/.*int CODE = \([0-9]*\);.*/\1/p' app/src/main/java/com/freeslide/Version.java)
+if [ -z "$VER_NAME" ] || [ -z "$VER_CODE" ]; then
+  echo "cannot read the version from app/src/main/java/com/freeslide/Version.java" >&2
+  exit 1
+fi
+NAME=freeslide-$VER_NAME-debug.apk
 
 rm -rf "$OUT"
 mkdir -p "$OUT/res" "$OUT/gen" "$OUT/classes" "$OUT/dex"
@@ -48,7 +55,7 @@ echo "resources"
   "$OUT/res/resources.zip" \
   --java "$OUT/gen" \
   --min-sdk-version 30 --target-sdk-version 35 \
-  --version-code 52 --version-name 1.41.2
+  --version-code "$VER_CODE" --version-name "$VER_NAME"
 
 echo "java"
 find app/src/main/java "$OUT/gen" -name '*.java' > "$OUT/sources.txt"

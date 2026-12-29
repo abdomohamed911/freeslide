@@ -163,10 +163,36 @@ public class Screen extends AccessibilityService {
     }
 
     /** The app in front, from the newest window event, falling back to the window root. */
+    /**
+     * The app in front, from the windows rather than from the last event.
+     *
+     * Every window event used to set the last package, including our own overlay's, so the app could
+     * report its own screen while the screen was Chrome. The windows say which app is really in front;
+     * when none does, the answer is empty, which means observe again rather than act on a guess.
+     */
     public String foreground() {
-        if (!lastPkg.isEmpty() && System.currentTimeMillis() - lastPkgAt < 15000) return lastPkg;
-        String p = frontPackage();
-        return p.isEmpty() ? lastPkg : p;
+        String own = ownPackage();
+        java.util.List<Windows.Win> list = new java.util.ArrayList<>();
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w == null) continue;
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = w.getRoot();
+                } catch (Throwable ignored) {
+                }
+                CharSequence p = root == null ? null : root.getPackageName();
+                list.add(new Windows.Win(w.getType(), w.isActive(), w.isFocused(),
+                        p == null ? "" : p.toString()));
+            }
+        } catch (Throwable t) {
+            Journal.line("foreground: the window list failed with " + Crash.firstLine(t));
+        }
+        String picked = Windows.pick(list, own, lastPkg);
+        if (picked.isEmpty()) {
+            Journal.line("foreground: no application window answered, so the app in front is unknown");
+        }
+        return picked;
     }
 
     /** True for the parts of the phone that are not an app: the launcher, the shade, the keyboard. */
@@ -307,6 +333,15 @@ public class Screen extends AccessibilityService {
             return n == null ? null : n.getContentDescription();
         } catch (Throwable t) {
             return null;
+        }
+    }
+
+    private static String packageOf(AccessibilityNodeInfo n) {
+        try {
+            CharSequence p = n.getPackageName();
+            return p == null ? "" : p.toString();
+        } catch (Throwable t) {
+            return "";
         }
     }
 
@@ -600,7 +635,8 @@ public class Screen extends AccessibilityService {
             // One node that died between two calls must not end the read: each element is its own try.
             try {
                 Rect b = box(n);
-                if (b != null && worthShowing(n) && b.width() > 0 && b.height() > 0) {
+                if (b != null && worthShowing(n) && b.width() > 0 && b.height() > 0
+                        && !Front.own(packageOf(n), ownPackage())) {
                     String pane = paneOf(b, panes);
                     String line = render(n, nodes.size() + 1) + (pane.isEmpty() ? "" : " in " + pane);
                     if (seen.add(line)) {
