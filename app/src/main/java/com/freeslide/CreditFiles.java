@@ -74,7 +74,7 @@ public final class CreditFiles {
 
     /** Every kind of record this app writes. */
     static final Set<String> KINDS = new HashSet<>(Arrays.asList(
-            "reserve", "settle", "resolve", "refund", "recovered", "pending",
+            "reserve", "settle", "resolve", "refund", "recovered", "pending", "hold", "hold_released",
             "reserve_refused", "settle_refused", "resolve_refused",
             "day_closed", "day_opened", "day_refused", "month_closed", "clock_backwards",
             "allowance_changed", "paid_switched", "cap_changed"));
@@ -103,6 +103,8 @@ public final class CreditFiles {
         sb.append(",\"allowance\":").append(s.allowance);
         sb.append(",\"paidOn\":").append(s.paidEnabled);
         sb.append(",\"cap\":").append(s.capCents);
+        sb.append(",\"holdDay\":").append(s.holdDay);
+        sb.append(",\"holdMonth\":").append(s.holdMonth);
         appendArray(sb, "held", s.held);
         appendArray(sb, "pending", s.pending);
         appendArray(sb, "done", s.done);
@@ -238,7 +240,9 @@ public final class CreditFiles {
                 && eq(a.monthKey, b.monthKey)
                 && a.lastSeenMs == b.lastSeenMs
                 && a.held.equals(b.held)
-                && a.pending.equals(b.pending);
+                && a.pending.equals(b.pending)
+                && a.holdDay == b.holdDay
+                && a.holdMonth == b.holdMonth;
     }
 
     private static boolean eq(String a, String b) {
@@ -298,10 +302,11 @@ public final class CreditFiles {
         if (m == null) return err[0] == null ? "it is not a record" : err[0];
         String kind = text(m.get("kind"));
         if (kind == null || !KINDS.contains(kind)) return "the kind is missing or not one this app writes";
-        if (wholeLong(m.get("at")) < 0) return "the time is missing or not a whole number";
+        if (!numberValid(m.get("at"), false)) return "the time is missing or not a whole number";
         if (text(m.get("day")) == null) return "the day is missing";
-        if (whole(m.get("credits")) < 0) return "the credits are missing or not a whole number";
-        if (wholeLong(m.get("microUsd")) < 0) return "the money is missing or not a whole number";
+        boolean signed = kind.equals("resolve");
+        if (!numberValid(m.get("credits"), signed)) return "the credits are missing or not a whole number";
+        if (!numberValid(m.get("microUsd"), signed)) return "the money is missing or not a whole number";
         if (NEED_ID.contains(kind)) {
             String id = text(m.get("id"));
             if (id == null || id.isEmpty()) return "the request id is missing";
@@ -317,23 +322,47 @@ public final class CreditFiles {
 
     /** A plain non-negative whole number field, or -1. A quoted number is not a number here. */
     static long wholeLong(String raw) {
-        if (raw == null || raw.isEmpty()) return -1;
-        if (raw.startsWith("\u0001")) return -1;
-        for (int i = 0; i < raw.length(); i++) {
+        return wholeLong(raw, false);
+    }
+
+    /** True when this member is a plain whole number, signed only where the format allows it. */
+    static boolean numberValid(String raw, boolean signed) {
+        return wholeLong(raw, signed) != Long.MIN_VALUE;
+    }
+
+    /**
+     * A plain whole number, or -1.
+     *
+     * A leading minus is accepted only where the format allows a correction to be negative, which is a
+     * resolve record: the provider used less than the estimate and the difference is given back.
+     */
+    static long wholeLong(String raw, boolean signed) {
+        if (raw == null || raw.isEmpty()) return Long.MIN_VALUE;
+        if (raw.startsWith("\u0001")) return Long.MIN_VALUE;
+        int from = 0;
+        if (raw.charAt(0) == '-') {
+            if (!signed || raw.length() == 1) return Long.MIN_VALUE;
+            from = 1;
+        }
+        for (int i = from; i < raw.length(); i++) {
             char c = raw.charAt(i);
-            if (c < '0' || c > '9') return -1;
+            if (c < '0' || c > '9') return Long.MIN_VALUE;
         }
         try {
             return Long.parseLong(raw);
         } catch (Throwable e) {
-            return -1;
+            return Long.MIN_VALUE;
         }
     }
 
-    static int whole(String raw) {
-        long v = wholeLong(raw);
-        if (v < 0 || v > Integer.MAX_VALUE) return -1;
+    static int whole(String raw, boolean signed) {
+        long v = wholeLong(raw, signed);
+        if (v > Integer.MAX_VALUE || v < Integer.MIN_VALUE) return -1;
         return (int) v;
+    }
+
+    static int whole(String raw) {
+        return whole(raw, false);
     }
 
     /**
@@ -497,9 +526,14 @@ public final class CreditFiles {
     static String materialise(String torn, Set<String> already, Credits.State s, long nowMs, String[] note) {
         String kind = Credits.field(torn, "kind");
         String id = Credits.field(torn, "id");
+        String day = Credits.field(torn, "day");
+        long at = numberCompleteLong(torn, "at");
+        if (at <= 0) at = nowMs;
+        if (day == null || day.isEmpty()) day = Credits.dayKeyFor(at);
         if (kind == null) {
-            if (note != null && note.length > 0) note[0] = "the last ledger record was cut off and could not be read";
-            return null;
+            String why = "the last ledger record was cut off before its kind, so the day and the month are held";
+            if (note != null && note.length > 0) note[0] = why;
+            return holdRecord("both", day, at, why);
         }
         if (id != null && !id.isEmpty() && already != null && already.contains(id)) {
             if (note != null && note.length > 0) {
@@ -507,56 +541,126 @@ public final class CreditFiles {
             }
             return null;
         }
-        if (kind.equals("refund") || kind.equals("refunded")) {
-            if (note != null && note.length > 0) note[0] = "the last ledger record was a refund that was cut off; it charges nothing";
+        if (kind.equals("refund")) {
+            if (note != null && note.length > 0) {
+                note[0] = "the last ledger record was a refund that was cut off; it charges nothing";
+            }
             return null;
+        }
+        if (kind.equals("hold")) {
+            // A hold that was cut off is still a hold: dropping it would release work that nobody has
+            // accounted for yet.
+            String scope = textComplete(torn, "scope") ? Credits.field(torn, "scope") : "both";
+            if (scope == null || scope.isEmpty()) scope = "both";
+            String why = "a hold that was cut off is kept, so the work it covers stays blocked";
+            if (note != null && note.length > 0) note[0] = why;
+            return holdRecord(scope, day, at, why);
         }
         if (!kind.equals("reserve") && !kind.equals("settle") && !kind.equals("resolve")) {
             if (note != null && note.length > 0) note[0] = "the last ledger record was cut off; it records no charge";
             return null;
         }
-        int credits = Credits.number(torn, "credits");
-        long micro = Credits.numberLong(torn, "microUsd");
-        long at = Credits.numberLong(torn, "at");
-        String model = Credits.field(torn, "model");
-        boolean readable = credits > 0 || micro > 0;
-        String why;
-        if (!readable) {
-            // The amount was cut off. The documented conservative estimate: hold everything that is
-            // left, so nothing unsafe can run, and charge nothing.
-            int left = s == null ? 0 : Math.max(0, s.allowance - s.spentToday - s.reservedToday);
-            long leftMicro = s == null ? 0L
-                    : Math.max(0L, s.capCents * Migrate.PER_CENT - s.paidMicroUsd - s.paidReservedMicroUsd);
-            credits = left;
-            micro = leftMicro;
-            why = "the amount in the last record was cut off, so the whole remaining allowance is held until it is corrected";
-        } else {
-            why = kind.equals("reserve")
-                    ? "a reservation that was cut off is kept and will be settled at its estimate"
-                    : "a charge that was cut off is kept, marked unconfirmed";
+        boolean idKnown = id != null && !id.isEmpty() && textComplete(torn, "id");
+        boolean creditsKnown = numberComplete(torn, "credits");
+        boolean microKnown = numberComplete(torn, "microUsd");
+        if (idKnown && creditsKnown && microKnown) {
+            int credits = Credits.number(torn, "credits");
+            long micro = Credits.numberLong(torn, "microUsd");
+            String model = Credits.field(torn, "model");
+            if (kind.equals("reserve")) {
+                // A reservation is kept as a reservation, at its own estimate. Recovery settles it the
+                // same way it settles any other unfinished request.
+                if (note != null && note.length > 0) {
+                    note[0] = "a reservation that was cut off is kept and will be settled at its estimate";
+                }
+                return record("reserve", id, model, credits, micro, at, day);
+            }
+            if (note != null && note.length > 0) note[0] = "a charge that was cut off is kept, marked unconfirmed";
+            // A correction keeps its sign: a resolve that gave credits back is not a charge of zero.
+            return record(kind.equals("resolve") ? "resolve" : "settle", id, model, credits, micro, at, day);
         }
-        if (at <= 0) at = nowMs;
-        String day = Credits.field(torn, "day");
-        if (day == null || day.isEmpty()) day = Credits.dayKeyFor(at);
+        // Something is missing. A partial record is never a charge, and a partial id is never matched
+        // to a real request: the day, the month or both are held, and nothing is charged.
+        boolean holdDay = !creditsKnown || !idKnown;
+        boolean holdMonth = !microKnown || !idKnown;
+        String scope = holdDay && holdMonth ? "both" : (holdDay ? "day" : "month");
+        String why = "the last ledger record was cut off with "
+                + (!idKnown ? "no complete request id" : "an incomplete amount")
+                + ", so " + (scope.equals("both") ? "the day and the month are held"
+                        : (scope.equals("day") ? "the day is held" : "the month is held"))
+                + " and nothing was charged";
         if (note != null && note.length > 0) note[0] = why;
-        if (kind.equals("reserve")) {
-            return "{\"kind\":\"reserve\",\"id\":" + Outbound.quote(id == null ? "torn-" + at : id)
-                    + ",\"model\":" + Outbound.quote(model == null ? "" : model)
-                    + ",\"provider\":" + Outbound.quote(Credits.providerOf(model))
-                    + ",\"credits\":" + Math.max(0, credits)
-                    + ",\"microUsd\":" + Math.max(0L, micro)
-                    + ",\"at\":" + at + ",\"day\":" + Outbound.quote(day)
-                    + ",\"source\":\"unconfirmed\",\"status\":\"pending\""
-                    + ",\"why\":" + Outbound.quote(why) + "}";
-        }
-        return "{\"kind\":\"settle\",\"id\":" + Outbound.quote(id == null ? "torn-" + at : id)
+        return holdRecord(scope, day, at, why);
+    }
+
+    /** One complete record, written again from what the fragment still said. */
+    static String record(String kind, String id, String model, int credits, long micro, long at, String day) {
+        boolean signed = "resolve".equals(kind);
+        return "{\"kind\":" + Outbound.quote(kind)
+                + ",\"id\":" + Outbound.quote(id)
                 + ",\"model\":" + Outbound.quote(model == null ? "" : model)
                 + ",\"provider\":" + Outbound.quote(Credits.providerOf(model))
-                + ",\"credits\":" + Math.max(0, credits)
-                + ",\"microUsd\":" + Math.max(0L, micro)
+                + ",\"credits\":" + (signed ? credits : Math.max(0, credits))
+                + ",\"microUsd\":" + (signed ? micro : Math.max(0L, micro))
                 + ",\"at\":" + at + ",\"day\":" + Outbound.quote(day)
                 + ",\"source\":\"unconfirmed\",\"status\":\"pending\""
+                + ",\"why\":\"kept from a record that was cut off\"}";
+    }
+
+    /** An unresolved hold: it blocks work and charges nothing. */
+    static String holdRecord(String scope, String day, long at, String why) {
+        return "{\"kind\":\"hold\",\"scope\":" + Outbound.quote(scope)
+                + ",\"at\":" + at + ",\"day\":" + Outbound.quote(day)
+                + ",\"credits\":0,\"microUsd\":0,\"provider\":\"\""
                 + ",\"why\":" + Outbound.quote(why) + "}";
+    }
+
+    /** True when a number in this fragment is followed by a comma or a closing brace, so it is whole. */
+    public static boolean numberComplete(String frag, String name) {
+        return numberCompleteLong(frag, name) != Long.MIN_VALUE;
+    }
+
+    /** The same, as a value: Long.MIN_VALUE when the number was cut off. */
+    static long numberCompleteLong(String frag, String name) {
+        if (frag == null) return Long.MIN_VALUE;
+        String key = "\"" + name + "\":";
+        int i = frag.indexOf(key);
+        if (i < 0) return Long.MIN_VALUE;
+        int j = i + key.length();
+        int from = j;
+        while (j < frag.length()) {
+            char c = frag.charAt(j);
+            if ((c >= '0' && c <= '9') || (c == '-' && j == from)) j++;
+            else break;
+        }
+        if (j == from) return Long.MIN_VALUE;
+        if (j >= frag.length()) return Long.MIN_VALUE;   // nothing follows it: it may have been cut
+        char t = frag.charAt(j);
+        if (t != ',' && t != '}') return Long.MIN_VALUE;
+        try {
+            return Long.parseLong(frag.substring(from, j));
+        } catch (Throwable e) {
+            return Long.MIN_VALUE;
+        }
+    }
+
+    /** True when a text field in this fragment is closed, so the value is whole. */
+    public static boolean textComplete(String frag, String name) {
+        if (frag == null) return false;
+        String key = "\"" + name + "\":\"";
+        int i = frag.indexOf(key);
+        if (i < 0) return false;
+        int j = i + key.length();
+        while (j < frag.length()) {
+            char c = frag.charAt(j);
+            if (c == '\\') {
+                j += 2;
+                continue;
+            }
+            if (c == '"') return true;
+            j++;
+        }
+        return false;
     }
 
     /** Every request id the readable part of the ledger has already accounted for. */
@@ -640,7 +744,15 @@ public final class CreditFiles {
         String text = ledgerText == null ? "" : ledgerText;
         Ledger r = records(text);
         if (r.bad != null) return new Append(null, r.bad, true);
-        if (r.torn == null) return new Append(null, "", false);
+        if (r.torn == null) {
+            if (!text.isEmpty() && !text.endsWith("\n")) {
+                // The last record is complete but has no line ending. Appending straight onto it would
+                // run two records together, so the ledger is rewritten with one between them.
+                return new Append(text + "\n" + newLine.trim() + "\n",
+                        "the last record had no line ending, so the ledger was rewritten before appending", false);
+            }
+            return new Append(null, "", false);
+        }
         Credits.State s = Credits.replay(r.good);
         String[] note = new String[1];
         String kept = materialise(r.torn, seen(r.good), s, nowMs, note);

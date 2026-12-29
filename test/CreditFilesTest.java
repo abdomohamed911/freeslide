@@ -165,13 +165,12 @@ public class CreditFilesTest {
                     + at(2026, 12, 29, 12, 0) + ",\"day\":\"2026-12-29\"}";
             String torn = "{\"kind\":\"settle\",\"id\":\"s2\",\"credits\":7,\"microUsd\":3500";
             CreditFiles.Loaded r = CreditFiles.load("", false, settle + "\n" + torn + "\n", true);
-            check("the charge that was cut off is counted", r.state != null && r.state.spentToday == 25,
+            check("a settlement with an amount cut off charges nothing", r.state != null && r.state.spentToday == 18,
                     r.state == null ? "null" : "spent " + r.state.spentToday);
-            check("and marked pending", r.state != null && r.state.pending.size() == 1,
+            check("and holds the month instead", r.state != null && r.state.holdMonth,
+                    r.state == null ? "null" : "holdMonth " + r.state.holdMonth);
+            check("and creates no pending charge", r.state != null && r.state.pending.isEmpty(),
                     r.state == null ? "null" : "pending " + r.state.pending);
-            check("the pending entry names the request that was cut off",
-                    r.state != null && r.state.pending.get(0).startsWith("s2|"),
-                    r.state == null ? "null" : r.state.pending.toString());
 
             // The same fragment, but for a request the readable part already settled: not counted again.
             String repeat = "{\"kind\":\"settle\",\"id\":\"s1\",\"credits\":18,\"microUsd\":9000";

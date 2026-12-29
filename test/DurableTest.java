@@ -102,7 +102,7 @@ public class DurableTest {
             Durable.Done done = Durable.append(d, next, 4);
             check("the repair is reported as written", done.written, "written");
             check("the old bytes were kept", d.backedUp.size() == 1 && d.backedUp.get(0).contains("\"credits\":4"), "kept");
-            check("the ledger was replaced rather than appended to", d.ledger.contains("\"id\":\"r1\"")
+            check("the ledger was replaced rather than appended to", d.ledger.contains("\"kind\":\"hold\"")
                     && d.ledger.contains("\"id\":\"b\""), d.ledger.trim());
             String lastLine = d.ledger.trim();
             lastLine = lastLine.substring(lastLine.lastIndexOf('\n') + 1);

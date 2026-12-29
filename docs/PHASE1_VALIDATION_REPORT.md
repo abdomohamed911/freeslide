@@ -4,8 +4,9 @@ Phase 1 is the credit ledger. This report says what was validated, how, and what
 the code half only: the device half is in DEVICE_TEST_REPORT.md and has not run yet.
 
 Source: `abdomohamed911/freeslide` main. Round 5 is on top of 3bec9fa.
-Round 6 build: `build.sh` exit 0, `build/freeslide-1.41.0-debug.apk`, 210,652 bytes,
-sha256 07396a8cafca79f074fcdcb580e1e32360b196993601f4f42cc3713276af9902.
+Round 7 build: `build.sh` exit 0, `build/freeslide-1.41.0-debug.apk`, 214,748 bytes,
+sha256 e6794dbdae8ab4a716b649d2c948856364c26f4f37b6108b9e798d9c08f8bd19.
+Round 6 build: 210,652 bytes, sha256 07396a8c...
 Round 5 build: 206,556 bytes, sha256 3508114d...
 Round 1 source: main at 3956a18 (Phase 1 landed at b672171, validation on top).
 Build: `build.sh` green, `build/freeslide-1.41.0-debug.apk`, 194,268 bytes, exit 0.
@@ -296,5 +297,68 @@ assertions, 0 failures. `build.sh` exit 0, APK 210,652 bytes, sha256 above. New 
 `ReplayTest`, `LedgerTest`, `CrashTest`, `DurableTest`. `CreditFilesTest` changed one assertion because
 the behaviour it described changed on his instruction: the load is a ledger load now, not a snapshot
 load, and the checks that the reservations and the pending list come back are kept.
+
+**Still not run.** The device round. Every item in DEVICE_TEST_REPORT.md is NOT RUN.
+
+## 11. Round 7: the six reproduced bugs, the hold rules, and an audit of the whole ledger path
+
+Six bugs he reproduced, each fixed with a test, then the path audited end to end. Java only, same
+architecture, no provider, billing or privacy change beyond the hold rules, no Phase 2.
+
+**1. A correction below the estimate made the whole ledger unreadable.** `resolve` writes the
+difference, which is negative when the provider used less, and validation rejected every negative
+amount, so one such record refused the entire ledger and nothing ran. A signed amount is now allowed on
+a `resolve` record and on nothing else.
+
+**2. A complete final record with no line ending got a plain append**, which ran two records together.
+The append now rewrites the ledger with a line ending between them.
+
+**3. A number cut in half was read as a smaller number** (15 became 1). A number now counts only when
+it is followed by a comma or a closing brace, so a cut amount is unknown rather than smaller.
+
+**4. A hold was turned into a charge by recovery**, taking the whole remaining allowance. Recovery no
+longer touches a hold at all: a hold blocks work, adds nothing to the spent totals, and is released
+only by the reset that covers it.
+
+**5. A torn settlement or resolution with an incomplete amount or id created a charge.** It now creates
+none: the record becomes a hold, the original reservation is left exactly as it was, a partial id is
+never matched to a request, and nothing is charged twice.
+
+**6. Recovery used the default allowance and cap.** The estimate that produced the old charge is gone
+with the estimate itself; recovery settles a reservation at its own recorded amount and takes nothing
+from the defaults, and the owner's settings are applied by the store before recovery runs.
+
+**The hold rules, as he wrote them.** A hold is a record: it survives a restart, it blocks the work it
+covers, and it adds nothing to any spent total. Unknown daily amount: every request is blocked until the
+next Cairo midnight. Unknown paid amount: paid requests are blocked until the monthly reset, and free
+requests continue once no daily hold applies. Both unknown: both holds. One known: the known one is
+kept and only the unknown one is held. A daily reset does not release a monthly hold, and a monthly
+reset settles nothing and charges nothing. A confirmed number that arrives later resolves the request
+exactly once, against the day and the month it was made in, and a correction that lands after that day
+or month has closed is written down without moving today's allowance or this month's budget.
+
+**What the audit found beyond the six.** Three more, each now a test:
+- `settle` and `refund` took a reservation's credits off *today's* hold even when the reservation was
+  made yesterday and today's hold had already been reset, which made the balance in memory disagree
+  with the replay. They now subtract only what this day and this month are still holding.
+- The first clock read set the day in memory and wrote nothing, so a replay of a fresh ledger did not
+  know which day the balance was on. The first day is written as a `day_opened` record.
+- A torn `hold` record was dropped, which would have released work nobody had accounted for. A torn
+  hold is kept, and the work it covers stays blocked.
+
+**Acceptance, run.** `TruncationTest` takes every kind of record the app writes - twenty of them,
+including the refusals, the rollovers and the holds - and cuts each one at every byte position. For
+every cut it loads, recovers, appends and reloads, and asserts the exact spent, held and paid totals:
+a cut record is either fully accounted for or held, never partially counted. `RandomTest` runs twelve
+random sequences of fifty operations each, with a restart every seven steps, and after every single
+step asserts that the replay of the ledger equals the live state on the day, the spend, the hold, the
+paid spend, the paid hold, the open reservations and the pending requests; at the end it asserts no
+request was charged twice and no refunded request was charged at all. `HoldTest` covers the six bugs and
+each hold rule, including the two releases separately and a late number applied once to its own day.
+
+**Result.** `test.sh` exit 0, `TESTS PASSED`: 36 test files, 836 Java checks, 24 structural checks, 860
+assertions in the suite's own output, plus 80 checks inside `TruncationTest` (about three thousand byte
+positions) and 4,236 assertions inside `RandomTest`, all green. `build.sh` exit 0, APK 214,748 bytes,
+sha256 above.
 
 **Still not run.** The device round. Every item in DEVICE_TEST_REPORT.md is NOT RUN.

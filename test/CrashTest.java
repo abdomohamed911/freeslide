@@ -53,8 +53,8 @@ public class CrashTest {
             check("an append after a torn record rewrites the ledger", plan.text != null, "rewritten");
             check("the append is not refused", !plan.refuse, plan.note);
             check("the new record is in the rewritten ledger", plan.text != null && plan.text.contains("\"id\":\"new\""), "kept");
-            check("the torn reservation is written as a complete record",
-                    plan.text != null && plan.text.contains("\"id\":\"r1\""), "kept");
+            check("the torn record becomes a hold, not a charge",
+                    plan.text != null && plan.text.contains("\"kind\":\"hold\""), "held");
             check("nothing is left half written",
                     plan.text != null && plan.text.endsWith("\n") && !plan.text.contains("\"microUsd\":0\n{\"kind\":\"settle\",\"id\":\"new\""),
                     "clean");
@@ -62,8 +62,9 @@ public class CrashTest {
             check("the repaired ledger loads", back.kind == CreditFiles.Kind.LEDGER, "kind " + back.kind);
             check("the old charge is still there", back.state != null && back.state.spentToday == 15,
                     back.state == null ? "null" : "spent " + back.state.spentToday);
-            check("the reservation that was cut off is open", back.state != null && back.state.held.size() == 1,
-                    back.state == null ? "null" : "held " + back.state.held);
+            check("the record that was cut off holds the month and charges nothing",
+                    back.state != null && back.state.holdMonth && back.state.held.isEmpty(),
+                    back.state == null ? "null" : "holdMonth " + back.state.holdMonth + " held " + back.state.held);
             CreditFiles.Loaded again = CreditFiles.load("", false, plan.text, true);
             check("loading the repaired ledger twice does not double it",
                     again.state != null && again.state.spentToday == 15,
@@ -125,7 +126,9 @@ public class CrashTest {
                 boolean kept = false;
                 for (String h : r.state.held) if (h.startsWith("r1|")) kept = true;
                 for (String p : r.state.pending) if (p.startsWith("r1|")) kept = true;
-                if (!kept) missing++;
+                // A partial record is accounted for either by the request it names or by a hold that
+                // blocks the work it might have cost.
+                if (!kept && !r.state.holdDay && !r.state.holdMonth) missing++;
             }
             check("a reservation cut off after its id is still accounted for", missing == 0,
                     "missing in " + missing + " of " + checked);
@@ -150,9 +153,9 @@ public class CrashTest {
             String frag = "{\"kind\":\"reserve\",\"id\":\"r9\",\"at\":" + at(2026, 12, 29, 12, 0)
                     + ",\"day\":\"2026-12-29\",\"model\":\"m\",\"credits\":";
             CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true);
-            check("the amount that was cut off is not read as zero", r.state != null && r.state.reservedToday > 0,
-                    r.state == null ? "null" : "reserved " + r.state.reservedToday);
-            check("it is held, so no unsafe request can run", r.state != null && r.state.held.size() == 1,
+            check("the amount that was cut off is not read as zero", r.state != null && r.state.holdDay,
+                    r.state == null ? "null" : "holdDay " + r.state.holdDay);
+            check("it is not turned into a reservation", r.state != null && r.state.held.isEmpty(),
                     r.state == null ? "null" : "held " + r.state.held);
             check("nothing was charged for it", r.state != null && r.state.spentToday == 10,
                     r.state == null ? "null" : "spent " + r.state.spentToday);

@@ -71,6 +71,14 @@ public final class Credits {
          * Bounded: the last few hundred are enough, and the ledger holds the whole history.
          */
         public java.util.List<String> done = new java.util.ArrayList<>();
+        /**
+         * An unresolved accounting hold on the daily allowance: something may have been spent and its
+         * amount is not known. It blocks every request until the next Cairo midnight, and it is never
+         * turned into a charge.
+         */
+        public boolean holdDay = false;
+        /** The same for the monthly paid budget, released at the next monthly reset. */
+        public boolean holdMonth = false;
     }
 
     /** What a reservation was asked for. */
@@ -108,6 +116,9 @@ public final class Credits {
     /** What each settled request was charged, so a pending one can be corrected later. */
     private final LinkedHashMap<String, Integer> settledCredits = new LinkedHashMap<>();
     private final LinkedHashMap<String, Long> settledMicroUsd = new LinkedHashMap<>();
+    /** The Cairo day and month each pending request belongs to. */
+    private final LinkedHashMap<String, String> settledDay = new LinkedHashMap<>();
+    private final LinkedHashMap<String, String> settledMonth = new LinkedHashMap<>();
     /** Requests settled at their estimate because the provider never said what it used. */
     private final LinkedHashSet<String> pending = new LinkedHashSet<>();
     private long txSeq = 0;
@@ -128,6 +139,12 @@ public final class Credits {
                 pending.add(p[0]);
                 settledCredits.put(p[0], Integer.parseInt(p[1]));
                 settledMicroUsd.put(p[0], Long.parseLong(p[2]));
+                // The day and the month the request was made in: a late number belongs to that day and
+                // that month, not to the day it happens to arrive on.
+                if (p.length >= 5) {
+                    settledDay.put(p[0], p[3]);
+                    settledMonth.put(p[0], p[4]);
+                }
             } catch (Throwable ignored) {
             }
         }
@@ -206,6 +223,9 @@ public final class Credits {
             // The month is part of the same bookkeeping: a first read must set it too, or the month
             // rollover would never be seen and the paid budget would never start again.
             if (s.monthKey.isEmpty()) s.monthKey = monthKeyFor(now);
+            // The first day is written down too, so a replay of the ledger knows which day the balance
+            // is on even before the first request.
+            ledger.append(line("day_opened", "", "", 0, 0, "local", "the first day on this balance: " + today));
             return;
         }
         if (!today.equals(s.dayKey)) {
@@ -225,6 +245,10 @@ public final class Credits {
             // A record of the new day, so the ledger says which day the balance is on without waiting
             // for the next request. Without it a replay would still be on yesterday.
             ledger.append(line("day_opened", "", "", 0, 0, "local", "a new day started on " + today));
+            if (s.holdDay) {
+                s.holdDay = false;
+                ledger.append(holdLine("day", "released", "the daily hold was released at midnight in Cairo"));
+            }
         }
         String month = monthKeyFor(now);
         if (s.monthKey.isEmpty()) {
@@ -235,6 +259,10 @@ public final class Credits {
             s.monthKey = month;
             s.paidMicroUsd = 0;
             s.paidReservedMicroUsd = 0;
+            if (s.holdMonth) {
+                s.holdMonth = false;
+                ledger.append(holdLine("month", "released", "the monthly hold was released at the month reset"));
+            }
         }
         s.lastSeenMs = now;
     }
@@ -258,6 +286,11 @@ public final class Credits {
             ledger.append(line("reserve_refused", id, model, credits, microUsd, "local", note));
             return Result.DUPLICATE;
         }
+        if (s.holdDay) {
+            note = "an unresolved hold on today's allowance blocks every request until midnight in Cairo";
+            ledger.append(line("reserve_refused", id, model, credits, microUsd, "local", note));
+            return Result.NO_CREDITS;
+        }
         int ask = Math.max(0, credits);
         if (s.spentToday + s.reservedToday + ask > s.allowance) {
             note = "the daily allowance is spent: " + leftToday() + " of " + s.allowance
@@ -269,6 +302,11 @@ public final class Credits {
         if (microAsk > 0) {
             if (!s.paidEnabled) {
                 note = "paid requests are switched off, so nothing was spent";
+                ledger.append(line("reserve_refused", id, model, ask, microAsk, "local", note));
+                return Result.PAID_OFF;
+            }
+            if (s.holdMonth) {
+                note = "an unresolved hold on the monthly budget blocks paid requests until the month resets";
                 ledger.append(line("reserve_refused", id, model, ask, microAsk, "local", note));
                 return Result.PAID_OFF;
             }
@@ -333,10 +371,17 @@ public final class Credits {
         }
         int actual = Math.max(0, actualCredits);
         long microUsd = Math.max(0, actualMicroUsd);
-        s.reservedToday -= r.credits;
-        if (s.reservedToday < 0) s.reservedToday = 0;
-        s.paidReservedMicroUsd -= r.microUsd;
-        if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
+        // Only what this day and this month are still holding comes back out. A reservation made
+        // yesterday left today's hold when the day turned over, and subtracting it here would take
+        // credits off a balance that never counted them.
+        if (dayKeyFor(r.atMs).equals(s.dayKey)) {
+            s.reservedToday -= r.credits;
+            if (s.reservedToday < 0) s.reservedToday = 0;
+        }
+        if (monthKeyFor(r.atMs).equals(s.monthKey)) {
+            s.paidReservedMicroUsd -= r.microUsd;
+            if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
+        }
         s.spentToday += actual;
         s.paidMicroUsd += microUsd;
         remember(id);
@@ -345,8 +390,12 @@ public final class Credits {
         settledMicroUsd.put(id, microUsd);
         if ("unconfirmed".equals(why)) {
             pending.add(id);
+            String madeDay = dayKeyFor(r.atMs);
+            String madeMonth = monthKeyFor(r.atMs);
+            settledDay.put(id, madeDay);
+            settledMonth.put(id, madeMonth);
             s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
-            s.pending.add(id + "|" + actual + "|" + microUsd);
+            s.pending.add(id + "|" + actual + "|" + microUsd + "|" + madeDay + "|" + madeMonth);
         }
         String status = "unconfirmed".equals(why) ? "pending" : ("provider".equals(why) ? "confirmed" : "estimated");
         ledger.append(line("settle", id, r.model, actual, microUsd, why,
@@ -401,14 +450,25 @@ public final class Credits {
         long wasMicro = settledMicroUsd.containsKey(id) ? settledMicroUsd.get(id) : 0L;
         int delta = Math.max(0, actualCredits) - was;
         long deltaMicro = Math.max(0L, actualMicroUsd) - wasMicro;
-        s.spentToday += delta;
-        s.paidMicroUsd += deltaMicro;
+        // A late number belongs to the day and the month the request was made in. When that day or
+        // month has closed, the correction is written down but it does not move today's allowance or
+        // this month's budget: those are closed books.
+        String madeDay = settledDay.containsKey(id) ? settledDay.get(id) : s.dayKey;
+        String madeMonth = settledMonth.containsKey(id) ? settledMonth.get(id) : s.monthKey;
+        if (madeDay == null || madeDay.isEmpty()) madeDay = s.dayKey;
+        if (madeMonth == null || madeMonth.isEmpty()) madeMonth = s.monthKey;
+        boolean sameDay = madeDay.equals(s.dayKey);
+        boolean sameMonth = madeMonth.equals(s.monthKey);
+        if (sameDay) s.spentToday += delta;
+        if (sameMonth) s.paidMicroUsd += deltaMicro;
         settledCredits.put(id, Math.max(0, actualCredits));
         settledMicroUsd.put(id, Math.max(0L, actualMicroUsd));
         pending.remove(id);
         s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
-        ledger.append(line("resolve", id, "", delta, deltaMicro, source == null ? "provider" : source,
-                "was " + was + ", now " + Math.max(0, actualCredits), 0, "confirmed", id));
+        ledger.append(lineAt("resolve", id, "", delta, deltaMicro, source == null ? "provider" : source,
+                "was " + was + ", now " + Math.max(0, actualCredits)
+                        + (sameDay ? "" : ", charged to the closed day " + madeDay)
+                        + (sameMonth ? "" : ", and to the closed month " + madeMonth), madeDay));
         note = "resolved " + id + " at " + Math.max(0, actualCredits) + " credits";
         return Result.OK;
     }
@@ -426,10 +486,14 @@ public final class Credits {
         Reservation r = open.remove(id);
         release(id);
         if (r == null) return Result.NO_RESERVATION;
-        s.reservedToday -= r.credits;
-        if (s.reservedToday < 0) s.reservedToday = 0;
-        s.paidReservedMicroUsd -= r.microUsd;
-        if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
+        if (dayKeyFor(r.atMs).equals(s.dayKey)) {
+            s.reservedToday -= r.credits;
+            if (s.reservedToday < 0) s.reservedToday = 0;
+        }
+        if (monthKeyFor(r.atMs).equals(s.monthKey)) {
+            s.paidReservedMicroUsd -= r.microUsd;
+            if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
+        }
         remember(id);
         ledger.append(line("refund", id, r.model, 0, 0, "none",
                 reason == null ? "nothing ran" : reason, 0, "refunded", id));
@@ -490,6 +554,47 @@ public final class Credits {
             s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
             s.pending.add(id + "|" + Math.max(0, credits) + "|" + Math.max(0L, microUsd));
         }
+    }
+
+    /**
+     * Put an unresolved accounting hold on the day, the month, or both.
+     *
+     * A hold is not a charge and it is never turned into one. It blocks the work it covers until the
+     * reset that releases it, and it survives a restart, because it is a record like any other.
+     */
+    public synchronized void setHold(boolean day, boolean month, String why) {
+        if (!day && !month) return;
+        if (day) s.holdDay = true;
+        if (month) s.holdMonth = true;
+        String scope = day && month ? "both" : (day ? "day" : "month");
+        ledger.append(holdLine(scope, "held", why == null ? "an amount is not known, so work is held" : why));
+        note = why == null ? "an amount is not known, so work is held" : why;
+    }
+
+    /** True when the day, the month or both are held. */
+    public synchronized boolean heldDay() {
+        tick();
+        return s.holdDay;
+    }
+
+    public synchronized boolean heldMonth() {
+        tick();
+        return s.holdMonth;
+    }
+
+    /** One hold record: the scope, the state it moves to, and why. */
+    private String holdLine(String scope, String state, String why) {
+        StringBuilder sb = new StringBuilder("{");
+        sb.append("\"tx\":\"hold-").append(clock.nowMs()).append('-').append(++txSeq).append("\"");
+        sb.append(",\"kind\":\"").append(state.equals("released") ? "hold_released" : "hold").append("\"");
+        sb.append(",\"scope\":\"").append(scope).append("\"");
+        sb.append(",\"at\":").append(clock.nowMs());
+        sb.append(",\"day\":\"").append(s.dayKey).append("\"");
+        sb.append(",\"credits\":0,\"microUsd\":0");
+        sb.append(",\"provider\":\"\"");
+        sb.append(",\"why\":\"").append(escape(why == null ? "" : why)).append("\"");
+        sb.append(",\"left\":").append(Math.max(0, s.allowance - s.spentToday - s.reservedToday));
+        return sb.append('}').toString();
     }
 
     /** Remember a settled or refunded id, and keep the list to a workable size. */
@@ -630,6 +735,7 @@ public final class Credits {
         java.util.LinkedHashMap<String, String[]> held = new java.util.LinkedHashMap<>();
         java.util.LinkedHashSet<String> done = new java.util.LinkedHashSet<>();
         String day = "";
+        String month = "";
         int spent = 0;
         long paid = 0;
         long last = 0;
@@ -640,34 +746,44 @@ public final class Credits {
                 if (kind == null) continue;
                 String d = field(l, "day");
                 // The day only moves forward, exactly as the live path refuses a date that is earlier.
-                if (d != null && !d.isEmpty() && !d.equals(day) && (day.isEmpty() || d.compareTo(day) > 0)) {
+                boolean forward = d != null && !d.isEmpty() && (day.isEmpty() || d.compareTo(day) > 0);
+                if (forward) {
                     day = d;
+                    if (d.length() >= 7) month = d.substring(0, 7);
                     spent = 0;
+                    // A new day releases the daily hold, exactly as the live path does at midnight.
+                    s.holdDay = false;
                 }
                 int credits = number(l, "credits");
                 long microUsd = numberLong(l, "microUsd");
                 String id = field(l, "id");
                 long at = numberLong(l, "at");
                 if (at > last) last = at;
+                // A correction written against an earlier day belongs to that day, not to this one.
+                boolean onThisDay = d == null || d.isEmpty() || d.equals(day);
+                String lineMonth = d != null && d.length() >= 7 ? d.substring(0, 7) : month;
+                boolean onThisMonth = lineMonth.isEmpty() || lineMonth.equals(month);
                 if (kind.equals("reserve")) {
                     if (id != null) {
                         held.put(id, new String[] {"" + credits, "" + microUsd, "" + at,
                                 nz(field(l, "model")), nz(field(l, "why"))});
                     }
                 } else if (kind.equals("settle")) {
-                    spent += credits;
-                    paid += microUsd;
+                    if (onThisDay) spent += credits;
+                    if (onThisMonth) paid += microUsd;
                     if (id != null) {
                         if ("unconfirmed".equals(field(l, "source"))) {
                             s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
-                            s.pending.add(id + "|" + credits + "|" + microUsd);
+                            s.pending.add(id + "|" + credits + "|" + microUsd + "|" + nz(d)
+                                    + "|" + (d != null && d.length() >= 7 ? d.substring(0, 7) : ""));
                         }
                         held.remove(id);
                         done.add(id);
                     }
                 } else if (kind.equals("resolve")) {
-                    spent += credits;
-                    paid += microUsd;
+                    // A signed correction: negative when the provider used less than the estimate.
+                    if (onThisDay) spent += credits;
+                    if (onThisMonth) paid += microUsd;
                     if (id != null) {
                         s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
                         done.add(id);
@@ -675,7 +791,8 @@ public final class Credits {
                 } else if (kind.equals("recovered")) {
                     // A marker, not a charge: the settle line that came with it already counted it.
                     if (id != null && !hasPending(s, id)) {
-                        s.pending.add(id + "|" + credits + "|" + microUsd);
+                        s.pending.add(id + "|" + credits + "|" + microUsd + "|" + nz(d)
+                                + "|" + (d != null && d.length() >= 7 ? d.substring(0, 7) : ""));
                     }
                     if (id != null) done.add(id);
                 } else if (kind.equals("refund")) {
@@ -685,6 +802,17 @@ public final class Credits {
                     }
                 } else if (kind.equals("month_closed")) {
                     paid = 0;
+                    s.holdMonth = false;
+                } else if (kind.equals("hold")) {
+                    String scope = field(l, "scope");
+                    if (scope == null) scope = "both";
+                    if (scope.contains("day") || scope.equals("both")) s.holdDay = true;
+                    if (scope.contains("month") || scope.equals("both")) s.holdMonth = true;
+                } else if (kind.equals("hold_released")) {
+                    String scope = field(l, "scope");
+                    if (scope == null) scope = "both";
+                    if (scope.contains("day") || scope.equals("both")) s.holdDay = false;
+                    if (scope.contains("month") || scope.equals("both")) s.holdMonth = false;
                 }
             }
         }
@@ -732,7 +860,7 @@ public final class Credits {
     }
 
     /** The string value of a field in one of our own ledger lines. */
-    static String field(String json, String name) {
+    public static String field(String json, String name) {
         String key = "\"" + name + "\":\"";
         int i = json.indexOf(key);
         if (i < 0) return null;
@@ -812,11 +940,23 @@ public final class Credits {
      */
     private String line(String kind, String id, String model, int credits, long microUsd, String source,
                         String why, int tokens, String status, String reservation) {
+        return lineOn(kind, id, model, credits, microUsd, source, why, tokens, status, reservation, s.dayKey);
+    }
+
+    /** The same record, written against a day that is not today: a correction belongs to its own day. */
+    private String lineAt(String kind, String id, String model, int credits, long microUsd, String source,
+                          String why, String day) {
+        return lineOn(kind, id, model, credits, microUsd, source, why, 0, "", id,
+                day == null || day.isEmpty() ? s.dayKey : day);
+    }
+
+    private String lineOn(String kind, String id, String model, int credits, long microUsd, String source,
+                          String why, int tokens, String status, String reservation, String day) {
         StringBuilder sb = new StringBuilder("{");
         sb.append("\"tx\":\"").append(kind).append('-').append(clock.nowMs()).append('-').append(++txSeq).append("\"");
         sb.append(",\"kind\":\"").append(kind).append("\"");
         sb.append(",\"at\":").append(clock.nowMs());
-        sb.append(",\"day\":\"").append(s.dayKey).append("\"");
+        sb.append(",\"day\":\"").append(day == null ? "" : day).append("\"");
         if (id != null && !id.isEmpty()) sb.append(",\"id\":\"").append(escape(id)).append("\"");
         if (reservation != null && !reservation.isEmpty()) {
             sb.append(",\"reservation\":\"").append(escape(reservation)).append("\"");

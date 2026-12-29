@@ -192,3 +192,26 @@ Three things follow, and the app can only do the first two:
   write and the sync separately, and the Android file operations behind them are exercised by
   `build.sh` only, not on a phone.
 - **The device round has still not run.** Every item in DEVICE_TEST_REPORT.md is NOT RUN.
+
+## 12. Round 7 limits, stated plainly
+
+- **A hold blocks rather than resolves.** An unresolved hold on the daily allowance stops every request
+  until midnight in Cairo; one on the monthly budget stops paid requests until the month resets. Nothing
+  in the app can clear it sooner, because the amount it stands for is not known. That is the conservative
+  choice he asked for, and it is the one thing that can make the app unusable for a day after a crash.
+- **A recovered request is charged on the day it is recovered, not the day it ran.** A real reservation
+  that was left open is settled at its estimate when the app comes back, and that record carries the
+  recovery day. A late *provider number* is attributed to the original day and month, but the recovery
+  estimate is not. The ledger says which day it was charged on, so the record is honest, but the
+  allowance it comes out of is the recovery day's.
+- **A torn record that still carries its id and both amounts is counted in full.** That is deliberate:
+  the record was written, so the transaction it describes is treated as having happened, marked
+  unconfirmed. A cut anywhere that loses the id or an amount becomes a hold instead.
+- **The ledger is still read in full on every load and now validated record by record.** Nothing
+  compacts or rotates it, so the cost of a load grows with the number of records.
+- **Strict validation is still strict.** A record with an unknown kind, a duplicated field or an amount
+  that is not a whole number refuses every request. A future version that adds a kind must teach this
+  one about it.
+- **The random and truncation tests are plain Java over the real loader, not over the Android files.**
+  The file operations behind them are exercised by `build.sh` only, and by nothing on a device.
+- **The device round has still not run.** Every item in DEVICE_TEST_REPORT.md is NOT RUN.

@@ -64,6 +64,8 @@ public final class Snapshot {
         s.held = array(json, "held");
         s.pending = array(json, "pending");
         s.done = array(json, "done");
+        s.holdDay = json.contains("\"holdDay\":true");
+        s.holdMonth = json.contains("\"holdMonth\":true");
         // The reservations are the concrete evidence, so they win when the two disagree: a snapshot
         // whose "reserved" is smaller than what it is holding would let the allowance be spent twice.
         //

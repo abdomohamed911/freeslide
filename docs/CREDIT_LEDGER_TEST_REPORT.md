@@ -204,3 +204,23 @@ path syncs.
 
 What these tests still do not cover: the Android file operations themselves, a real power loss, and
 anything on a device. `DEVICE_TEST_REPORT.md` remains NOT RUN.
+
+## 9. Round 7: the six bugs, the holds, and the whole path
+
+Counts on the committed tree: 36 test files, 836 Java checks, 24 structural checks, 860 assertions in
+the suite's own output, plus the internal assertions of the two exhaustive tests below. `test.sh` exit 0,
+`TESTS PASSED`.
+
+New files:
+
+| File | Checks | What it proves |
+|---|---|---|
+| `HoldTest` | 44 | A correction below the estimate is a negative delta and the ledger still loads; a complete record with no line ending is not appended onto; a number cut in half is not a smaller number; recovery never turns a hold into a charge; a torn settlement with an incomplete amount or id creates no charge; recovery uses the reservation's own amount and not the defaults; a held day refuses everything and is released at midnight; a held month refuses paid work and is released at the month reset; the two releases are independent; a hold survives a restart; a late number is applied once to its own day |
+| `TruncationTest` | 80 checks over about 3,000 byte positions | Every one of twenty record kinds, cut at every byte, then loaded, recovered, appended and reloaded, with the exact spent, held and paid totals asserted at each position |
+| `RandomTest` | 4,236 assertions | Twelve random sequences of fifty operations with a restart every seven steps; after every step the replay equals the live state on the day, spend, hold, paid spend, paid hold, open reservations and pending requests; no request is charged twice; no refunded request is charged |
+
+Fixed by the audit, each with a test: `settle` and `refund` subtracting from a day's hold that had
+already been reset; the first day never being written to the ledger; a torn hold being dropped.
+
+What these tests still do not cover: the Android file operations, a real power loss, and anything on a
+device. `DEVICE_TEST_REPORT.md` remains NOT RUN.
