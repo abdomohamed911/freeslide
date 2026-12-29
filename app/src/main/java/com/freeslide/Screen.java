@@ -486,14 +486,15 @@ public class Screen extends AccessibilityService {
      * told apart from a newer one.
      */
     public synchronized String dump() {
+        long startedAt = android.os.SystemClock.uptimeMillis();
         String body = readScreen();
-        Observation obs = record();
+        Observation obs = record(startedAt);
         if (obs == null) return body;
         return obs.line(android.os.SystemClock.uptimeMillis()) + "\n" + body;
     }
 
     /** Take the observation for the reading that just happened. */
-    private Observation record() {
+    private Observation record(long startedAt) {
         try {
             int rot = 0;
             try {
@@ -513,12 +514,13 @@ public class Screen extends AccessibilityService {
                 pkg = frontPackage();
             } catch (Throwable ignored) {
             }
-            Observation obs = new Observation(readings.current(), android.os.SystemClock.uptimeMillis(),
-                    rot, w, h, pkg, nodes.size());
+            // The time the read started, not the time it finished: that is how old the picture is by
+            // the time the model sees it.
+            Observation obs = new Observation(readings.current(), startedAt, rot, w, h, pkg, nodes.size());
             lastObs = obs;
             // The observation is written down once per reading, so a run can be checked for the id the
             // model was given instead of trusting that it was told one.
-            Journal.line("screen: " + obs.line(obs.capturedAtMs) + (pkg.isEmpty() ? "" : ""));
+            Journal.line(obs.line(android.os.SystemClock.uptimeMillis()));
             return obs;
         } catch (Throwable t) {
             return null;
