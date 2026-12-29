@@ -644,6 +644,12 @@ public class Screen extends AccessibilityService {
      */
     public synchronized String clearSetupScreen() {
         try {
+            // Look at the screen as it is now, not as it was when the task read it: an app that has just
+            // opened has a new screen, and the element list from before does not contain its buttons.
+            try {
+                dump();
+            } catch (Throwable ignored) {
+            }
             String pkg = foreground();
             boolean browser = pkg != null && (pkg.contains("chrome") || pkg.contains("browser")
                     || pkg.contains("firefox") || pkg.contains("sbrowser") || pkg.contains("brave"));
@@ -655,9 +661,18 @@ public class Screen extends AccessibilityService {
                 for (String m : markers) if (low.contains(m)) { firstRun = true; break; }
                 if (firstRun) break;
             }
-            if (!firstRun && !browser) return "";
             String[] buttons = {"accept & continue", "accept and continue", "continue", "got it", "next",
-                    "agree", "start", "not now", "skip", "done", "ok", "allow"};
+                    "agree", "start", "not now", "skip", "done", "ok", "allow", "let's go", "yes, i'm in"};
+            boolean anyButton = false;
+            for (String want : buttons) {
+                for (int i = 0; i < labels.size(); i++) {
+                    if (labels.get(i).toLowerCase(java.util.Locale.US).contains(want)) { anyButton = true; break; }
+                }
+                if (anyButton) break;
+            }
+            // A browser with a Continue on screen is a first-run screen whether or not its words are in
+            // the list above: Chrome and Firefox both change that text between versions.
+            if (!firstRun && !(browser && anyButton)) return "";
             for (String want : buttons) {
                 for (int i = 0; i < labels.size(); i++) {
                     String low = labels.get(i).toLowerCase(java.util.Locale.US);

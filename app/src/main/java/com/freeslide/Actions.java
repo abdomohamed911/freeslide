@@ -368,9 +368,14 @@ public final class Actions {
                 }
                 return svc.key(a) ? "pressed " + text : "key did not go through";
             }
-            case "open":
+            case "open": {
                 if (text.isEmpty()) return "error: open needs a package name";
-                return svc.openApp(text);
+                String opened = svc.openApp(text);
+                // An app that has just opened may put a welcome or consent screen in front of the task.
+                // Checked here, right after the open, and again before every command below.
+                String cleared = svc.clearSetupScreen();
+                return cleared.isEmpty() ? opened : opened + "\n" + cleared;
+            }
             case "apps":
                 return svc.apps(text);
             case "notifications":

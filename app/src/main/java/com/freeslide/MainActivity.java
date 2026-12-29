@@ -343,6 +343,7 @@ public class MainActivity extends Activity {
                     begin(chatId, t);
                 } else {
                     Chats.add(chatId, "agent", a.reply.isEmpty() ? "Yes?" : a.reply);
+                    scrollToNewest();
                     Journal.setState(Journal.State.IDLE, "ready");
                     render();
                 }
@@ -613,12 +614,29 @@ public class MainActivity extends Activity {
         Toast.makeText(this, "Recording. Tap Stop when you are done.", Toast.LENGTH_SHORT).show();
     }
 
+    /**
+     * Puts the newest message in view. A reply that lands above the fold reads as no reply at all, which
+     * is exactly how it looked on the phone: the answer was there and the thread looked empty.
+     */
+    private void scrollToNewest() {
+        try {
+            chatScroll.post(() -> {
+                try {
+                    chatScroll.fullScroll(android.view.View.FOCUS_DOWN);
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
     private void render() {
         Journal.State s = Journal.state;
         chip.setText(label(s));
         Chats.Chat open = Chats.open();
         chatTitle.setText(open == null ? "Freeslide" : open.shownTitle());
         renderChat();
+        scrollToNewest();
         if (drawerOpen) renderChats();
         int color;
         switch (s) {
