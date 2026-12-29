@@ -86,8 +86,26 @@ public final class Live {
         paused = false;
     }
 
+    /** The guard that makes a second start while one is in flight a no-op, not a second socket. */
+    private static final Once starting = new Once();
+
     public static boolean start(final Context ctx) {
         if (active) return true;
+        if (!starting.begin()) {
+            // Two ways in, the app's Live button and the call screen, each on its own thread. Without
+            // this the two ran together: two sockets, two setup messages, and the server closed the
+            // session with "Setup message must only be sent once, as the first message."
+            Journal.line("live: start ignored, already connecting");
+            return true;
+        }
+        try {
+            return startOnce(ctx);
+        } finally {
+            starting.end();
+        }
+    }
+
+    private static boolean startOnce(final Context ctx) {
         if (!Prefs.hasKey()) {
             Journal.line("live: no key saved");
             problem = "There is no model key saved on this phone.";
@@ -198,6 +216,8 @@ public final class Live {
         if (was) {
             Journal.line("live: session closed");
             Overlay.showStatus(SessionService.ctx(), "voice off");
+            // A bar left on screen after the session is over is a stop button that does nothing.
+            Overlay.hideAfter("voice off", 5000);
         }
     }
 
