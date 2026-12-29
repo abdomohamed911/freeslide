@@ -17,6 +17,17 @@ public class PricesTest {
     }
 
     public static void main(String[] a) {
+        // The cap is stored in cents and shown in dollars. Five dollars is 500 cents, and the row must
+        // say 5.00, not 50000.00: a control that shows the wrong limit is a control that lies.
+        check("a five dollar cap shows as 5.00", Prices.capPerMonth(500).equals("5.00"), Prices.capPerMonth(500));
+        check("a fifty cent cap shows as 0.50", Prices.capPerMonth(50).equals("0.50"), Prices.capPerMonth(50));
+        check("a cap of zero shows as 0.00", Prices.capPerMonth(0).equals("0.00"), Prices.capPerMonth(0));
+        check("a negative cap is shown as zero rather than minus something",
+                Prices.capPerMonth(-100).equals("0.00"), Prices.capPerMonth(-100));
+        check("twenty dollars shows as 20.00", Prices.capPerMonth(2000).equals("20.00"), Prices.capPerMonth(2000));
+        check("one hundred dollars shows as 100.00", Prices.capPerMonth(10_000).equals("100.00"),
+                Prices.capPerMonth(10_000));
+
         // The ids Google's pricing page lists as Free of charge on the Free Tier.
         String[] free = {"gemini-3.8-flash", "gemini-3.6-flash", "gemini-3.5-flash-lite",
                 "gemini-3.1-flash-lite", "gemini-2.5-flash-lite", "gemini-helium", "gemini-4-hydrogen"};

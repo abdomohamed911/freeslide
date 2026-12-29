@@ -137,6 +137,17 @@ public final class Prices {
     }
 
     /** The dollars-and-cents words for an amount in micro-dollars. */
+    /**
+     * The paid cap as the settings row says it: cents in, dollars and cents out.
+     *
+     * The cap is stored in cents and every other money figure in this app is micro-dollars, so the
+     * conversion happens once, here, where it can be read and tested. The row did the multiplication
+     * inline, which is how a five dollar cap quietly becomes fifty thousand.
+     */
+    public static String capPerMonth(int cents) {
+        return dollars(Math.max(0, cents) * 10_000L);
+    }
+
     public static String dollars(long microUsd) {
         long cents = microUsd / 10_000L;
         return (cents / 100) + "." + String.format(java.util.Locale.US, "%02d", cents % 100);

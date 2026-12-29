@@ -277,6 +277,22 @@ public class SetupActivity extends Activity {
                 },
                 tier == Prices.Tier.FREE);
 
+        // The messages say "Turn paid on in settings", so the switch has to be here. Off by default.
+        boolean paid = Prefs.paidEnabled();
+        row("Paid requests",
+                paid ? "on. Paid models can run and spend money, up to "
+                        + Prices.capPerMonth(Prefs.paidCapCents()) + " dollars a month"
+                        : "off. Nothing that costs money is sent",
+                paid ? "Turn off" : "Turn on",
+                () -> {
+                    boolean on = !Prefs.paidEnabled();
+                    Prefs.setPaidEnabled(on);
+                    Credits ledger = CreditStore.get();
+                    if (ledger != null) ledger.setPaid(on);
+                    build();
+                },
+                !paid);
+
         // Everything the ledger can say about itself, in one block he can copy and send on. It is here
         // because "not readable" on its own is not a diagnosis: it does not say which file, which step
         // or which path, and without that the only thing left to do is guess.

@@ -78,6 +78,15 @@ else
   FAILED=1
 fi
 
+echo "== paid requests can be switched on from the app"
+if grep -q 'Prefs.setPaidEnabled(' app/src/main/java/com/freeslide/SetupActivity.java \
+   && grep -q '\.setPaid(' app/src/main/java/com/freeslide/SetupActivity.java; then
+  echo "  ok    Settings saves the choice and tells the live ledger"
+else
+  echo "  FAIL  nothing in Settings switches paid requests on, so the Paid tier can never run"
+  FAILED=1
+fi
+
 echo "== the voice gate is in one place, and the socket has one owner"
 WS=$(grep -rln 'new Ws()' app/src/main/java | sort | tr '\n' ' ')
 if [ "$WS" = "app/src/main/java/com/freeslide/Live.java " ]; then
