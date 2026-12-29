@@ -734,6 +734,9 @@ public final class Runner implements Runnable {
             Model.cancel();
             Overlay.hide();
             Journal.setState(end, outcome);
+            // The run's actions by verdict, in one line, so a run can be checked without reading prose.
+            String tally = Journal.outcomeLine();
+            if (!tally.isEmpty()) Journal.line("outcomes: " + tally);
             Journal.line("finished: " + outcome);
             Journal.said(chatId, report(end, outcome));
             if (end == Journal.State.DONE) {

@@ -13,7 +13,7 @@ public final class GuardTest {
         tokenCompare();
         asks("إرسال", "", "Arabic: send");
         asks("حذف الحساب", "", "Arabic: delete account");
-        asks("ادفع الآن", "", "Arabic: pay now");
+        denies("ادفع الآن", "", "Arabic: pay now is refused, not asked");
         asks("إِرْسَال", "", "Arabic: send with diacritics");
         asks("ارسال", "", "Arabic: send written without hamza");
         asks("حذف", "", "Arabic: delete");
@@ -21,16 +21,26 @@ public final class GuardTest {
         asks("Remove", "", "English: bare remove");
         asks("Delete account", "", "English: delete account");
         asks("Send", "", "English: send");
-        asks("Pay", "", "English: pay");
+        denies("Pay", "", "English: pay is refused, not asked");
         ok("Notes", "com.example.notes", "a plain notes label is fine");
         ok("Settings", "com.example.notes", "settings in another app is fine");
         asks("Developer options", "com.android.settings", "a security setting inside Settings");
         // A coordinate tap is gated on what is at the point, and that label arrives as "#5 Delete account".
         asks("#5 Delete account", "", "a labelled element read off the screen for a coordinate tap");
-        asks("#3 ادفع الآن", "", "the same, in Arabic");
+        denies("#3 ادفع الآن", "", "the same, in Arabic, refused");
         // Enter in a chat field is a send; in a search field it is a search.
         asks("Message", "", "enter in a chat field");
         ok("Search", "", "enter in a search field is fine");
+        // The one class the app refuses outright, and the classes it only asks about.
+        denies("Buy now", "", "buy now is refused");
+        denies("Place order", "", "place order is refused");
+        denies("Confirm order", "", "confirm order is refused");
+        denies("Send money", "", "send money is refused");
+        denies("Subscribe", "", "subscribe is refused");
+        denies("تحويل", "", "an Arabic transfer is refused");
+        asks("Delete", "", "delete is asked about, not refused");
+        ok("Install", "com.android.packageinstaller", "install is not a money control, so the ask comes from Policy");
+        ok("Next", "", "next is not a money control");
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);
@@ -50,6 +60,11 @@ public final class GuardTest {
     private static void asks(String label, String pkg, String what) {
         Guard.Decision d = Guard.check(label, pkg);
         check(what, d.verdict != Guard.Verdict.OK, "asked about (" + d.verdict + " " + d.category + ")");
+    }
+
+    private static void denies(String label, String pkg, String what) {
+        Guard.Decision d = Guard.check(label, pkg);
+        check(what, d.verdict == Guard.Verdict.DENY, "refused outright (" + d.verdict + " " + d.category + ")");
     }
 
     private static void ok(String label, String pkg, String what) {

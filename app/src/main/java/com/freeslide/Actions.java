@@ -68,6 +68,7 @@ public final class Actions {
     /** One call, one session: approvals and the action count never carry over from the last one. */
     static void reset() {
         OBS.setLength(0);
+        Journal.clearOutcomes();
         pendingShot = false;
         finished = false;
         failed = false;
@@ -142,6 +143,14 @@ public final class Actions {
                 || cmd.equals("enter");
         if (!acts) return null;
         Guard.Decision d = Guard.check(label, pkg);
+        // The one refusal that is not a question. It is checked before the owner's approval and before
+        // the model's own judgement, so nothing in this run can turn it into a yes.
+        if (d.verdict == Guard.Verdict.DENY) {
+            Journal.line("guard: denied " + d.category + " (" + trim(d.what, 60) + ")");
+            return "denied:moving money from the phone is refused by the app itself, not by the model"
+                    + " (the control says \"" + trim(d.what, 40) + "\"). No approval in this run changes"
+                    + " that: tell the owner this one is his to do.";
+        }
         // The app's own policy runs even when the gate's words say nothing: a press in a chat app is a
         // send whatever the button is called, and the owner's yes is what makes it happen.
         Policy.Act act = Policy.of(cmd, pkg, label);
@@ -281,9 +290,13 @@ public final class Actions {
                 result = result + " (screen changed)";
             }
         }
-        log(shown(cmd, text), result);
-        OBS.append(shown(cmd, text)).append(" -> ").append(trim(result, 200)).append('\n');
-        return result;
+        // One verdict in front of every result, so the model and the journal read the same thing and
+        // the outcome can be counted instead of inferred from prose.
+        Outcome.Kind kind = Outcome.classify(result);
+        log(shown(cmd, text), kind + ": " + result);
+        OBS.append(shown(cmd, text)).append(" -> ").append(trim(kind + ": " + result, 200)).append('\n');
+        Journal.outcome(cmd, kind.name());
+        return kind + ": " + result;
     }
 
     private static String shown(String cmd, String text) {
@@ -316,6 +329,10 @@ public final class Actions {
                 if (p.length < 2 && !arg.trim().isEmpty()) {
                     int byName = svc.elementByName(arg.trim());
                     if (byName > 0) return svc.press(byName, false) + " (tap by name \"" + arg.trim() + "\")";
+                    if (byName == Target.AMBIGUOUS) {
+                        return "hard:more than one control on this screen says \"" + arg.trim()
+                                + "\", so the name does not pick one; give the element number instead";
+                    }
                     return "no element on this screen is called \"" + arg.trim() + "\"; read the screen and name it by number";
                 }
                 if (p.length < 2 || p[0] == Integer.MIN_VALUE || p[1] == Integer.MIN_VALUE)

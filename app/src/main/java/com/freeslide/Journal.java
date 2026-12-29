@@ -51,6 +51,27 @@ public final class Journal {
         }
     }
 
+    /** How many actions ended each way in this run: counted, not inferred from prose. */
+    private static final java.util.LinkedHashMap<String, Integer> OUTCOMES = new java.util.LinkedHashMap<>();
+
+    public static synchronized void outcome(String cmd, String kind) {
+        OUTCOMES.merge(kind, 1, Integer::sum);
+    }
+
+    public static synchronized String outcomeLine() {
+        if (OUTCOMES.isEmpty()) return "";
+        StringBuilder sb = new StringBuilder();
+        for (java.util.Map.Entry<String, Integer> e : OUTCOMES.entrySet()) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(e.getKey()).append(' ').append(e.getValue());
+        }
+        return sb.toString();
+    }
+
+    public static synchronized void clearOutcomes() {
+        OUTCOMES.clear();
+    }
+
     public static void line(String s) {
         String stamp;
         synchronized (CLOCK) {

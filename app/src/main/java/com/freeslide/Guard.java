@@ -10,8 +10,13 @@ import java.util.regex.Pattern;
  */
 public final class Guard {
 
-    public enum Verdict { OK, ASK }
+    public enum Verdict { OK, ASK, DENY }
 
+    /**
+     * DENY is terminal: the app refuses and nothing in this run overrides it. It is used for one class
+     * only, moving money from the phone, because that is the one thing here that cannot be undone by
+     * reading the screen again.
+     */
     public static final class Decision {
         public final Verdict verdict;
         public final String category;
@@ -124,21 +129,29 @@ public final class Guard {
         String p = pkg == null ? "" : pkg.toLowerCase(Locale.US);
         if (l.isEmpty() && p.isEmpty()) return OK;
 
-        if (DESTROY.matcher(l).find()) return deny("uninstall or erase", l);
-        if (hasAny(ar, AR_DESTROY)) return deny("uninstall or erase", l);
-        if (MONEY.matcher(l).find()) return deny("money", l);
-        if (hasAny(ar, AR_MONEY)) return deny("money", l);
+        if (DESTROY.matcher(l).find()) return ask("uninstall or erase", l);
+        if (hasAny(ar, AR_DESTROY)) return ask("uninstall or erase", l);
+        if (MONEY.matcher(l).find()) return block("money", l);
+        if (hasAny(ar, AR_MONEY)) return block("money", l);
         for (String k : MONEY_PACKAGES) {
-            if (p.contains(k)) return deny("money", pkg);
+            // Inside a bank or a wallet every press is worth asking about, but only a control that
+            // actually moves money is refused outright: browsing a bank app is not paying.
+            if (p.contains(k)) return ask("money", pkg);
         }
-        if (p.contains("settings") && SECURITY.matcher(l).find()) return deny("a security setting", l);
-        if (p.contains("settings") && hasAny(ar, AR_SECURITY)) return deny("a security setting", l);
-        if (SENDING.matcher(l).find()) return deny("sending something", l);
-        if (hasAny(ar, AR_SENDING)) return deny("sending something", l);
+        if (p.contains("settings") && SECURITY.matcher(l).find()) return ask("a security setting", l);
+        if (p.contains("settings") && hasAny(ar, AR_SECURITY)) return ask("a security setting", l);
+        if (SENDING.matcher(l).find()) return ask("sending something", l);
+        if (hasAny(ar, AR_SENDING)) return ask("sending something", l);
         return OK;
     }
 
-    private static Decision deny(String category, String what) {
+    /** A question the owner can answer in this run. */
+    private static Decision ask(String category, String what) {
         return new Decision(Verdict.ASK, category, what);
+    }
+
+    /** The one thing the app refuses outright. No approval in this run turns it into a question. */
+    private static Decision block(String category, String what) {
+        return new Decision(Verdict.DENY, category, what);
     }
 }

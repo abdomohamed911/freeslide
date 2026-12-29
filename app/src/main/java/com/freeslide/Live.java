@@ -34,6 +34,21 @@ public final class Live {
     private static final int OUT_RATE = 24000;
 
     public static volatile boolean active = false;
+
+    // ---- session resumption, the stall watchdog, and one answer per tool call -------------------
+    /** The handle the server issued for this conversation, so a reconnect can continue it. */
+    private static volatile String resumeHandle = null;
+    /** When the server last said anything, in uptime ms. Silence is only a fault in context. */
+    private static volatile long lastServerAt = 0;
+    /** When the last tool response went out: after that the model owes us an answer. */
+    private static volatile long toolSentAt = 0;
+    /** When the microphone last sent a chunk: if he is talking, the server should be answering. */
+    private static volatile long lastMicSentAt = 0;
+    /** A tool call is answered once, by id, even if the server sends it again after a resume. */
+    private static final java.util.LinkedHashSet<String> answeredCalls = new java.util.LinkedHashSet<>();
+    private static final int STALL_MS = 30000;
+    private static volatile boolean resuming = false;
+    private static int resumesThisCall = 0;
     private static volatile boolean ready = false;
 
     private static Ws ws;
@@ -127,6 +142,11 @@ public final class Live {
         final String key = Prefs.apiKey();
         // A new call starts clean: no approvals left over from the last one, and a fresh action count.
         Actions.reset();
+        answeredCalls.clear();
+        resumesThisCall = 0;
+        toolSentAt = 0;
+        lastMicSentAt = 0;
+        lastServerAt = android.os.SystemClock.uptimeMillis();
         chatId = Chats.openId();
         active = true;
         ready = false;
@@ -152,8 +172,31 @@ public final class Live {
         } catch (Throwable t) {
             Journal.line("live: audio focus could not be asked for: " + Crash.firstLine(t));
         }
+        // The socket and the setup handshake live in openSocket, so a stall can redo exactly that part
+        // without reopening the microphone or losing the conversation.
+        if (!openSocket(ctx)) return false;
+
+        startMic();
+        startPlayback();
+        startFrames();
+        startStallWatch();
+        Overlay.showStatus(ctx, "voice on");
+        Quota.spend("gemini-live-1");
+        SessionMachine.apply(SessionMachine.Event.CONNECTED, "Listening.");
+        Journal.line("live: session open on " + MODEL);
+        Chats.add(chatId, "agent", "Voice is on. Talk to me; say stop when you are done.");
+        return true;
+    }
+
+    /**
+     * Open the socket, send the setup and wait for the server to accept it.
+     *
+     * Kept separate from the call's start so that a stall can resume the same conversation without
+     * reopening the microphone: only the socket is replaced.
+     */
+    private static boolean openSocket(final Context ctx) {
         ws = new Ws();
-        boolean connected = ws.connect(WS + key.trim(), new Ws.Listener() {
+        boolean connected = ws.connect(WS + Prefs.apiKey().trim(), new Ws.Listener() {
             @Override
             public void onText(String text) {
                 handle(text);
@@ -177,8 +220,8 @@ public final class Live {
             }
         });
         if (!connected) {
-            active = false;
-            closeAudio();
+            Journal.line("live: the socket would not open");
+            stop();
             return false;
         }
 
@@ -226,15 +269,68 @@ public final class Live {
             return false;
         }
 
-        startMic();
-        startPlayback();
-        startFrames();
-        Overlay.showStatus(ctx, "voice on");
-        Quota.spend("gemini-live-1");
-        SessionMachine.apply(SessionMachine.Event.CONNECTED, "Listening.");
-        Journal.line("live: session open on " + MODEL);
-        Chats.add(chatId, "agent", "Voice is on. Talk to me; say stop when you are done.");
         return true;
+    }
+
+    /**
+     * Watch for a session that is open but not answering, which is ULTRON's `_watch_stall` pattern.
+     *
+     * Silence alone is normal: nobody talking means no audio and no answer. So the watchdog only fires
+     * with a reason to expect an answer, either a tool response the model has not acknowledged or
+     * microphone audio sent a moment ago. The fix is to resume the same conversation, not to sit there.
+     */
+    private static void startStallWatch() {
+        Thread t = new Thread(() -> {
+            while (active) {
+                Screen.sleep(2000);
+                if (!active || resuming) continue;
+                long now = android.os.SystemClock.uptimeMillis();
+                long last = lastServerAt;
+                if (last == 0) continue;
+                boolean owed = toolSentAt > 0 && now - toolSentAt > STALL_MS;
+                boolean talkingInto = lastMicSentAt > 0 && now - lastMicSentAt < 3000 && now - last > STALL_MS;
+                if (!owed && !talkingInto) continue;
+                resume(owed ? "the model has not answered a tool call in " + (STALL_MS / 1000) + "s"
+                        : "the model has not answered while he was talking");
+            }
+        }, "live-stall");
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** Rebuild the socket on the resumption handle, twice at most in one call. */
+    private static synchronized void resume(String why) {
+        if (resuming || !active) return;
+        if (resumesThisCall >= 2) {
+            Journal.line("live: " + why + "; two resumes already in this call, so it is left as it is");
+            return;
+        }
+        resumesThisCall++;
+        resuming = true;
+        try {
+            Journal.line("live: " + why + "; resuming the same conversation");
+            Overlay.showStatus(SessionService.ctx(), "no answer, reconnecting");
+            toolSentAt = 0;
+            ready = false;
+            if (ws != null) {
+                ws.close();
+                ws = null;
+            }
+            lastServerAt = android.os.SystemClock.uptimeMillis();
+            if (!openSocket(SessionService.ctx())) {
+                Journal.line("live: the resume did not open, so the session is over");
+                stop();
+                return;
+            }
+            Journal.line("live: resumed " + (resumeHandle == null
+                    ? "(the server never issued a handle, so this is a fresh session)"
+                    : "on the handle, so the conversation is the same one"));
+            Overlay.showStatus(SessionService.ctx(), "voice on");
+        } catch (Throwable t) {
+            Journal.line("live: the resume failed: " + Crash.firstLine(t));
+        } finally {
+            resuming = false;
+        }
     }
 
     public static void stop() {
@@ -287,6 +383,13 @@ public final class Live {
             decls.put(new JSONObject(TOOL));
             tools.put(new JSONObject().put("functionDeclarations", decls));
             setup.put("tools", tools);
+            // Ask for resumption handles, and hand back the last one when we have it. With a handle the
+            // server continues the same conversation instead of starting a stranger that has forgotten
+            // what it was doing.
+            JSONObject sr = new JSONObject();
+            String h = resumeHandle;
+            if (h != null && !h.isEmpty()) sr.put("handle", h);
+            setup.put("sessionResumption", sr);
             setup.put("inputAudioTranscription", new JSONObject());
             setup.put("outputAudioTranscription", new JSONObject());
             o.put("setup", setup);
@@ -300,8 +403,24 @@ public final class Live {
 
     private static void handle(String text) {
         if (text == null || text.isEmpty()) return;
+        // Anything at all from the server means the return path is alive.
+        lastServerAt = android.os.SystemClock.uptimeMillis();
+        toolSentAt = 0;
         try {
             JSONObject o = new JSONObject(text);
+            JSONObject sru = o.optJSONObject("sessionResumptionUpdate");
+            if (sru != null) {
+                String nh = sru.optString("newHandle", "");
+                boolean resumable = sru.optBoolean("resumable", true);
+                if (!nh.isEmpty() && resumable) {
+                    boolean changed = !nh.equals(resumeHandle);
+                    resumeHandle = nh;
+                    // The handle itself is not written down: it is a session credential, not a log line.
+                    if (changed) Journal.line("live: resumption handle updated, so a reconnect can continue this conversation");
+                } else if (!resumable) {
+                    Journal.line("live: the server says this conversation cannot be resumed");
+                }
+            }
             if (o.has("error")) {
                 // A refused setup (bad model, bad key, bad field) arrives as an error message and then
                 // a close. Without this line it reads as a silent close, which is what he saw.
@@ -410,8 +529,16 @@ public final class Live {
     }
 
     /** One tool call: run the command, then hand the screen back so the model can see what happened. */
+    /**
+     * Run the calls the model asked for, and answer every one of them exactly once.
+     *
+     * The old version built one response for the whole batch at the end of the loop, so a call that
+     * threw meant no answer at all and the turn waited forever, and a call the server sent again after a
+     * resume ran a second time. Now each call is answered as soon as it finishes, inside a finally, and a
+     * call id that has already been answered is refused instead of run again.
+     */
     private static void runCalls(JSONArray calls) {
-        JSONArray responses = new JSONArray();
+        if (calls == null) return;
         for (int i = 0; i < calls.length(); i++) {
             JSONObject fc = calls.optJSONObject(i);
             if (fc == null) continue;
@@ -420,11 +547,32 @@ public final class Live {
             JSONObject args = fc.optJSONObject("args");
             String cmd = args == null ? "" : args.optString("command", "");
             String result;
-            if (cmd.trim().toLowerCase().startsWith("stop")) {
-                Runner.stop();
-                result = "stopped the run";
+            if (!id.isEmpty() && answeredCalls.contains(id)) {
+                // The same call id twice is the server replaying after a resume, not a new request.
+                result = "failed:this call was already answered and was not run again";
+                Journal.line("live tool: " + cmd + " refused as a duplicate of call " + shortId(id));
             } else {
-                result = Actions.exec(cmd);
+                if (!id.isEmpty()) {
+                    answeredCalls.add(id);
+                    while (answeredCalls.size() > 200) {
+                        java.util.Iterator<String> it = answeredCalls.iterator();
+                        it.next();
+                        it.remove();
+                    }
+                }
+                try {
+                    if (cmd.trim().toLowerCase().startsWith("stop")) {
+                        Runner.stop();
+                        result = "stopped the run";
+                    } else {
+                        result = Actions.exec(cmd);
+                    }
+                } catch (Throwable t) {
+                    // A tool that throws still owes an answer, or the model waits for one that is never
+                    // coming. This is the exactly-once rule, and it is why the catch is here.
+                    result = "failed:the action threw " + Crash.firstLine(t);
+                    Journal.line("live tool threw: " + cmd + " -> " + Crash.firstLine(t));
+                }
             }
             String screen = "";
             try {
@@ -437,26 +585,36 @@ public final class Live {
             } catch (Throwable ignored) {
             }
             Journal.line("live tool: " + cmd + " -> " + (result == null ? "" : result));
-            try {
-                JSONObject resp = new JSONObject();
-                resp.put("id", id);
-                resp.put("name", name);
-                JSONObject body = new JSONObject();
-                body.put("result", (result == null ? "" : result)
-                        + (screen.isEmpty() ? "" : "\n\nscreen now:\n" + screen));
-                resp.put("response", body);
-                responses.put(resp);
-            } catch (Throwable ignored) {
-            }
+            sendToolResponse(id, name, Outcome.tagged(result) + (screen.isEmpty() ? "" : "\n\n" + screen));
         }
-        if (responses.length() == 0) return;
+    }
+
+    /** One function response, on its own, so one slow or broken call cannot swallow the others. */
+    private static void sendToolResponse(String id, String name, String body) {
         try {
+            JSONObject resp = new JSONObject();
+            resp.put("id", id);
+            resp.put("name", name);
+            resp.put("response", new JSONObject().put("result", body == null ? "" : body));
             JSONObject msg = new JSONObject();
-            msg.put("toolResponse", new JSONObject().put("functionResponses", responses));
-            if (ws != null) ws.send(msg.toString());
+            msg.put("toolResponse", new JSONObject().put("functionResponses", new JSONArray().put(resp)));
+            Ws w = ws;
+            if (w == null) {
+                Journal.line("live: the tool answer for " + shortId(id) + " could not be sent (no socket)");
+                return;
+            }
+            w.send(msg.toString());
+            // From here the model owes us an answer, and the watchdog holds it to that.
+            toolSentAt = android.os.SystemClock.uptimeMillis();
         } catch (Throwable t) {
             Journal.line("live: tool response failed: " + t.getClass().getSimpleName());
         }
+    }
+
+    /** The first eight characters of a call id: enough to match two log lines, not the whole thing. */
+    private static String shortId(String id) {
+        if (id == null) return "";
+        return id.length() <= 8 ? id : id.substring(0, 8);
     }
 
     // ------------------------------------------------------------------ audio and frames
@@ -542,6 +700,7 @@ public final class Live {
                     rt.put("audio", new JSONObject().put("mimeType", "audio/pcm;rate=" + IN_RATE).put("data", b64));
                     o.put("realtimeInput", rt);
                     if (ws != null) ws.send(o.toString());
+                    lastMicSentAt = android.os.SystemClock.uptimeMillis();
                 } catch (Throwable ignored) {
                 }
             }

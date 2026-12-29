@@ -473,7 +473,56 @@ public class Screen extends AccessibilityService {
         return readSeq;
     }
 
+    /** The last reading as one object, or null before the first read. */
+    private volatile Observation lastObs;
+
+    public Observation observation() {
+        return lastObs;
+    }
+
+    /**
+     * Read the screen. Every read is one observation: it gets an id, a time, the screen geometry and the
+     * app in front, and that line goes at the top of what the model sees, so a picture and a list can be
+     * told apart from a newer one.
+     */
     public synchronized String dump() {
+        String body = readScreen();
+        Observation obs = record();
+        if (obs == null) return body;
+        return obs.line(android.os.SystemClock.uptimeMillis()) + "\n" + body;
+    }
+
+    /** Take the observation for the reading that just happened. */
+    private Observation record() {
+        try {
+            int rot = 0;
+            try {
+                Display d = getDisplay();
+                if (d != null) rot = d.getRotation() * 90;
+            } catch (Throwable ignored) {
+            }
+            int w = 0, h = 0;
+            try {
+                android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+                w = m.widthPixels;
+                h = m.heightPixels;
+            } catch (Throwable ignored) {
+            }
+            String pkg = "";
+            try {
+                pkg = frontPackage();
+            } catch (Throwable ignored) {
+            }
+            Observation obs = new Observation(readings.current(), android.os.SystemClock.uptimeMillis(),
+                    rot, w, h, pkg, nodes.size());
+            lastObs = obs;
+            return obs;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private synchronized String readScreen() {
         readSeq++;
         nodes.clear();
         nodePanes.clear();
@@ -690,6 +739,8 @@ public class Screen extends AccessibilityService {
     public synchronized String dumpForVoice(int maxElements) {
         int n = Math.min(nodes.size(), Math.max(1, maxElements));
         StringBuilder sb = new StringBuilder();
+        Observation obs = lastObs;
+        if (obs != null) sb.append(obs.line(android.os.SystemClock.uptimeMillis())).append('\n');
         for (int i = 0; i < n; i++) {
             String line = labels.get(i);
             // Each line is squeezed, not dropped: the number and the words are what the model needs.
@@ -701,20 +752,13 @@ public class Screen extends AccessibilityService {
         return sb.toString();
     }
 
-    /** The element whose text or description matches this best, or 0. Used by "tap <name>". */
+    /**
+     * The element the model meant by a name: a number, or 0 for none, or -1 when more than one element
+     * matches and the name does not pick one. The choosing is in Target so it can be tested.
+     */
     public synchronized int elementByName(String name) {
         try {
-            String want = name.toLowerCase(java.util.Locale.US).trim();
-            if (want.isEmpty()) return 0;
-            int starts = 0, contains = 0;
-            for (int i = 0; i < labels.size(); i++) {
-                String low = labels.get(i).toLowerCase(java.util.Locale.US);
-                if (low.contains(want)) {
-                    if (contains == 0) contains = i + 1;
-                    if (low.contains("\"" + want + "\"") && starts == 0) starts = i + 1;
-                }
-            }
-            return starts > 0 ? starts : contains;
+            return Target.pick(labels, name);
         } catch (Throwable t) {
             return 0;
         }
