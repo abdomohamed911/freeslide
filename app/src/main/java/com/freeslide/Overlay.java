@@ -134,9 +134,23 @@ public final class Overlay {
         stop.setBackgroundColor(Color.TRANSPARENT);
         stop.setOnClickListener(v -> SessionService.stopFromOverlay(ctx));
 
+        // Always dismissible. A bar that cannot be taken away covers the chat and the buttons under
+        // it, and the owner has no way back without it.
+        Button close = new Button(ctx);
+        close.setText("\u00d7");
+        close.setTextSize(13f);
+        close.setTextColor(color("#8A94A0"));
+        close.setBackgroundColor(Color.TRANSPARENT);
+        close.setPadding(6, 0, 6, 0);
+        close.setOnClickListener(v -> {
+            Journal.line("overlay: closed by hand");
+            hide();
+        });
+
         row.addView(brand, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         row.addView(st, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
         row.addView(stop, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        row.addView(close, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView tk = new TextView(ctx);
         tk.setTextColor(color("#8A94A0"));
@@ -266,6 +280,22 @@ public final class Overlay {
         allow = yes;
         deny = no;
         return true;
+    }
+
+    /**
+     * Takes the bar away after a while, but only if it still says this. A session that ends leaves
+     * "voice off" behind it, and that bar should not sit over the app for the rest of the day.
+     */
+    public static void hideAfter(final String text, final int ms) {
+        MAIN.postDelayed(() -> {
+            try {
+                if (status != null && text.contentEquals(status.getText())) {
+                    Journal.line("overlay: taken away after " + ms + "ms (" + text + ")");
+                    hide();
+                }
+            } catch (Throwable ignored) {
+            }
+        }, ms);
     }
 
     public static void showStatus(Context ctx, String text) {

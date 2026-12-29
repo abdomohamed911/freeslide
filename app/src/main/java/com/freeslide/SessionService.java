@@ -57,8 +57,20 @@ public class SessionService extends Service {
         c.startService(new Intent(c, SessionService.class).setAction(ACTION_STOP));
     }
 
+    /**
+     * The bar's stop button. It used to stop a running task only, so with voice on and no task going
+     * it did nothing at all: the owner pressed STOP and the bar stayed where it was. It now stops the
+     * voice session and the task, and takes the bar away, whatever state the session is in.
+     */
     public static void stopFromOverlay(Context c) {
+        try {
+            Live.stop();
+        } catch (Throwable t) {
+            Journal.line("stop: voice stop threw " + Crash.firstLine(t));
+        }
         Runner.stop();
+        Overlay.hide();
+        Journal.line("stop: pressed, voice and task stopped, bar hidden");
     }
 
     public static void resume(Context c) {
