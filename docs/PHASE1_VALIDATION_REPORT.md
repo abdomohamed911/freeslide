@@ -4,8 +4,9 @@ Phase 1 is the credit ledger. This report says what was validated, how, and what
 the code half only: the device half is in DEVICE_TEST_REPORT.md and has not run yet.
 
 Source: `abdomohamed911/freeslide` main. Round 5 is on top of 3bec9fa.
-Round 7 build: `build.sh` exit 0, `build/freeslide-1.41.0-debug.apk`, 214,748 bytes,
-sha256 e6794dbdae8ab4a716b649d2c948856364c26f4f37b6108b9e798d9c08f8bd19.
+Round 8 build: `build.sh` exit 0, `build/freeslide-1.41.0-debug.apk`, 214,748 bytes,
+sha256 44657bb82d2c1952da5c2498976b5f4cb1f9f4ddeaf65a7e70d4e3acf3ea7792.
+Round 7 build: 214,748 bytes, sha256 e6794dbd...
 Round 6 build: 210,652 bytes, sha256 07396a8c...
 Round 5 build: 206,556 bytes, sha256 3508114d...
 Round 1 source: main at 3956a18 (Phase 1 landed at b672171, validation on top).
@@ -360,5 +361,48 @@ each hold rule, including the two releases separately and a late number applied 
 assertions in the suite's own output, plus 80 checks inside `TruncationTest` (about three thousand byte
 positions) and 4,236 assertions inside `RandomTest`, all green. `build.sh` exit 0, APK 214,748 bytes,
 sha256 above.
+
+**Still not run.** The device round. Every item in DEVICE_TEST_REPORT.md is NOT RUN.
+
+## 12. Round 8: the month rollover and the reservation's own accounting period
+
+Two bugs, both reproduced first with a failing test, then fixed. No Phase 2, no refactor, nothing
+unrelated.
+
+**1. A crash during the month rollover charged December's spending to January.** The paid total was
+accumulated and then reset by the `month_closed` marker, so a crash after `day_closed` but before
+`month_closed` left the ledger on 1 January with no marker, and every December charge counted against
+January's five dollars. Reproduced before the fix: a ledger cut after zero, one and two of the rollover's
+records all loaded with `paid 100000` in January.
+
+The fix is not a better order of records; it is attribution. Every charge now belongs to the month of the
+record that incurred it, and the month's total is the sum of the charges whose month is the month the
+balance is in. The `month_closed` record stays as an audit marker and no longer decides anything, so a
+crash between any two records the rollover writes recovers to the right state, and running the rollover
+twice changes nothing. December's records are untouched and still in the ledger.
+
+Tested by cutting the ledger after every single record the rollover wrote, including exactly between
+`day_closed` and `month_closed`: each cut is loaded, a restart is run on it, and January's paid spend,
+January's allowance, the full January budget and December's preserved history are all asserted.
+
+**2. A reservation recovered the next day was charged to the next day.** `settle` added the charge to
+whatever day it happened on, so a request made on 29 December and recovered on the 30th took 15 credits
+out of the 30th, and the later correction at 5 could not put them back because the correction belongs to
+the 29th. Reproduced before the fix: `recovery does not charge the 30th: spent 15`.
+
+Every settlement and correction is now attributed to the Cairo day and month of the reservation itself,
+which is what the pending entry already carried. A request from a closed day or a closed month is still
+written down - the record says which day it belongs to - but it does not move today's available credits or
+this month's paid spending. The money is still the month's: a December request recovered on 30 December
+counts against December's budget, and one recovered in January does not count against January's.
+
+Tested across a day boundary and across a month boundary, with the live state, the reloaded state and the
+replay compared field by field, the pending and held lists checked, a second resolution refused, and the
+closed day's history asserted.
+
+**Result.** `test.sh` exit 0, `TESTS PASSED`: 37 test files, 880 Java checks, 24 structural checks, 904
+assertions in the suite's own output, plus the internal assertions of `TruncationTest` and `RandomTest`,
+all green. `build.sh` exit 0, APK 214,748 bytes, sha256 above. The limitation about a recovered request
+being charged on the recovery day is removed from KNOWN_LIMITATIONS.md because it is fixed.
 
 **Still not run.** The device round. Every item in DEVICE_TEST_REPORT.md is NOT RUN.

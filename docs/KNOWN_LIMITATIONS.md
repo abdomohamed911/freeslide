@@ -199,16 +199,21 @@ Three things follow, and the app can only do the first two:
   until midnight in Cairo; one on the monthly budget stops paid requests until the month resets. Nothing
   in the app can clear it sooner, because the amount it stands for is not known. That is the conservative
   choice he asked for, and it is the one thing that can make the app unusable for a day after a crash.
-- **A recovered request is charged on the day it is recovered, not the day it ran.** A real reservation
-  that was left open is settled at its estimate when the app comes back, and that record carries the
-  recovery day. A late *provider number* is attributed to the original day and month, but the recovery
-  estimate is not. The ledger says which day it was charged on, so the record is honest, but the
-  allowance it comes out of is the recovery day's.
+- **A recovered request is charged to the day and the month it was made in.** This was a limit in the
+  previous round and it is fixed: a reservation left open by a crash, recovered the next morning or the
+  next month, is settled against its own Cairo day and month, so it does not take anything out of today's
+  allowance or this month's budget. The record says which day it belongs to, and the history is kept even
+  when that day or month has closed. The one thing it still does is record the *charge* at its estimate:
+  nothing else can be known about a request whose answer never came back.
 - **A torn record that still carries its id and both amounts is counted in full.** That is deliberate:
   the record was written, so the transaction it describes is treated as having happened, marked
   unconfirmed. A cut anywhere that loses the id or an amount becomes a hold instead.
 - **The ledger is still read in full on every load and now validated record by record.** Nothing
   compacts or rotates it, so the cost of a load grows with the number of records.
+- **The month and day totals are rebuilt from the day each record carries.** That is what makes the
+  rollover crash-safe: a missing `month_closed` marker cannot leak a month of spending into the next one.
+  It also means a record whose day key is wrong is counted on the wrong day; the day key is written by
+  the same clock call as the record, so the two only disagree if the phone's date changes between them.
 - **Strict validation is still strict.** A record with an unknown kind, a duplicated field or an amount
   that is not a whole number refuses every request. A future version that adds a kind must teach this
   one about it.

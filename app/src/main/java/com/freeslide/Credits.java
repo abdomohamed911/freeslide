@@ -382,25 +382,35 @@ public final class Credits {
             s.paidReservedMicroUsd -= r.microUsd;
             if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
         }
-        s.spentToday += actual;
-        s.paidMicroUsd += microUsd;
+        // The charge belongs to the day and the month the request was made in, not to the day it
+        // happens to be settled on. A request recovered the next morning is the previous day's spending,
+        // and a request recovered in January is December's: today's allowance and this month's budget
+        // are not touched by either. The record still says exactly which day it was charged against, so
+        // the history is kept even when that day or month has closed.
+        String madeDay = dayKeyFor(r.atMs);
+        String madeMonth = monthKeyFor(r.atMs);
+        boolean sameDay = madeDay.equals(s.dayKey);
+        boolean sameMonth = madeMonth.equals(s.monthKey);
+        if (sameDay) s.spentToday += actual;
+        if (sameMonth) s.paidMicroUsd += microUsd;
         remember(id);
         String why = source == null || source.isEmpty() ? "estimated" : source;
         settledCredits.put(id, actual);
         settledMicroUsd.put(id, microUsd);
         if ("unconfirmed".equals(why)) {
             pending.add(id);
-            String madeDay = dayKeyFor(r.atMs);
-            String madeMonth = monthKeyFor(r.atMs);
             settledDay.put(id, madeDay);
             settledMonth.put(id, madeMonth);
             s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
             s.pending.add(id + "|" + actual + "|" + microUsd + "|" + madeDay + "|" + madeMonth);
         }
         String status = "unconfirmed".equals(why) ? "pending" : ("provider".equals(why) ? "confirmed" : "estimated");
-        ledger.append(line("settle", id, r.model, actual, microUsd, why,
+        ledger.append(lineOn("settle", id, r.model, actual, microUsd, why,
                 (actual == r.credits ? "as reserved" : (actual > r.credits ? "over the estimate by " + (actual - r.credits)
-                        : "under the estimate by " + (r.credits - actual))), 0, status, id));
+                        : "under the estimate by " + (r.credits - actual)))
+                        + (sameDay ? "" : ", charged to the closed day " + madeDay)
+                        + (sameMonth ? "" : ", and to the closed month " + madeMonth),
+                0, status, id, madeDay));
         note = "settled " + actual + " credits (" + why + ")";
         return Result.OK;
     }
@@ -737,7 +747,7 @@ public final class Credits {
         String day = "";
         String month = "";
         int spent = 0;
-        long paid = 0;
+        java.util.HashMap<String, Long> paidByMonth = new java.util.HashMap<>();
         long last = 0;
         if (lines != null) {
             for (String l : lines) {
@@ -770,7 +780,7 @@ public final class Credits {
                     }
                 } else if (kind.equals("settle")) {
                     if (onThisDay) spent += credits;
-                    if (onThisMonth) paid += microUsd;
+                    if (onThisMonth) paidByMonth.merge(lineMonth, microUsd, Long::sum);
                     if (id != null) {
                         if ("unconfirmed".equals(field(l, "source"))) {
                             s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
@@ -783,7 +793,7 @@ public final class Credits {
                 } else if (kind.equals("resolve")) {
                     // A signed correction: negative when the provider used less than the estimate.
                     if (onThisDay) spent += credits;
-                    if (onThisMonth) paid += microUsd;
+                    if (onThisMonth) paidByMonth.merge(lineMonth, microUsd, Long::sum);
                     if (id != null) {
                         s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
                         done.add(id);
@@ -801,7 +811,9 @@ public final class Credits {
                         done.add(id);
                     }
                 } else if (kind.equals("month_closed")) {
-                    paid = 0;
+                    // A marker, not the thing that resets the budget: each charge already belongs to its
+                    // own month, so a crash between the day records and this one cannot leak a month of
+                    // spending into the next one.
                     s.holdMonth = false;
                 } else if (kind.equals("hold")) {
                     String scope = field(l, "scope");
@@ -818,8 +830,11 @@ public final class Credits {
         }
         s.dayKey = day;
         s.spentToday = Math.max(0, spent);
-        s.paidMicroUsd = Math.max(0L, paid);
-        s.monthKey = last > 0 ? monthKeyFor(last) : "";
+        // The month comes from the records' own day keys, which is what the clock wrote; the time is
+        // only a fallback for a ledger that has no day record at all.
+        s.monthKey = !month.isEmpty() ? month : (last > 0 ? monthKeyFor(last) : "");
+        Long monthPaid = paidByMonth.get(s.monthKey);
+        s.paidMicroUsd = Math.max(0L, monthPaid == null ? 0L : monthPaid);
         s.lastSeenMs = last;
         // The reservations that are still open, with the money inside them.
         s.held = new java.util.ArrayList<>();

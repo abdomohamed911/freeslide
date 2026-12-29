@@ -224,3 +224,22 @@ already been reset; the first day never being written to the ledger; a torn hold
 
 What these tests still do not cover: the Android file operations, a real power loss, and anything on a
 device. `DEVICE_TEST_REPORT.md` remains NOT RUN.
+
+## 10. Round 8: the rollover and the period
+
+Counts on the committed tree: 37 test files, 880 Java checks, 24 structural checks, 904 assertions in the
+suite's own output. `test.sh` exit 0, `TESTS PASSED`.
+
+New file `PeriodTest`, 24 checks:
+
+| Group | What it proves |
+|---|---|
+| The month rollover | December has paid spend; the rollover runs; the ledger is cut after zero, one and two of its records, including exactly between `day_closed` and `month_closed`; each cut loads, restarts, and gives January zero paid spend, a whole allowance and the full five-dollar budget, with December's charge still in the ledger and a second load changing nothing |
+| The reservation's period | Reserve 15 on 29 December, recover on the 30th, resolve at 5: the 30th is charged nothing, the 30th keeps its whole allowance, December's money carries the charge and the correction, the reloaded state equals the live state on spend, paid spend, hold and day, the 29th's history survives, and a second resolution is refused |
+| Across a month | A December reservation recovered and corrected in January charges nothing in January, live and reloaded agree |
+
+Both were failing before the fix in this round: the rollover case loaded with `paid 100000` in January,
+and the period case charged 15 credits to the 30th.
+
+What these tests still do not cover: the Android file operations, a real power loss, and anything on a
+device. `DEVICE_TEST_REPORT.md` remains NOT RUN.
