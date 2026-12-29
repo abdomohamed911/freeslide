@@ -636,6 +636,64 @@ public class Screen extends AccessibilityService {
     }
 
     /** The element number at a point, 0 when the point is on nothing that was listed. */
+    /**
+     * The first-run and consent screens that stand in front of a task: Chrome's welcome and terms, the
+     * "Got it" cards, the "Accept and continue" buttons. They are not the task and they are not a
+     * failure; they are a door that needs opening once. This reads the screen and presses the obvious
+     * way through, and says which one it pressed.
+     */
+    public synchronized String clearSetupScreen() {
+        try {
+            String pkg = foreground();
+            boolean browser = pkg != null && (pkg.contains("chrome") || pkg.contains("browser")
+                    || pkg.contains("firefox") || pkg.contains("sbrowser") || pkg.contains("brave"));
+            boolean firstRun = false;
+            String[] markers = {"welcome to", "terms of service", "accept and continue", "accept & continue",
+                    "by continuing", "before you start", "let's get started", "get started", "sign in to chrome"};
+            for (String l : labels) {
+                String low = l.toLowerCase(java.util.Locale.US);
+                for (String m : markers) if (low.contains(m)) { firstRun = true; break; }
+                if (firstRun) break;
+            }
+            if (!firstRun && !browser) return "";
+            String[] buttons = {"accept & continue", "accept and continue", "continue", "got it", "next",
+                    "agree", "start", "not now", "skip", "done", "ok", "allow"};
+            for (String want : buttons) {
+                for (int i = 0; i < labels.size(); i++) {
+                    String low = labels.get(i).toLowerCase(java.util.Locale.US);
+                    if (low.contains(want)) {
+                        AccessibilityNodeInfo n = nodes.get(i);
+                        if (n != null && isClickable(n)) {
+                            String r = press(i + 1, false);
+                            Journal.line("a first-run screen was in the way (" + pkg + "), pressed \"" + want
+                                    + "\" on element #" + (i + 1) + ": " + r);
+                            return "a first-run screen was in the way, so \"" + want + "\" was pressed: " + r;
+                        }
+                    }
+                }
+            }
+            if (firstRun) {
+                Journal.line("a first-run screen is in the way (" + pkg + ") and no obvious button was found");
+                return "a first-run screen is in the way (" + pkg + ") and I could not find the button to get past it";
+            }
+        } catch (Throwable t) {
+            Journal.line("the setup screen check failed: " + Crash.firstLine(t));
+        }
+        return "";
+    }
+
+    /** The class name of element #id, or null. Used to tell a button from a container. */
+    public String classOfElement(int id) {
+        try {
+            AccessibilityNodeInfo n = node(id);
+            if (n == null) return null;
+            CharSequence c = classOf(n);
+            return c == null ? null : c.toString();
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public synchronized int elementAt(float x, float y) {
         String s = at(x, y);
         if (s.isEmpty()) return 0;

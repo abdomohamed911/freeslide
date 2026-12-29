@@ -377,6 +377,24 @@ public class MainActivity extends Activity {
             return;
         }
         String q = query == null || query.isEmpty() ? question : query;
+        try {
+            answerWithSearch(chatId, question, q);
+        } catch (Throwable t) {
+            // Whatever went wrong, the owner gets a sentence. Silence is the one answer that is never
+            // acceptable to a plain question, and this is where that used to happen: the answer step
+            // threw, the thread died, and the chat showed nothing at all.
+            Journal.line("the answer step failed: " + Crash.firstLine(t));
+            final String said = "I could not put an answer together just now. Ask me again, or say it another way.";
+            Chats.add(chatId, "agent", said);
+            runOnUiThread(() -> {
+                Journal.setState(Journal.State.IDLE, "ready");
+                render();
+            });
+        }
+    }
+
+    /** The search and the answer, with the fallbacks. Called inside a try, because it can throw. */
+    private void answerWithSearch(String chatId, String question, String q) {
         List<Web.Hit> hits = new ArrayList<>();
         if (hits.isEmpty()) {
             hits = Web.search(q);

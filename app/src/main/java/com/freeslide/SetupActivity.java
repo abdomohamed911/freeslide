@@ -284,6 +284,17 @@ public class SetupActivity extends Activity {
                 () -> Setup.askBattery(this),
                 battery);
 
+        boolean clean = Prefs.clean();
+        row("Clean",
+                clean ? "on. The bar folds to a dot while it works" : "off. The bar stays on screen while it works",
+                clean ? "Turn off" : "Turn on",
+                () -> {
+                    Prefs.setClean(!Prefs.clean());
+                    Journal.line("clean mode: " + (Prefs.clean() ? "on" : "off") + " from the settings list");
+                    build();
+                },
+                true);
+
         row("Provider",
                 Prefs.providerLabel() + ". Gemini is what the app is built around: voice, the search and the free model chain. "
                         + "OpenRouter or any OpenAI-compatible address works for chat and tasks with its own key",

@@ -178,6 +178,12 @@ public final class Actions {
             return why;
         }
 
+        // A first-run or consent screen is not the task and not a failure: clear it before anything else.
+        String cleared = svc.clearSetupScreen();
+        if (!cleared.isEmpty()) {
+            log(line.trim(), cleared);
+            return cleared;
+        }
         int space = line.indexOf(' ');
         String cmd = (space < 0 ? line : line.substring(0, space)).toLowerCase();
         String arg = space < 0 ? "" : line.substring(space + 1).trim();
@@ -307,6 +313,21 @@ public final class Actions {
                 int[] p = nums(arg);
                 if (p.length < 2 || p[0] == Integer.MIN_VALUE || p[1] == Integer.MIN_VALUE)
                     return "error: tap needs x y";
+                // A point that lands on a listed element is pressed as that element, unless the element
+                // is a container: a scroll view is not a button, and pressing it does nothing, which is
+                // how a tap at a point turned into a press on a list and then into a refused repeat.
+                if (p.length >= 2) {
+                    int at = svc.elementAt(p[0], p[1]);
+                    if (at > 0) {
+                        String cls = svc.classOfElement(at);
+                        if (cls != null && (cls.contains("RecyclerView") || cls.contains("ScrollView")
+                                || cls.contains("ListView") || cls.contains("ViewPager")
+                                || cls.contains("NestedScroll") || cls.contains("FrameLayout"))) {
+                            return svc.tap(p[0], p[1]) ? "tapped the point (it is a container, not a button)"
+                                    : "could not tap there";
+                        }
+                    }
+                }
                 // A point that lands on a listed element is pressed as that element: the element is
                 // the real control, and its middle is where the app puts the tap anyway. A point on
                 // nothing (empty area, keyboard, slider) is tapped as given.
