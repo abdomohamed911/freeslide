@@ -1,6 +1,7 @@
 package com.freeslide;
 
 import android.content.Context;
+import android.os.Build;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -27,6 +28,34 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock, Durable
     private static CreditStore I;
     private static Credits credits;
     private static boolean broken = false;
+    /** The application context, set by Prefs.init, which every screen and every service goes through. */
+    private static Context APP;
+    /** Why the store is not usable, in plain words, for the journal and the settings screen. */
+    private static volatile String lastFailure = "";
+
+    /**
+     * Give the store a context that does not depend on the session service having run.
+     *
+     * This is the bug that made a fresh install unusable: the only context the store could see was
+     * SessionService.ctx(), which is set in the service's onCreate, so a chat answer or the settings
+     * screen - both of which run before any task has ever started - saw no context at all and reported
+     * the ledger as unreadable. Prefs.init is called by every entry point, so it is the right place.
+     */
+    public static synchronized void initApp(Context c) {
+        if (c != null) APP = c.getApplicationContext();
+    }
+
+    /** The context the store can use, from the service when it is running and from the app otherwise. */
+    private static Context context() {
+        Context c = SessionService.ctx();
+        if (c != null) return c;
+        return APP;
+    }
+
+    /** Why the store last refused, for the settings screen and the journal. */
+    public static String lastFailure() {
+        return lastFailure;
+    }
     /** True when the balance in hand came from replaying the ledger rather than the snapshot. */
     private boolean rebuiltFromLedger = false;
 
@@ -44,10 +73,13 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock, Durable
     public static synchronized Credits init(Context c) {
         if (credits != null) return credits;
         I = new CreditStore(c);
+        I.backupOnUpgrade();
         Credits.State st = I.load();
         if (st == null) {
             // Nothing readable, or a file that could not be converted: refuse rather than start fresh.
             broken = true;
+            if (lastFailure.isEmpty()) lastFailure = "the load refused the files in " + I.dir;
+            Journal.line("credits: " + lastFailure);
             return null;
         }
         credits = new Credits(st, I, I);
@@ -69,8 +101,12 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock, Durable
      */
     public static synchronized Credits get() {
         if (credits == null) {
-            Context c = SessionService.ctx();
-            if (c == null) return null;
+            Context c = context();
+            if (c == null) {
+                lastFailure = "the store has no context yet: neither the session service nor the app has"
+                        + " given one, so no file could be read";
+                return null;
+            }
             return init(c);
         }
         return credits;
@@ -202,24 +238,73 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock, Durable
             boolean snapshotThere = stateFile.exists();
             CreditFiles.Loaded r = CreditFiles.load(read(stateFile), snapshotThere, read(ledgerFile), ledgerThere);
             if (r.kind == CreditFiles.Kind.REFUSED) {
-                Journal.line("credits: " + r.why + ", so no request will run");
+                lastFailure = r.why + " (files: " + dir + ")";
+                Journal.line("credits: " + lastFailure + ", so no request will run");
                 return null;
             }
             rebuiltFromLedger = r.kind == CreditFiles.Kind.LEDGER;
             if (r.ledgerOut != null) {
                 // The ledger is rewritten only after a conversion or a repair, and always after its
                 // previous bytes are kept under a name nothing else uses.
-                if (!rewrite(ledgerFile, r.ledgerOut)) return null;
+                if (!rewrite(ledgerFile, r.ledgerOut)) {
+                    lastFailure = "the ledger could not be rewritten at " + ledgerFile;
+                    return null;
+                }
             }
             if (r.snapshotOut != null) {
                 // The snapshot is derived from the ledger, so it is simply caught up: no copy is owed.
-                if (!rewrite(stateFile, r.snapshotOut)) return null;
+                if (!rewrite(stateFile, r.snapshotOut)) {
+                    lastFailure = "the saved balance could not be rewritten at " + stateFile;
+                    return null;
+                }
             }
             if (!r.why.isEmpty()) Journal.line("credits: " + r.why);
             return r.state;
         } catch (Throwable t) {
-            Journal.line("credits: the balance could not be read: " + t.getClass().getSimpleName());
+            lastFailure = "reading " + dir + " failed with " + t.getClass().getSimpleName()
+                    + (t.getMessage() == null ? "" : ": " + t.getMessage());
+            Journal.line("credits: " + lastFailure);
             return null;
+        }
+    }
+
+    /**
+     * Keep a copy of whatever was already on the phone before this build reads it.
+     *
+     * He installed over an earlier version, so the files it left behind are the only record of what it
+     * had spent. They are copied once, before anything reads or rewrites them, and a marker file says
+     * the copy was made so it is never repeated.
+     */
+    private void backupOnUpgrade() {
+        try {
+            if (!dir.exists()) return;
+            File marker = new File(dir, "backed-up.txt");
+            if (marker.exists()) return;
+            boolean any = false;
+            for (File f : new File[] {ledgerFile, stateFile}) {
+                if (!f.exists() || f.length() == 0) continue;
+                File copy = new File(dir, f.getName() + ".before-upgrade.bak");
+                if (!copy.exists()) {
+                    try (FileOutputStream out = new FileOutputStream(copy, false)) {
+                        out.write(read(f).getBytes(StandardCharsets.UTF_8));
+                        out.flush();
+                        out.getFD().sync();
+                    }
+                }
+                any = true;
+            }
+            if (any) {
+                Journal.line("credits: the files already on this phone were copied to"
+                        + " *.before-upgrade.bak before this build read them");
+            }
+            try (FileOutputStream out = new FileOutputStream(marker, false)) {
+                out.write(("copied " + System.currentTimeMillis()).getBytes(StandardCharsets.UTF_8));
+                out.flush();
+                out.getFD().sync();
+            }
+        } catch (Throwable t) {
+            Journal.line("credits: the files could not be copied before this build read them: "
+                    + t.getClass().getSimpleName());
         }
     }
 
@@ -256,11 +341,94 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock, Durable
     public static String describeLine() {
         try {
             Credits c = get();
-            if (c == null) return "The credit ledger is not readable, so no request will run";
+            if (c == null) {
+                String why = lastFailure.isEmpty() ? "the store could not be opened" : lastFailure;
+                return "The credit ledger is not readable, so no request will run: " + why;
+            }
             return c.describe();
         } catch (Throwable t) {
-            return "The credit ledger is not readable, so no request will run";
+            return "The credit ledger is not readable, so no request will run: " + t.getClass().getSimpleName();
         }
+    }
+
+    /**
+     * Put a refused ledger aside and start again, but only when he asks for it.
+     *
+     * The fail-closed rule stays: nothing here runs on its own, the old files are copied to a name
+     * nothing else uses before they are removed, and the fresh balance is the same one a first install
+     * gets. It exists so a refused ledger is a state he can get out of, not a phone he cannot use.
+     */
+    public static synchronized boolean repair() {
+        try {
+            Context c = context();
+            if (c == null) return false;
+            File dir = new File(c.getFilesDir(), "credits");
+            if (!dir.exists()) dir.mkdirs();
+            String stamp = "-" + System.currentTimeMillis() + ".bak";
+            for (String name : new String[] {"ledger.jsonl", "state.json"}) {
+                File f = new File(dir, name);
+                if (!f.exists()) continue;
+                File copy = new File(dir, name + ".refused" + stamp);
+                try (FileOutputStream out = new FileOutputStream(copy, false)) {
+                    out.write(read(f).getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    out.getFD().sync();
+                }
+                if (!f.delete()) {
+                    Journal.line("credits: the refused file " + name + " could not be set aside, so nothing was reset");
+                    return false;
+                }
+                Journal.line("credits: the refused file " + name + " was kept as " + copy.getName());
+            }
+            credits = null;
+            broken = false;
+            lastFailure = "";
+            Journal.line("credits: the refused ledger was set aside and a fresh balance will be started");
+            return get() != null;
+        } catch (Throwable t) {
+            Journal.line("credits: the repair failed: " + t.getClass().getSimpleName());
+            return false;
+        }
+    }
+
+    /** Everything he needs to copy out when the ledger refuses, in one block. */
+    public static String diagnose() {
+        StringBuilder sb = new StringBuilder();
+        Context c = context();
+        if (c == null) {
+            sb.append("context: none yet (no screen and no service has given one)\n");
+        } else {
+            java.io.File files = c.getFilesDir();
+            sb.append("files dir: ").append(files == null ? "null" : files.getAbsolutePath()).append('\n');
+        }
+        if (I == null) {
+            sb.append("store: not created yet\n");
+        } else {
+            sb.append("credits dir: ").append(I.dir.getAbsolutePath())
+                    .append(I.dir.exists() ? " (exists)" : " (missing)").append('\n');
+            sb.append("ledger: ").append(describeFile(I.ledgerFile)).append('\n');
+            sb.append("balance: ").append(describeFile(I.stateFile)).append('\n');
+        }
+        sb.append("state: ").append(broken ? "refused" : "ok").append('\n');
+        sb.append("reason: ").append(lastFailure.isEmpty() ? "none recorded" : lastFailure).append('\n');
+        sb.append("version: ").append(Build.VERSION.RELEASE).append(" sdk ").append(Build.VERSION.SDK_INT);
+        return sb.toString();
+    }
+
+    /** One file, with the three facts that decide whether it can be read. */
+    private static String describeFile(File f) {
+        StringBuilder sb = new StringBuilder(f.getName());
+        sb.append(f.exists() ? " exists" : " missing");
+        if (f.exists()) sb.append(", ").append(f.length()).append(" bytes");
+        String text = f.exists() ? read(f) : "";
+        if (!text.isEmpty()) {
+            sb.append(", ").append(text.contains("\"v\":" + Snapshot.FORMAT) ? "format " + Snapshot.FORMAT
+                    : (text.contains("#end") ? "format 1" : "unmarked"));
+            int nl = text.indexOf('\n');
+            String first = nl < 0 ? text : text.substring(0, nl);
+            sb.append(", first line ").append(first.length() > 90 ? first.substring(0, 90) + "..." : first);
+        }
+        return sb.toString();
     }
 
     /** The last few ledger lines, for the diagnostics screen. */

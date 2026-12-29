@@ -142,6 +142,14 @@ public final class CreditFiles {
                               String ledgerText, boolean ledgerThere, long nowMs) {
         String snap = snapshotText == null ? "" : snapshotText;
         String led = ledgerText == null ? "" : ledgerText;
+        // A file that exists but holds nothing is not a balance and not evidence of one: it is what a
+        // crash or an interrupted write leaves behind. Treating it as present is what made a fresh
+        // install refuse to run, because the first-install rule never got its chance.
+        boolean emptySnapshot = snap.trim().isEmpty();
+        boolean emptyLedger = led.trim().isEmpty();
+        boolean wasEmpty = (emptySnapshot && snapshotThere) || (emptyLedger && ledgerThere);
+        if (emptySnapshot) snapshotThere = false;
+        if (emptyLedger) ledgerThere = false;
         String snapOut = null;
         String ledOut = null;
         String notes = "";
@@ -208,7 +216,10 @@ public final class CreditFiles {
         }
         if (CreditGate.canRun(true, ledgerThere, snapshotThere, false, false)) {
             return new Loaded(Kind.FRESH, new Credits.State(), snapOut, ledOut,
-                    "a genuine first install, starting an empty balance");
+                    wasEmpty
+                            ? "the credit files were there but held nothing, so this is treated as a first "
+                              + "install and the balance starts at zero rather than being guessed"
+                            : "a genuine first install, starting an empty balance");
         }
         return refuse("the ledger and the saved balance could not be read");
     }

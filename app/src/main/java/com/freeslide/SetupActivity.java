@@ -277,6 +277,42 @@ public class SetupActivity extends Activity {
                 },
                 tier == Prices.Tier.FREE);
 
+        // Everything the ledger can say about itself, in one block he can copy and send on. It is here
+        // because "not readable" on its own is not a diagnosis: it does not say which file, which step
+        // or which path, and without that the only thing left to do is guess.
+        row("Credit ledger diagnostic",
+                CreditStore.diagnose(),
+                "Copy",
+                () -> {
+                    try {
+                        android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                                getSystemService(CLIPBOARD_SERVICE);
+                        if (cm != null) {
+                            cm.setPrimaryClip(android.content.ClipData.newPlainText("Freeslide ledger",
+                                    CreditStore.diagnose()));
+                            Journal.line("settings: the ledger diagnostic was copied");
+                        }
+                    } catch (Throwable t) {
+                        Journal.line("settings: the diagnostic could not be copied: " + t.getClass().getSimpleName());
+                    }
+                },
+                CreditStore.get() != null);
+
+        // Only when the ledger is refused: an explicit way out that keeps the old files. Nothing here
+        // runs by itself, so the fail-closed rule is intact and the reset is his decision, not a guess.
+        if (CreditStore.get() == null) {
+            row("Repair the credit ledger",
+                    "The ledger could not be read. This keeps a copy of both files and starts a fresh"
+                            + " balance, the same one a new install gets. Nothing is deleted.",
+                    "Repair",
+                    () -> {
+                        boolean ok = CreditStore.repair();
+                        Journal.line("settings: the ledger repair " + (ok ? "worked" : "did not work"));
+                        build();
+                    },
+                    false);
+        }
+
         // Before a key is used, what Google does with what is sent. This is a disclosure, not advice.
         row("What Google does with what is sent",
                 "Free tier: Google says prompts and responses are used to improve its products, and reviewers may read them."

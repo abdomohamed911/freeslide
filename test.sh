@@ -23,14 +23,14 @@ mkdir -p "$OUT"
 SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java app/src/main/java/com/freeslide/Endpoints.java app/src/main/java/com/freeslide/Snapshot.java app/src/main/java/com/freeslide/Outbound.java app/src/main/java/com/freeslide/Migrate.java app/src/main/java/com/freeslide/CreditFiles.java app/src/main/java/com/freeslide/KeyChange.java app/src/main/java/com/freeslide/Durable.java"
 
 echo "== compiling"
-"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java test/OutboundTest.java test/MigrateTest.java test/CreditFilesTest.java test/KeyChangeTest.java test/ReplayTest.java test/LedgerTest.java test/CrashTest.java test/DurableTest.java test/HoldTest.java test/TruncationTest.java test/RandomTest.java test/PeriodTest.java || {
+"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java test/OutboundTest.java test/MigrateTest.java test/CreditFilesTest.java test/LedgerAccessTest.java test/KeyChangeTest.java test/ReplayTest.java test/LedgerTest.java test/CrashTest.java test/DurableTest.java test/HoldTest.java test/TruncationTest.java test/RandomTest.java test/PeriodTest.java || {
   echo "compile failed"
   exit 1
 }
 
 echo "== running"
 FAILED=0
-for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest OutboundTest MigrateTest CreditFilesTest KeyChangeTest ReplayTest LedgerTest CrashTest DurableTest HoldTest TruncationTest RandomTest PeriodTest; do
+for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest OutboundTest MigrateTest CreditFilesTest LedgerAccessTest KeyChangeTest ReplayTest LedgerTest CrashTest DurableTest HoldTest TruncationTest RandomTest PeriodTest; do
   echo "-- $t"
   if ! "$JAVA" -cp "$OUT" "$t"; then
     FAILED=1
@@ -205,6 +205,41 @@ if grep -q 'Live.active' app/src/main/java/com/freeslide/Prefs.java; then
   echo "  ok    an open voice session is closed when the change requires it"
 else
   echo "  FAIL  nothing closes an open session when the key changes"
+  FAILED=1
+fi
+
+echo "== the credit store does not depend on the service having run"
+if grep -q 'CreditStore.initApp' app/src/main/java/com/freeslide/Prefs.java; then
+  echo "  ok    every screen and service gives the store a context through Prefs.init"
+else
+  echo "  FAIL  the store can only see a context while the session service is running"
+  FAILED=1
+fi
+if grep -q 'SessionService.ctx()' app/src/main/java/com/freeslide/CreditStore.java \
+   && grep -q 'APP' app/src/main/java/com/freeslide/CreditStore.java; then
+  echo "  ok    the store falls back to the application context when the service is not running"
+else
+  echo "  FAIL  the store has no context of its own"
+  FAILED=1
+fi
+if grep -q 'public static String diagnose' app/src/main/java/com/freeslide/CreditStore.java \
+   && grep -q 'CreditStore.diagnose' app/src/main/java/com/freeslide/SetupActivity.java; then
+  echo "  ok    the settings screen can copy a diagnostic that names the failure and the path"
+else
+  echo "  FAIL  a refused ledger still only says it is not readable"
+  FAILED=1
+fi
+if grep -q 'refused' app/src/main/java/com/freeslide/CreditStore.java \
+   && grep -q 'CreditStore.repair' app/src/main/java/com/freeslide/SetupActivity.java; then
+  echo "  ok    a refused ledger can be set aside by hand, with the old files kept"
+else
+  echo "  FAIL  a refused ledger has no way out"
+  FAILED=1
+fi
+if grep -q 'before-upgrade' app/src/main/java/com/freeslide/CreditStore.java; then
+  echo "  ok    files from an earlier install are copied before this build reads them"
+else
+  echo "  FAIL  an existing ledger would be touched without a copy"
   FAILED=1
 fi
 

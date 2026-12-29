@@ -48,8 +48,10 @@ public final class Prefs {
 
     public static void init(Context c) {
         if (sp == null) sp = c.getApplicationContext().getSharedPreferences("freeslide", Context.MODE_PRIVATE);
-        // Every way into the app passes here, so this is where the log file learns where to live.
+        // Every way into the app passes here, so this is where the log file learns where to live, and
+        // where the credit store gets a context that does not depend on the session service running.
         Journal.init(c.getApplicationContext());
+        CreditStore.initApp(c.getApplicationContext());
     }
 
     /** The same store, for the parts of the app that keep their own counters. */

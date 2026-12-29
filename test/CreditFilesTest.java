@@ -276,6 +276,25 @@ public class CreditFilesTest {
             check("an unconvertible ledger refuses", r.kind == CreditFiles.Kind.REFUSED, "kind " + r.kind);
         }
 
+        // 14. A file that exists but holds nothing is not a balance, and must not refuse the app.
+        // This is the shape a crash or an interrupted first write leaves on a phone, and treating it as
+        // present is what made a fresh install report the ledger as unreadable.
+        {
+            String settle = "{\"kind\":\"settle\",\"id\":\"e1\",\"at\":1,\"day\":\"2026-12-29\","
+                    + "\"credits\":10,\"microUsd\":0}";
+            CreditFiles.Loaded emptySnapshot = CreditFiles.load("", true, "", false);
+            check("an empty saved balance with no ledger is a first install",
+                    emptySnapshot.kind == CreditFiles.Kind.FRESH, "kind " + emptySnapshot.kind);
+            CreditFiles.Loaded both = CreditFiles.load("", true, "", true);
+            check("two empty files are a first install too", both.kind == CreditFiles.Kind.FRESH,
+                    "kind " + both.kind);
+            CreditFiles.Loaded withLedger = CreditFiles.load("", true, settle + "\n", true);
+            check("an empty saved balance next to a real ledger uses the ledger",
+                    withLedger.kind == CreditFiles.Kind.LEDGER
+                            && withLedger.state != null && withLedger.state.spentToday == 10,
+                    "kind " + withLedger.kind);
+        }
+
         if (failed > 0) {
             System.out.println(failed + " failed");
             System.exit(1);
