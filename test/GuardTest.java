@@ -41,6 +41,14 @@ public final class GuardTest {
         asks("Delete", "", "delete is asked about, not refused");
         ok("Install", "com.android.packageinstaller", "install is not a money control, so the ask comes from Policy");
         ok("Next", "", "next is not a money control");
+        // The false positive that stopped a task on the phone: a Go arrow in the WebView Browser Tester.
+        ok("Go", "com.android.webview.browsertester", "the WebView Browser Tester's Go arrow is not money");
+        ok("", "com.android.webview.browsertester", "an unlabelled press in a browser is not money");
+        ok("Load URL", "com.android.webview.browsertester", "the load-url button is not money");
+        ok("price", "com.example.shop", "a link that says price is not money");
+        ok("total", "com.example.shop", "a line that says total is not money");
+        ok("Go", "com.example.bankapp", "a Go arrow inside a bank app is not a refusal either");
+        ok("Search", "com.android.webview.browsertester", "search in a browser is not money");
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);

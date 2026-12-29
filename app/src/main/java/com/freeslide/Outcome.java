@@ -29,6 +29,8 @@ public final class Outcome {
         }
         // A dispatch that was accepted but moved nothing: it may be a no-op, it may be a miss. Saying
         // SUCCESS here is how an app reports work it did not do.
+        // "Already in that state" is a success, and it has to be read before the no-change rule below.
+        if (r.contains("already selected") || r.contains("already in that state")) return Kind.SUCCESS;
         if (r.contains("no change") || r.contains("not go through") || r.contains("nothing readable")) {
             return Kind.UNCERTAIN;
         }

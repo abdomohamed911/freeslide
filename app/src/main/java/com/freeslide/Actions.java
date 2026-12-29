@@ -54,7 +54,18 @@ public final class Actions {
     }
 
     private static final Set<String> allowed = new HashSet<>();
-    private static final Set<String> approvedCategories = new HashSet<>();
+    /**
+     * The owner's yes, kept against the exact action rather than a category.
+     *
+     * Approving a send used to approve every send for the rest of the run, so the card that asked about
+     * one message covered a delete two steps later if both were in the same category. The key is the
+     * category plus the command and its target, so a yes covers that one press and nothing else.
+     */
+    private static final Set<String> approvedActions = new HashSet<>();
+
+    private static String approvalKey(String category, String cmd, String text) {
+        return category + "|" + cmd + "|" + (text == null ? "" : text.trim());
+    }
     /** Which reading of the screen the list the model is working from belongs to. */
     static volatile long promptReading = 0;
     private static boolean firstApp = true;
@@ -78,7 +89,7 @@ public final class Actions {
         kindFails.clear();
         deadKind = "";
         allowed.clear();
-        approvedCategories.clear();
+        approvedActions.clear();
         firstApp = true;
     }
 
@@ -154,7 +165,8 @@ public final class Actions {
         // The app's own policy runs even when the gate's words say nothing: a press in a chat app is a
         // send whatever the button is called, and the owner's yes is what makes it happen.
         Policy.Act act = Policy.of(cmd, pkg, label);
-        if (Policy.mustAsk(act) && !approvedCategories.contains(Policy.category(act))) {
+        String policyKey = approvalKey(Policy.category(act), cmd, arg);
+        if (Policy.mustAsk(act) && !approvedActions.contains(policyKey)) {
             if (!Prefs.askRisky()) {
                 return "hard:" + Policy.why(act, label) + ", and the ask switch is off";
             }
@@ -162,7 +174,7 @@ public final class Actions {
                     + "). Allow it for this session?";
         }
         if (d.verdict == Guard.Verdict.OK) return null;
-        if (approvedCategories.contains(d.category)) return null;
+        if (approvedActions.contains(approvalKey(d.category, cmd, arg))) return null;
         if (!Prefs.askRisky()) {
             return "hard:" + d.category + " is blocked (" + trim(d.what, 50) + ") and the ask switch is off";
         }
@@ -252,7 +264,7 @@ public final class Actions {
             }
             String pkg = svc.foreground();
             if (!pkg.isEmpty()) allowed.add(pkg);
-            approvedCategories.add(category);
+            approvedActions.add(approvalKey(category, cmd, text));
             Overlay.showStatus(svc, "working");
         }
 
@@ -270,6 +282,14 @@ public final class Actions {
             svc.awaitSettled(opening ? 260 : 180, opening ? 1800 : 1000);
             String after = svc.signature();
             if (before != null && before.equals(after)) {
+                // A press that changed nothing can still be the right answer: the tab was already the
+                // selected one, the switch was already on. That is a success, not a failed attempt, and
+                // counting it as a failure is how a task talks itself into pressing the same thing again.
+                if (id > 0 && (cmd.equals("press") || cmd.equals("tap") || cmd.equals("long")) && svc.selected(id)) {
+                    result = result + " (already selected, so nothing needed to change)";
+                    noChange = 0;
+                    kindFails.remove(cmd);
+                } else {
                 noChange++;
                 int cap = capFor(cmd);
                 int n = kindFails.merge(cmd, 1, Integer::sum);
@@ -281,6 +301,7 @@ public final class Actions {
                             + "using " + cmd + " here and do it another way)";
                 } else {
                     result = result + " (no change: retry " + n + " of " + cap + " for " + cmd + ")";
+                }
                 }
             } else if (before != null) {
                 noChange = 0;

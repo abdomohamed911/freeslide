@@ -48,6 +48,12 @@ public final class Live {
     private static final java.util.LinkedHashSet<String> answeredCalls = new java.util.LinkedHashSet<>();
     private static final int STALL_MS = 30000;
     private static volatile boolean resuming = false;
+    /** True while sound is still coming out, including the tail after the last sample. */
+    private static volatile boolean speaking = false;
+    /** Uptime ms when the audio written so far is expected to finish. */
+    private static volatile long lastWriteEndAt = 0;
+    /** Measured acoustic tail after the last sample: the microphone hears the speaker, not silence. */
+    private static final int OUT_TAIL_MS = 250;
     private static int resumesThisCall = 0;
     private static volatile boolean ready = false;
 
@@ -350,11 +356,8 @@ public final class Live {
             ws.close();
             ws = null;
         }
+        cutAudio("the session stopped");
         closeAudio();
-        synchronized (playLock) {
-            playQueue.clear();
-            playLock.notifyAll();
-        }
         if (was) {
             Journal.line("live: session closed");
             Overlay.showStatus(SessionService.ctx(), "voice off");
@@ -450,11 +453,7 @@ public final class Live {
             if (o.has("serverContent")) {
                 JSONObject sc = o.getJSONObject("serverContent");
                 if (sc.optBoolean("interrupted", false)) {
-                    synchronized (playLock) {
-                        playQueue.clear();
-                        playLock.notifyAll();
-                    }
-                    Journal.line("live: he cut in, playback dropped");
+                    cutAudio("he cut in");
                 }
                 JSONObject turn = sc.optJSONObject("modelTurn");
                 if (turn != null) {
@@ -502,9 +501,13 @@ public final class Live {
         final String me = spoken.toString().trim();
         // The microphone hears our own voice through the speaker. What the recogniser made of it looks
         // like the owner talking, so it is taken out before it is treated as his words.
+        boolean inEchoWindow = speakingNow();
         String you = youRaw.isEmpty() ? "" : Heard.without(youRaw, me).trim();
         if (!youRaw.equals(you)) {
-            Journal.line("live: our own voice heard back, dropped \"" + shorten(youRaw) + "\"");
+            Journal.line("live: our own voice heard back, dropped \"" + shorten(youRaw) + "\""
+                    + (inEchoWindow ? " (inside the playback tail)" : " (after the tail closed)"));
+            // Nothing else to do with it: the text is already out of what the model will hear, and the
+            // window is only named here so a leak can be told apart from a real interruption.
         }
         // A spoken stop ends the session here, without asking the model. That is the whole point of
         // keeping the words in the app.
@@ -713,10 +716,51 @@ public final class Live {
     private static void play(byte[] pcm) {
         if (pcm == null || pcm.length == 0) return;
         synchronized (playLock) {
-            if (playQueue.size() > 400) playQueue.clear(); // never let audio run minutes behind
+            if (playQueue.size() > 400) {
+                int dropped = playQueue.size();
+                playQueue.clear(); // never let audio run minutes behind
+                Journal.line("live: playback was " + dropped + " chunks behind, so those were dropped");
+            }
             playQueue.add(pcm);
+            if (!speaking) {
+                speaking = true;
+                Journal.line("live: speaking");
+            }
             playLock.notifyAll();
         }
+    }
+
+    /** True while the model is still audible, including the tail after the last sample. */
+    public static boolean speakingNow() {
+        return speaking && android.os.SystemClock.uptimeMillis() < lastWriteEndAt + OUT_TAIL_MS;
+    }
+
+    /**
+     * Stop the sound now, including what is already inside the audio track.
+     *
+     * Clearing the queue is not enough: the track holds its own buffer, so without a pause and a flush
+     * the last chunk still plays after a barge-in or a Stop.
+     */
+    private static void cutAudio(String why) {
+        int dropped;
+        synchronized (playLock) {
+            dropped = playQueue.size();
+            playQueue.clear();
+            playLock.notifyAll();
+        }
+        speaking = false;
+        lastWriteEndAt = 0;
+        AudioTrack t = track;
+        if (t != null) {
+            try {
+                t.pause();
+                t.flush();
+                t.play();
+            } catch (Throwable e) {
+                Journal.line("live: the buffered audio could not be flushed: " + Crash.firstLine(e));
+            }
+        }
+        if (dropped > 0) Journal.line("live: " + why + ", " + dropped + " queued chunks dropped");
     }
 
     private static void startPlayback() {
@@ -730,12 +774,24 @@ public final class Live {
                         } catch (InterruptedException ignored) {
                         }
                     }
-                    if (!playQueue.isEmpty()) chunk = playQueue.poll();
+                    if (!playQueue.isEmpty()) {
+                        chunk = playQueue.poll();
+                    } else if (speaking && android.os.SystemClock.uptimeMillis() >= lastWriteEndAt + OUT_TAIL_MS) {
+                        // The queue is empty and the device buffer has had time to finish: this is the
+                        // first moment the app can honestly say it has stopped talking.
+                        speaking = false;
+                        Journal.line("live: playback finished, the echo window is closed");
+                        if (active) Overlay.showStatus(SessionService.ctx(), "listening");
+                    }
                 }
                 if (chunk == null || track == null) continue;
                 try {
                     track.write(chunk, 0, chunk.length);
-                } catch (Throwable ignored) {
+                    // 16-bit mono: two bytes per sample, so the length says how long it will play for.
+                    long durMs = (chunk.length / 2L) * 1000L / Math.max(1, OUT_RATE);
+                    lastWriteEndAt = android.os.SystemClock.uptimeMillis() + durMs;
+                } catch (Throwable e) {
+                    Journal.line("live: the speaker refused a chunk: " + Crash.firstLine(e));
                 }
             }
         }, "live-play");

@@ -25,9 +25,13 @@ public final class Policy {
     };
 
     /** Packages where a press can move money. */
+    /**
+     * Apps where a press can move money. Matched against the parts of the package name, never the whole
+     * string, so a browser called webview is not the carrier WE and nothing called "value" is valU.
+     */
     private static final String[] MONEY = {
-            "bank", "wallet", "paypal", "instapay", "fawry", "vodafone", "etisalat", "orange", "we",
-            "stripe", "pay.google", "com.android.vending"
+            "bank", "wallet", "paypal", "instapay", "fawry", "paymob", "binance", "stripe", "vending",
+            "vodafonecash", "etisalatcash", "valuapp"
     };
 
     private Policy() {
@@ -50,11 +54,31 @@ public final class Policy {
                 || l.contains("صلاحيات") || l.contains("permission");
     }
 
+    /**
+     * True when one dot-separated part of the package starts with one of these names.
+     *
+     * Substring matching over the whole package name is how the WebView Browser Tester
+     * (com.android.webview.browsertester) was read as the Egyptian carrier WE, which put a money card in
+     * front of the owner for a Go arrow. A package is a list of parts; compare parts.
+     */
     private static boolean in(String pkg, String[] list) {
         if (pkg == null) return false;
         String p = pkg.toLowerCase(Locale.ROOT);
-        for (String s : list) if (p.contains(s)) return true;
+        for (String part : p.split("\\.")) {
+            if (part.isEmpty()) continue;
+            for (String s : list) if (part.startsWith(s)) return true;
+        }
         return false;
+    }
+
+    /** The words a generic confirm button says: inside a payment app, one of these is a payment. */
+    private static boolean genericConfirm(String label) {
+        if (label == null) return false;
+        String l = label.trim().toLowerCase(Locale.ROOT);
+        if (l.isEmpty()) return true;
+        return l.equals("ok") || l.equals("okay") || l.equals("confirm") || l.equals("done")
+                || l.equals("yes") || l.equals("continue") || l.equals("متابعة") || l.equals("تأكيد")
+                || l.equals("تاكيد") || l.equals("موافق") || l.equals("حسنا");
     }
 
     /**
@@ -69,7 +93,9 @@ public final class Policy {
         if (!acts) return Act.OTHER;
         if (deletes(label)) return Act.DELETE;
         if (installs(pkg, label)) return Act.INSTALL;
-        if (in(pkg, MONEY)) return Act.PAY;
+        // Money is decided by the control first. A package name alone is only enough when the control
+        // itself says nothing useful: a Go arrow or a Load URL button in a bank app is not a payment.
+        if (in(pkg, MONEY) && genericConfirm(label)) return Act.PAY;
         if (in(pkg, MESSAGING) && (c.equals("press") || c.equals("enter") || c.equals("tap") || c.equals("long"))) {
             return Act.SEND;
         }

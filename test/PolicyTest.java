@@ -24,6 +24,23 @@ public class PolicyTest {
                 Policy.of("enter", "org.telegram.messenger", "") == Policy.Act.SEND);
         check("a press in a bank app is money",
                 Policy.of("press", "com.example.bankapp", "OK") == Policy.Act.PAY);
+        // The classifier that put a money card in front of a Go arrow on the phone.
+        check("a Go arrow in the WebView Browser Tester is not money",
+                Policy.of("press", "com.android.webview.browsertester", "Go") == Policy.Act.OTHER);
+        check("the load-url button is not money",
+                Policy.of("press", "com.android.webview.browsertester", "Load URL") == Policy.Act.OTHER);
+        check("an unlabelled press in a browser is not money",
+                Policy.of("press", "com.android.webview.browsertester", "") == Policy.Act.OTHER);
+        check("a link that says price is not money",
+                Policy.of("press", "com.example.shop", "price") == Policy.Act.OTHER);
+        check("a line that says total is not money",
+                Policy.of("press", "com.example.shop", "total") == Policy.Act.OTHER);
+        check("a named pay button in a payment app is money",
+                Policy.of("press", "com.paypal.android.p2pmobile", "Pay now") == Policy.Act.PAY);
+        check("a generic OK in a payment app is money",
+                Policy.of("press", "com.paypal.android.p2pmobile", "OK") == Policy.Act.PAY);
+        check("a Go arrow inside a bank app is not money",
+                Policy.of("press", "com.example.bankapp", "Go") == Policy.Act.OTHER);
         check("a delete button is a delete",
                 Policy.of("press", "com.example.app", "Delete account") == Policy.Act.DELETE);
         check("delete in Arabic", Policy.of("press", "com.example.app", "احذف") == Policy.Act.DELETE);

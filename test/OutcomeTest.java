@@ -26,6 +26,8 @@ public class OutcomeTest {
         is("screen control off", Outcome.Kind.FAILED, "error: screen control is off");
         is("an ask that was not answered", Outcome.Kind.CANCELLED, "confirm:sending something (Send). Allow it for this session?");
         is("a stop", Outcome.Kind.CANCELLED, "stopped the run");
+        is("a tab that was already selected", Outcome.Kind.SUCCESS,
+                "pressed 5 (already selected, so nothing needed to change)");
         is("an empty answer", Outcome.Kind.UNCERTAIN, "");
         is("a null answer", Outcome.Kind.UNCERTAIN, null);
         is("a stall", Outcome.Kind.TIMED_OUT, "the model timed out");

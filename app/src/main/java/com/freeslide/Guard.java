@@ -53,7 +53,7 @@ public final class Guard {
     private static final Pattern MONEY = words(
             "pay", "payment", "send money", "transfer", "checkout", "buy", "buy now", "place order",
             "place your order", "subscribe", "purchase", "top up", "recharge", "donate", "confirm order",
-            "add to cart", "order now", "upgrade plan");
+            "order now", "upgrade plan");
 
     private static final Pattern SENDING = words(
             "send", "post", "publish", "comment", "reply", "share", "tweet", "message", "call",
@@ -63,11 +63,6 @@ public final class Guard {
             "developer options", "usb debugging", "install unknown apps", "special app access",
             "device admin", "accessibility", "screen lock", "fingerprint", "face unlock", "vpn",
             "private dns", "work profile", "device administrators", "encryption", "unknown sources");
-
-    private static final String[] MONEY_PACKAGES = {
-            "bank", "wallet", "paypal", "instapay", "fawry", "binance", "paymob", "stripe",
-            "pay.google", "android.payments", "checkout", "valu", "amex", "mastercard", "visa"
-    };
 
     /**
      * Arabic, written the way people actually write it. Diacritics are dropped, the hamza forms of
@@ -133,11 +128,10 @@ public final class Guard {
         if (hasAny(ar, AR_DESTROY)) return ask("uninstall or erase", l);
         if (MONEY.matcher(l).find()) return block("money", l);
         if (hasAny(ar, AR_MONEY)) return block("money", l);
-        for (String k : MONEY_PACKAGES) {
-            // Inside a bank or a wallet every press is worth asking about, but only a control that
-            // actually moves money is refused outright: browsing a bank app is not paying.
-            if (p.contains(k)) return ask("money", pkg);
-        }
+        // The money class is read off the control, never off the package name. A Go arrow in a browser,
+        // a link that says "price", and a press anywhere in a bank app that does not name money are all
+        // left alone: a false money card stops a task dead, which is worse than asking one question too
+        // few. Policy still asks about a generic confirm inside a payment app.
         if (p.contains("settings") && SECURITY.matcher(l).find()) return ask("a security setting", l);
         if (p.contains("settings") && hasAny(ar, AR_SECURITY)) return ask("a security setting", l);
         if (SENDING.matcher(l).find()) return ask("sending something", l);

@@ -764,6 +764,18 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    /** True when element #id is already selected or checked: the state the model wanted is already true. */
+    public synchronized boolean selected(int id) {
+        try {
+            if (id <= 0 || id > nodes.size()) return false;
+            AccessibilityNodeInfo n = nodes.get(id - 1);
+            if (n == null) return false;
+            return n.isSelected() || n.isChecked();
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     /** The class name of element #id, or null. Used to tell a button from a container. */
     public String classOfElement(int id) {
         try {
