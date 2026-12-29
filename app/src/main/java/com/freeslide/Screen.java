@@ -684,6 +684,15 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    /** This app's own package, so a run never presses its own chat. */
+    public String ownPackage() {
+        try {
+            return getPackageName();
+        } catch (Throwable t) {
+            return "com.freeslide";
+        }
+    }
+
     /** The reading the current element numbers belong to. */
     public long reading() {
         return readings.current();
@@ -756,53 +765,6 @@ public class Screen extends AccessibilityService {
      * failure; they are a door that needs opening once. This reads the screen and presses the obvious
      * way through, and says which one it pressed.
      */
-    public synchronized String clearSetupScreen() {
-        try {
-            // Look at the screen as it is now: an app that has just opened has a new screen, and the
-            // list from before does not contain its buttons.
-            try {
-                // The reading in hand, or a new one only when the screen really changed. This used to
-                // read the screen on every single command, which advanced the element numbering and made
-                // every press that followed look like it came from an old list.
-                observe();
-            } catch (Throwable ignored) {
-            }
-            // No phrase matching and no app list. Chrome and Firefox both change that wording between
-            // versions, and a screen with one obvious way forward is the same screen whatever it says.
-            String[] words = {"continue", "accept", "agree", "got it", "next", "allow", "not now", "skip",
-                    "done", "start", "ok", "let's go", "i agree", "yes, i'm in", "turn on", "no thanks",
-                    "متابعة", "موافق", "أوافق", "التالي", "تخطي", "حسنا"};
-            int best = -1;
-            int bestArea = -1;
-            for (int i = 0; i < labels.size(); i++) {
-                String low = labels.get(i).toLowerCase(java.util.Locale.US);
-                boolean hit = false;
-                for (String w : words) if (low.contains(w)) { hit = true; break; }
-                if (!hit) continue;
-                AccessibilityNodeInfo n = nodes.get(i);
-                if (n == null) continue;
-                Rect r = box(n);
-                if (r == null || r.width() <= 0 || r.height() <= 0) continue;
-                int area = r.width() * r.height();
-                // The most prominent one: a full width button at the bottom beats a small link.
-                if (area > bestArea) {
-                    bestArea = area;
-                    best = i;
-                }
-            }
-            if (best < 0) return "";
-            String text = labels.get(best);
-            String shown = text.length() > 60 ? text.substring(0, 60) + "…" : text;
-            String r = press(best + 1, false);
-            Rect b = box(nodes.get(best));
-            Journal.line("first-run: pressed \"" + shown + "\" at "
-                    + (b == null ? "?" : b.centerX() + "," + b.centerY()) + ": " + r);
-            return "a setup or consent screen was in the way, so \"" + shown + "\" was pressed: " + r;
-        } catch (Throwable t) {
-            Journal.line("the setup screen check failed: " + Crash.firstLine(t));
-        }
-        return "";
-    }
 
     public synchronized String dumpForVoice(int maxElements) {
         int n = Math.min(nodes.size(), Math.max(1, maxElements));

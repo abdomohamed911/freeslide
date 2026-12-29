@@ -91,6 +91,19 @@ public final class Crash {
         Journal.line("crash: " + firstLine(e));
     }
 
+    /** The whole trace, so a failure in the journal says where it came from and not just its class. */
+    public static String stack(Throwable e) {
+        if (e == null) return "no exception";
+        try {
+            java.io.StringWriter sw = new java.io.StringWriter();
+            e.printStackTrace(new PrintWriter(sw));
+            String all = sw.toString();
+            return all.length() > 4000 ? all.substring(0, 4000) + "\n... (cut)" : all;
+        } catch (Throwable t) {
+            return e.getClass().getSimpleName() + ": the trace could not be printed";
+        }
+    }
+
     public static String firstLine(Throwable e) {
         if (e == null) return "";
         StackTraceElement[] st = e.getStackTrace();

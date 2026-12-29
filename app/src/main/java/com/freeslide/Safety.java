@@ -169,6 +169,12 @@ public final class Safety {
         }
 
         // 4. Everything he listed as "ask me right before it, every time".
+        // A consent or permission button grants something, whatever app it is in, and it is asked about
+        // every single time. This is the rule that stops the app pressing Allow on its own.
+        if (Consent.needsApproval(l)) {
+            return new Verdict(Group.ASK, "consent or a permission",
+                    "this grants something: " + words(l));
+        }
         if (act == Policy.Act.SEND) {
             return new Verdict(Group.ASK, "sending something",
                     "this sends something to someone else: " + words(l));

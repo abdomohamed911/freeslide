@@ -51,7 +51,9 @@ public class SafetyTest {
         ask("Delete", "deleting something", "press", "com.android.documentsui", "Delete", "");
         ask("Uninstall", "deleting something", "press", "com.android.settings", "Uninstall", "");
         ask("Install", "installing or permissions", "press", "com.android.packageinstaller", "Install", "");
-        ask("Allow a permission", "installing or permissions", "press", "com.android.permissioncontroller", "Allow", "");
+        // A consent button is filed under consent, whichever app it is in: that is the rule that stops the
+        // app pressing Allow on its own. It still asks first, which is what this line checks.
+        ask("Allow a permission", "consent or a permission", "press", "com.android.permissioncontroller", "Allow", "");
         ask("the screen lock setting", "a security setting", "press", "com.android.settings", "Screen lock", "");
         ask("Share", "sending something", "press", "com.android.intentresolver", "Share", "");
         ask("Call", "sending something", "press", "com.android.dialer", "Call", "");

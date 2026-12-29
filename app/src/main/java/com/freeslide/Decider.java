@@ -86,11 +86,25 @@ public final class Decider {
                     fails = 0;
                 }
             } catch (Throwable t) {
+                // Two of these are not faults at all: no ledger, or no credits left. They used to be
+                // counted as three failures and then reported as "IllegalStateException", which named
+                // the class and hid the reason. They are said plainly, once, and they do not disable
+                // the check for ten minutes.
+                String why = t.getMessage() == null ? "" : t.getMessage();
+                boolean known = why.equals("no credit ledger") || why.equals("no credits for the second opinion");
+                Journal.line("the quick check did not run: " + t.getClass().getSimpleName()
+                        + (why.isEmpty() ? "" : ": " + why));
+                Journal.line(Crash.stack(t));
+                if (known) {
+                    offUntil = System.currentTimeMillis() + 60_000L;
+                    return;
+                }
                 fails++;
                 // Three failures in a row and it steps aside for ten minutes: the run matters more.
                 if (fails >= 3) {
                     offUntil = System.currentTimeMillis() + 10 * 60 * 1000L;
-                    Journal.line("the quick check is resting: " + t.getClass().getSimpleName());
+                    Journal.line("the quick check is resting after " + fails + " failures: "
+                            + t.getClass().getSimpleName() + (why.isEmpty() ? "" : ": " + why));
                 }
             }
         });

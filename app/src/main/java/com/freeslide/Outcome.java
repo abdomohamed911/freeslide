@@ -34,6 +34,9 @@ public final class Outcome {
         if (r.contains("no change") || r.contains("not go through") || r.contains("nothing readable")) {
             return Kind.UNCERTAIN;
         }
+        // "opened X but the screen is still Y" is the app saying it did not get there. A gesture is not
+        // progress, and this is the one place the open's own words say which it was.
+        if (r.contains("but the screen is still") || r.contains("did not reach")) return Kind.UNCERTAIN;
         if (r.startsWith("pressed") || r.startsWith("typed") || r.startsWith("opened")
                 || r.startsWith("waited") || r.startsWith("scrolled") || r.startsWith("dragged")
                 || r.startsWith("read") || r.startsWith("screen read") || r.startsWith("app ")
