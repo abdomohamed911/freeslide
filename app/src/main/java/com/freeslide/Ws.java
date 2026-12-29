@@ -10,6 +10,7 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
 
 /**
@@ -46,8 +47,20 @@ public final class Ws {
                 host = host.substring(0, colon);
             }
 
-            SSLSocket s = (SSLSocket) SSLSocketFactory.getDefault().createSocket(host, port);
+            // A socket made this way carries the host name (SNI) and checks the certificate against
+            // it. The plain factory call did neither: no SNI to the server, and nothing checking that
+            // the certificate belongs to the host we asked for.
+            SSLContext tls = SSLContext.getInstance("TLS");
+            tls.init(null, null, null);
+            SSLSocket s = (SSLSocket) tls.getSocketFactory().createSocket();
+            s.connect(new java.net.InetSocketAddress(host, port), 15000);
+            javax.net.ssl.SSLParameters params = s.getSSLParameters();
+            params.setEndpointIdentificationAlgorithm("HTTPS");
+            params.setServerNames(java.util.Collections.singletonList(
+                    new javax.net.ssl.SNIHostName(host)));
+            s.setSSLParameters(params);
             s.startHandshake();
+            Journal.line("live: tls to " + host + " is " + s.getSession().getProtocol());
             sock = s;
             in = new BufferedInputStream(s.getInputStream());
             out = s.getOutputStream();
