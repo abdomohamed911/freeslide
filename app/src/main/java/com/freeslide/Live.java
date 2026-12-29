@@ -366,6 +366,9 @@ public final class Live {
             Journal.line("live: he said stop, closing the session");
             Overlay.showStatus(SessionService.ctx(), "voice off");
             Overlay.hideAfter("voice off", 5000);
+            // A session that ends on its own takes the call screen with it, for the same reason a stop
+            // does: the next call has to be startable from the app.
+            SessionActivity.dismiss();
             stop();
             return;
         }

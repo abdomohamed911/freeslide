@@ -27,6 +27,29 @@ import android.widget.Toast;
  */
 public final class SessionActivity extends Activity implements SessionMachine.Listener {
 
+    /** The call screen that is on show, so a stop can take it away and leave the app usable. */
+    private static volatile SessionActivity showing;
+
+    /**
+     * Takes the call screen away after a session has ended. Without this the screen stayed in front in
+     * its ended state, the app's own Live button was behind it, and pressing Live again did nothing
+     * because there was nothing to press: the second and third calls of a run never started.
+     */
+    public static void dismiss() {
+        final SessionActivity a = showing;
+        showing = null;
+        if (a == null) return;
+        try {
+            a.runOnUiThread(() -> {
+                try {
+                    a.finish();
+                } catch (Throwable ignored) {
+                }
+            });
+        } catch (Throwable ignored) {
+        }
+    }
+
     private TextView chip, line, timer, transcript, codeView, causeView, fixView;
     private Button end, retry, copy, pause;
     private LinearLayout errorBox;
@@ -50,6 +73,17 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
     }
 
     @Override
+    protected void onResume() {
+        super.onResume();
+        showing = this;
+    }
+
+    @Override
+    protected void onPause() {
+        if (showing == this) showing = null;
+        super.onPause();
+    }
+
     protected void onDestroy() {
         tick.removeCallbacksAndMessages(null);
         SessionMachine.listen(null);

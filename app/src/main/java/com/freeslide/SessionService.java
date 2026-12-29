@@ -70,7 +70,9 @@ public class SessionService extends Service {
         }
         Runner.stop();
         Overlay.hide();
-        Journal.line("stop: pressed, voice and task stopped, bar hidden");
+        // And the call screen goes, so the next press of Live has a button to land on.
+        SessionActivity.dismiss();
+        Journal.line("stop: pressed, voice and task stopped, bar hidden, call screen closed");
     }
 
     public static void resume(Context c) {
