@@ -234,3 +234,29 @@ Three things follow, and the app can only do the first two:
 - **The random and truncation tests are plain Java over the real loader, not over the Android files.**
   The file operations behind them are exercised by `build.sh` only, and by nothing on a device.
 - **The device round has still not run.** Every item in DEVICE_TEST_REPORT.md is NOT RUN.
+
+---
+
+## 6. The real-time work (stages 1 to 5)
+
+- **An action's timeout is a verdict, not an interruption.** `Action` records when an action started and
+  says so when it ran past its time, but a call already inside the accessibility service cannot be
+  cancelled from here. The wait after a gesture is bounded; a wedged system call is not.
+- **A takeover is a guess.** It is detected from screen activity while the app's own hands are off the
+  phone (`Takeover`), and it pauses rather than acts. A busy screen with nobody touching it (a video, a
+  spinner) can pause a run that did not need pausing, and a screen that changes without accessibility
+  events cannot be seen at all. One press of Resume undoes a false pause.
+- **The checkpoint is a note, not a journal.** It holds the goal, the plan, the last confirmed action and
+  the one in flight, and nothing else: no screenshots, no screen text. A note older than twelve hours is
+  ignored, and a note that cannot be read is deleted rather than believed.
+- **The still-picture voice fallback has never run on a phone.** It uses the phone's own speech recogniser
+  and speech engine, both of which vary by device and by whether a recogniser is installed. It says so
+  when there is none, but it has not been heard working.
+- **Frames now go on change with a five second heartbeat.** A screen that changes without changing its
+  element list (a video playing, a spinner) looks unchanged to the fingerprint, so the model sees a
+  heartbeat rather than the movement.
+- **A permission prompt is named, not decided.** The app says what is in front; the model still chooses,
+  and granting a permission is still asked about first.
+- **The safety groups are read off words and packages.** A control labelled in a way the lists do not know
+  is judged by where it is. That is why an unplaceable action is asked about rather than run.
+- **None of stages 2 to 5 has run on a phone.** Every item in the phone checklist is NOT RUN.
