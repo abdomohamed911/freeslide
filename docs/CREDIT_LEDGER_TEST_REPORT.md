@@ -180,3 +180,27 @@ and an open session is closed when a change requires it.
 What these tests still do not cover: the Android file reads, the copy and the rename inside
 `CreditStore`; a real socket closing when a key changes; and anything on a device. `DEVICE_TEST_REPORT.md`
 remains NOT RUN.
+
+## 8. Round 6: crash consistency
+
+Counts on the committed tree: 33 test files, 792 Java checks, 24 structural checks, 816 assertions, 0
+failures, `test.sh` exit 0.
+
+New files:
+
+| File | Checks | What it proves |
+|---|---|---|
+| `ReplayTest` | 101 | After a reservation, a settlement, an unknown usage, a resolution, a refund, a recovery, a day change with a reservation open, a month change and a clock moved backwards, the replay of the ledger's own lines gives the same day, spend, hold, paid spend, paid hold, month, last seen time, open reservations, pending requests and settled ids as the live state; a settled or refunded id is still refused after a restart; a replay is repeatable and does not charge twice |
+| `CrashTest` | 31 | A torn record then an append then a reload; a crash between the ledger record and the snapshot save; a reservation and a settlement truncated at every byte position, never refused as a tear, never negative, and a reservation cut off after its id is still accounted for; an amount cut off holds what is left instead of charging nothing; a cut-off refund charges nothing; repeated replay and repeated recovery count once |
+| `LedgerTest` | 21 | Two records on one line, a field written twice, an amount as text, a fraction or negative, a missing amount, time, day, kind or request id, an unquoted field name and an unknown kind are each refused; a malformed record in the middle refuses the whole ledger with its line number; the same record at the end is treated as a tear |
+| `DurableTest` | 17 | A healthy append is written and synced; a failed write and a failed sync are each reported as not written and leave the ledger as it was; a torn tail is backed up, repaired and followed by the new record; corruption refuses the append and writes nothing |
+
+Changed: `CreditFilesTest` now expects the ledger to be the source on every load (one assertion, on his
+instruction), and both test ledgers implement the new `boolean append`.
+
+New structural checks: the store asks `CreditFiles` and `Durable` for the load and the append, the old
+money format is converted before it is read, a file is copied before it is rewritten, and the append
+path syncs.
+
+What these tests still do not cover: the Android file operations themselves, a real power loss, and
+anything on a device. `DEVICE_TEST_REPORT.md` remains NOT RUN.

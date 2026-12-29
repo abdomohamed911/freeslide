@@ -4,8 +4,9 @@ Phase 1 is the credit ledger. This report says what was validated, how, and what
 the code half only: the device half is in DEVICE_TEST_REPORT.md and has not run yet.
 
 Source: `abdomohamed911/freeslide` main. Round 5 is on top of 3bec9fa.
-Round 5 build: `build.sh` exit 0, `build/freeslide-1.41.0-debug.apk`, 206,556 bytes,
-sha256 3508114dd0403267e550c1ef4df6ecda096d689d012505894d4968b433b03347.
+Round 6 build: `build.sh` exit 0, `build/freeslide-1.41.0-debug.apk`, 210,652 bytes,
+sha256 07396a8cafca79f074fcdcb580e1e32360b196993601f4f42cc3713276af9902.
+Round 5 build: 206,556 bytes, sha256 3508114d...
 Round 1 source: main at 3956a18 (Phase 1 landed at b672171, validation on top).
 Build: `build.sh` green, `build/freeslide-1.41.0-debug.apk`, 194,268 bytes, exit 0.
 No release was made, no Phase 2 work started, and no existing test was changed or removed.
@@ -232,3 +233,68 @@ grew; no assertion was removed from either.
 
 **7. What is still not run.** The device round. Every item in DEVICE_TEST_REPORT.md is NOT RUN, and the
 key-change session close is proven by the code path and a structural check, not by a call on a phone.
+
+## 10. Round 6: the ledger is the truth on every load, a torn record is repaired, and a write that did not happen stops the request
+
+Seven items. No Phase 2, no device validation, Java and `build.sh`, architecture and provider behaviour
+unchanged, and every existing test kept.
+
+**1. The ledger is reconciled on every load.** The load used to trust a complete snapshot and read the
+ledger only when the snapshot was unusable, so a crash between the ledger record and the snapshot save
+left a transaction the app never saw again: the snapshot said 10 credits and the ledger said 15. Now
+every record is validated and the whole ledger is replayed on every load, the replayed balance is the
+one that is used, and the snapshot is a cross-check that is rewritten whenever it disagrees. The crash
+case is a test: a stale snapshot plus a ledger one charge ahead loads at the ledger's number, reports why
+in the journal, and the next load finds nothing left to rewrite.
+
+**2. A torn final record is repaired before anything is appended.** Every append inspects the final
+record first. A complete ledger gets a plain append. A ledger whose last record is incomplete is copied
+to `ledger.jsonl.torn-<time>.bak`, the transaction it describes is written again as a complete record,
+and the new record follows it - so a new transaction is never concatenated onto half of an old one.
+Corruption anywhere before the last record is refused, not repaired, and nothing is written.
+
+**3. A reservation whose amount is unknown is never zero.** `Snapshot.parse` refuses a held or pending
+entry whose amount cannot be read, instead of counting it as nothing, and a torn record whose amount
+itself was cut off is repaired at the documented conservative estimate: the whole remaining daily
+allowance and the whole remaining monthly budget are held, so every unsafe request is blocked until the
+day turns over. Nothing is invented as a charge and nothing is invented as a refund - a reservation
+stays a reservation, which recovery settles at its estimate and marks unconfirmed.
+
+**4. Every record is checked, strictly.** A scanner reads each record's members and refuses two records
+run together on one line, a field written twice, an amount that is a string or a fraction or negative, a
+missing amount, a missing time or day, a transaction with no request id, a field name that is not
+quoted, and a kind this app does not write. A refused record in the middle refuses the whole ledger with
+its line number; the same record at the end is treated as a tear.
+
+**5. The crash tests he named**, all plain Java through the real loader: a torn record then an append
+then a reload; a crash between the ledger write and the snapshot save; a reservation and a settlement
+truncated at every byte position; duplicate fields and merged records; repeated replay and repeated
+recovery. The truncation loops assert, at every position, that the ledger is never refused for a tear,
+that no balance goes negative, and that a reservation cut off after its id is still accounted for.
+
+**6. The replay now matches the live state, and finding that out fixed two real bugs.** `at` was read
+with the integer parser, so epoch milliseconds overflowed to zero and `lastSeenMs` and `monthKey` came
+back wrong after a restart; it is read as a long now. The first clock read returned before the month was
+set, so on a fresh balance the month rollover would never have been seen; it sets the month now. The day
+change writes a `day_opened` record, so a replay knows which day the balance is on without waiting for
+the next request, and the replay only moves the day forward, exactly as the live path refuses a date
+that is earlier. Settled and refunded ids are written down (bounded to 500), so a duplicate is still
+refused after a restart. A reservation left open across midnight stays open but is no longer part of
+today's hold, and the replay counts it the same way. `ReplayTest` compares the live state with the
+replay of its own lines after each operation: the day, the spend, the hold, the paid spend, the paid
+hold, the month, the last seen time, the open reservations, the pending requests and the settled ids.
+
+**7. A write that did not happen stops the request.** `append` flushes and syncs before it reports
+success, and a sync failure counts as a failure: a record in the page cache is not a record. The append
+answers true only when the record is durably on the disk, `reserve` takes the reservation back out of
+the live state and returns `NOT_RECORDED` when it is not, and every caller treats that as a refusal, so
+no request runs. `DurableTest` injects the write failure and the sync failure separately, and checks the
+state is left as it was.
+
+**Result.** `test.sh` exit 0, `TESTS PASSED`: 33 test files, 792 Java checks, 24 structural checks, 816
+assertions, 0 failures. `build.sh` exit 0, APK 210,652 bytes, sha256 above. New test files:
+`ReplayTest`, `LedgerTest`, `CrashTest`, `DurableTest`. `CreditFilesTest` changed one assertion because
+the behaviour it described changed on his instruction: the load is a ledger load now, not a snapshot
+load, and the checks that the reservations and the pending list come back are kept.
+
+**Still not run.** The device round. Every item in DEVICE_TEST_REPORT.md is NOT RUN.

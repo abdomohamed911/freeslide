@@ -28,9 +28,14 @@ import java.util.TimeZone;
  */
 public final class Credits {
 
-    /** One line of the ledger, and the only thing this class writes down. */
+    /**
+     * One line of the ledger, and the only thing this class writes down.
+     *
+     * The answer is whether the record is durably on disk. A reservation that was not recorded must
+     * not run, because a request with no record of it is spending nobody can account for.
+     */
     public interface Ledger {
-        void append(String json);
+        boolean append(String json);
     }
 
     /** Where the time comes from. A fixed clock in tests, the system clock on the phone. */
@@ -60,6 +65,12 @@ public final class Credits {
         public java.util.List<String> held = new java.util.ArrayList<>();
         /** Requests settled at their estimate and still waiting for a provider number. */
         public java.util.List<String> pending = new java.util.ArrayList<>();
+        /**
+         * Requests already settled or refunded, so a duplicate is still refused after a restart.
+         *
+         * Bounded: the last few hundred are enough, and the ledger holds the whole history.
+         */
+        public java.util.List<String> done = new java.util.ArrayList<>();
     }
 
     /** What a reservation was asked for. */
@@ -82,7 +93,9 @@ public final class Credits {
     }
 
     public enum Result {
-        OK, DUPLICATE, NO_CREDITS, OVER_CAP, PAID_OFF, NO_RESERVATION, ALREADY_SETTLED, BAD_ID
+        OK, DUPLICATE, NO_CREDITS, OVER_CAP, PAID_OFF, NO_RESERVATION, ALREADY_SETTLED, BAD_ID,
+        /** The ledger record could not be written to disk, so nothing may run. */
+        NOT_RECORDED
     }
 
     private static final String ZONE = "Africa/Cairo";
@@ -106,6 +119,8 @@ public final class Credits {
         this.ledger = ledger;
         if (this.s.held == null) this.s.held = new java.util.ArrayList<>();
         if (this.s.pending == null) this.s.pending = new java.util.ArrayList<>();
+        if (this.s.done == null) this.s.done = new java.util.ArrayList<>();
+        for (String id : this.s.done) if (id != null && !id.isEmpty()) done.add(id);
         for (String enc : new java.util.ArrayList<>(this.s.pending)) {
             String[] p = enc.split("\\|", -1);
             if (p.length < 3) continue;
@@ -188,6 +203,9 @@ public final class Credits {
         if (s.dayKey.isEmpty()) {
             s.dayKey = today;
             s.lastSeenMs = now;
+            // The month is part of the same bookkeeping: a first read must set it too, or the month
+            // rollover would never be seen and the paid budget would never start again.
+            if (s.monthKey.isEmpty()) s.monthKey = monthKeyFor(now);
             return;
         }
         if (!today.equals(s.dayKey)) {
@@ -204,6 +222,9 @@ public final class Credits {
             s.dayKey = today;
             s.spentToday = 0;
             s.reservedToday = 0;
+            // A record of the new day, so the ledger says which day the balance is on without waiting
+            // for the next request. Without it a replay would still be on yesterday.
+            ledger.append(line("day_opened", "", "", 0, 0, "local", "a new day started on " + today));
         }
         String month = monthKeyFor(now);
         if (s.monthKey.isEmpty()) {
@@ -265,8 +286,20 @@ public final class Credits {
         hold(made);
         s.reservedToday += ask;
         s.paidReservedMicroUsd += microAsk;
-        ledger.append(line("reserve", id, model, ask, microAsk, "estimate",
+        boolean written = ledger.append(line("reserve", id, model, ask, microAsk, "estimate",
                 operation == null ? "" : operation));
+        if (!written) {
+            // The record is not durably on disk, so the request must not run. The reservation is taken
+            // back out of the live state, so the balance in memory is exactly what it was before.
+            open.remove(id);
+            release(id);
+            s.reservedToday -= ask;
+            if (s.reservedToday < 0) s.reservedToday = 0;
+            s.paidReservedMicroUsd -= microAsk;
+            if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
+            note = "the ledger could not be written, so request " + id + " was not reserved and will not run";
+            return Result.NOT_RECORDED;
+        }
         note = "reserved " + ask + " credits for " + (operation == null ? "a request" : operation);
         return Result.OK;
     }
@@ -306,12 +339,7 @@ public final class Credits {
         if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
         s.spentToday += actual;
         s.paidMicroUsd += microUsd;
-        done.add(id);
-        if (done.size() > 500) {
-            java.util.Iterator<String> it = done.iterator();
-            it.next();
-            it.remove();
-        }
+        remember(id);
         String why = source == null || source.isEmpty() ? "estimated" : source;
         settledCredits.put(id, actual);
         settledMicroUsd.put(id, microUsd);
@@ -402,7 +430,7 @@ public final class Credits {
         if (s.reservedToday < 0) s.reservedToday = 0;
         s.paidReservedMicroUsd -= r.microUsd;
         if (s.paidReservedMicroUsd < 0) s.paidReservedMicroUsd = 0;
-        done.add(id);
+        remember(id);
         ledger.append(line("refund", id, r.model, 0, 0, "none",
                 reason == null ? "nothing ran" : reason, 0, "refunded", id));
         note = "refunded " + r.credits + " credits";
@@ -461,6 +489,21 @@ public final class Credits {
         if (id != null && !id.isEmpty()) {
             s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
             s.pending.add(id + "|" + Math.max(0, credits) + "|" + Math.max(0L, microUsd));
+        }
+    }
+
+    /** Remember a settled or refunded id, and keep the list to a workable size. */
+    private void remember(String id) {
+        done.add(id);
+        if (s.done != null) {
+            s.done.remove(id);
+            s.done.add(id);
+            while (s.done.size() > 500) s.done.remove(0);
+        }
+        while (done.size() > 500) {
+            java.util.Iterator<String> it = done.iterator();
+            it.next();
+            it.remove();
         }
     }
 
@@ -583,7 +626,9 @@ public final class Credits {
      */
     public static State replay(java.util.List<String> lines) {
         State s = new State();
-        java.util.LinkedHashMap<String, Integer> held = new java.util.LinkedHashMap<>();
+        // id -> credits, micro-dollars, the time it was made, the model and what it was for.
+        java.util.LinkedHashMap<String, String[]> held = new java.util.LinkedHashMap<>();
+        java.util.LinkedHashSet<String> done = new java.util.LinkedHashSet<>();
         String day = "";
         int spent = 0;
         long paid = 0;
@@ -591,50 +636,52 @@ public final class Credits {
         if (lines != null) {
             for (String l : lines) {
                 if (l == null || !l.startsWith("{")) continue;
+                String kind = field(l, "kind");
+                if (kind == null) continue;
                 String d = field(l, "day");
-                if (d != null && !d.isEmpty() && !d.equals(day)) {
-                    // A new Cairo day: the day's spend starts again. A day_closed line still carries the
-                    // closing day, so it does not reset anything on its own.
+                // The day only moves forward, exactly as the live path refuses a date that is earlier.
+                if (d != null && !d.isEmpty() && !d.equals(day) && (day.isEmpty() || d.compareTo(day) > 0)) {
                     day = d;
                     spent = 0;
                 }
-                String kind = field(l, "kind");
                 int credits = number(l, "credits");
                 long microUsd = numberLong(l, "microUsd");
                 String id = field(l, "id");
-                long at = number(l, "at");
+                long at = numberLong(l, "at");
                 if (at > last) last = at;
-                if (kind == null) continue;
                 if (kind.equals("reserve")) {
                     if (id != null) {
-                        held.put(id, credits);
-                        s.held.add(id + "|" + nz(field(l, "model")) + "|" + "" + "|" + credits + "|"
-                                + microUsd + "|" + at);
+                        held.put(id, new String[] {"" + credits, "" + microUsd, "" + at,
+                                nz(field(l, "model")), nz(field(l, "why"))});
                     }
                 } else if (kind.equals("settle")) {
                     spent += credits;
                     paid += microUsd;
-                    if (id != null && "unconfirmed".equals(field(l, "source"))) {
-                        s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
-                        s.pending.add(id + "|" + credits + "|" + microUsd);
-                    }
                     if (id != null) {
+                        if ("unconfirmed".equals(field(l, "source"))) {
+                            s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                            s.pending.add(id + "|" + credits + "|" + microUsd);
+                        }
                         held.remove(id);
-                        s.held.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                        done.add(id);
                     }
                 } else if (kind.equals("resolve")) {
                     spent += credits;
                     paid += microUsd;
-                    if (id != null) s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                    if (id != null) {
+                        s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                        done.add(id);
+                    }
                 } else if (kind.equals("recovered")) {
                     // A marker, not a charge: the settle line that came with it already counted it.
                     if (id != null && !hasPending(s, id)) {
                         s.pending.add(id + "|" + credits + "|" + microUsd);
                     }
+                    if (id != null) done.add(id);
                 } else if (kind.equals("refund")) {
                     if (id != null) {
                         held.remove(id);
-                        s.held.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                        done.add(id);
                     }
                 } else if (kind.equals("month_closed")) {
                     paid = 0;
@@ -644,12 +691,35 @@ public final class Credits {
         s.dayKey = day;
         s.spentToday = Math.max(0, spent);
         s.paidMicroUsd = Math.max(0L, paid);
-        int reserved = 0;
-        for (Integer v : held.values()) reserved += v == null ? 0 : v;
-        s.reservedToday = reserved;
         s.monthKey = last > 0 ? monthKeyFor(last) : "";
         s.lastSeenMs = last;
+        // The reservations that are still open, with the money inside them.
+        s.held = new java.util.ArrayList<>();
+        int reserved = 0;
+        long reservedMicro = 0;
+        for (java.util.Map.Entry<String, String[]> e : held.entrySet()) {
+            String[] v = e.getValue();
+            s.held.add(e.getKey() + "|" + v[3] + "|" + v[4] + "|" + v[0] + "|" + v[1] + "|" + v[2]);
+            long at = parseLong(v[2]);
+            // The live path zeroes the day's held credits when the day turns over, and the month's
+            // paid hold when the month turns over. The replay counts the same way, so a reservation
+            // made yesterday is still open but no longer part of today's hold.
+            if (dayKeyFor(at).equals(day)) reserved += parseLong(v[0]);
+            if (monthKeyFor(at).equals(s.monthKey)) reservedMicro += parseLong(v[1]);
+        }
+        s.reservedToday = reserved;
+        s.paidReservedMicroUsd = reservedMicro;
+        s.done = new java.util.ArrayList<>(done);
+        while (s.done.size() > 500) s.done.remove(0);
         return s;
+    }
+
+    private static long parseLong(String v) {
+        try {
+            return Long.parseLong(v == null ? "" : v.trim());
+        } catch (Throwable t) {
+            return 0L;
+        }
     }
 
     private static boolean hasPending(State s, String id) {

@@ -1,32 +1,43 @@
 package com.freeslide;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * The real load: the bytes on the phone in, a balance or a refusal out.
  *
- * This used to live inside CreditStore, which needs Android, so only the pieces around it could be
- * tested. It is here now, as plain Java, and CreditStore is a thin wrapper that reads two files, calls
- * this, and writes back what it says to write. That means the tests exercise the code the phone runs,
- * not a copy of it.
+ * The ledger is the truth on every load. It used to be read only when the snapshot was unusable, which
+ * meant a snapshot could hide a transaction the ledger already had - the case where the app dies after
+ * the ledger record is written and before the snapshot is saved. Now every record is validated and the
+ * whole ledger is replayed on every load, the replayed balance is the one that is used, and the snapshot
+ * is a cross-check that is rewritten when it disagrees.
  *
  * The rules, in the order they are applied:
  * 1. A file in the old money format is converted first, and the caller writes the converted file back
  *    through a backup. An old cent value is never read as micro-dollars.
- * 2. A complete snapshot in the current format is used, with the reservations it was holding.
- * 3. Otherwise the ledger is replayed. A malformed line in the middle refuses everything; a torn final
- *    line is kept conservatively, because the charge it may describe must not become zero.
- * 4. Two missing files are a genuine first install. Anything else that cannot be read is a refusal.
+ * 2. Every ledger record is validated. A malformed record that is not the last one refuses everything;
+ *    it is never skipped, because skipping it would rebuild a balance that looks clean and is not.
+ * 3. A torn final record is repaired, not dropped: the bytes are kept by the caller in a backup, and the
+ *    transaction it describes is written again as a complete record, conservatively.
+ * 4. The ledger is replayed, and its answer wins over the snapshot.
+ * 5. Only when the ledger has no records at all does the snapshot stand on its own. Two missing files
+ *    are a genuine first install; anything else that cannot be read is a refusal.
+ *
+ * Plain Java, so all of it is tested directly rather than through Android.
  */
 public final class CreditFiles {
 
     public enum Kind {
         /** No files at all: a genuine first install. */
         FRESH,
-        /** A complete snapshot in the current format was used. */
+        /** No ledger, but a complete snapshot in the current format. */
         SNAPSHOT,
-        /** The snapshot was unusable, so the balance was rebuilt from the ledger. */
+        /** The ledger was read and replayed. This is the normal case. */
         LEDGER,
         /** Something is there and nothing could be read: no request may run. */
         REFUSED
@@ -36,9 +47,9 @@ public final class CreditFiles {
     public static final class Loaded {
         public final Kind kind;
         public final Credits.State state;
-        /** Non-null when the snapshot must be rewritten, which happens after a conversion. */
+        /** Non-null when the snapshot must be rewritten. */
         public final String snapshotOut;
-        /** Non-null when the ledger must be rewritten, which happens after a conversion. */
+        /** Non-null when the ledger must be rewritten, which happens after a conversion or a repair. */
         public final String ledgerOut;
         /** One line for the journal, in plain words. */
         public final String why;
@@ -52,8 +63,31 @@ public final class CreditFiles {
         }
     }
 
+    /** The records of one ledger, and what is wrong with it. */
+    static final class Ledger {
+        final List<String> good = new ArrayList<>();
+        /** A final record that is not complete. */
+        String torn = null;
+        /** A reason, when a record before the end is malformed. */
+        String bad = null;
+    }
+
+    /** Every kind of record this app writes. */
+    static final Set<String> KINDS = new HashSet<>(Arrays.asList(
+            "reserve", "settle", "resolve", "refund", "recovered", "pending",
+            "reserve_refused", "settle_refused", "resolve_refused",
+            "day_closed", "day_opened", "day_refused", "month_closed", "clock_backwards",
+            "allowance_changed", "paid_switched", "cap_changed"));
+
+    /** The kinds that must name the request they are about. */
+    static final Set<String> NEED_ID = new HashSet<>(Arrays.asList(
+            "reserve", "settle", "resolve", "refund", "recovered", "pending",
+            "reserve_refused", "settle_refused", "resolve_refused"));
+
     private CreditFiles() {
     }
+
+    // ------------------------------------------------------------------ writing
 
     /** The snapshot text for a balance, in the current format, with the sentinel last. */
     public static String snapshot(Credits.State s) {
@@ -69,25 +103,25 @@ public final class CreditFiles {
         sb.append(",\"allowance\":").append(s.allowance);
         sb.append(",\"paidOn\":").append(s.paidEnabled);
         sb.append(",\"cap\":").append(s.capCents);
-        // Requests that were running when the app stopped. Without these a killed request would be
-        // forgotten instead of settled at its estimate, and its money would stay reserved for ever.
-        sb.append(",\"held\":[");
-        if (s.held != null) {
-            for (int i = 0; i < s.held.size(); i++) {
-                if (i > 0) sb.append(',');
-                sb.append(Outbound.quote(s.held.get(i)));
-            }
-        }
-        sb.append("],\"pending\":[");
-        if (s.pending != null) {
-            for (int i = 0; i < s.pending.size(); i++) {
-                if (i > 0) sb.append(',');
-                sb.append(Outbound.quote(s.pending.get(i)));
-            }
-        }
-        sb.append("]}\n").append(Snapshot.SENTINEL).append('\n');
+        appendArray(sb, "held", s.held);
+        appendArray(sb, "pending", s.pending);
+        appendArray(sb, "done", s.done);
+        sb.append("}\n").append(Snapshot.SENTINEL).append('\n');
         return sb.toString();
     }
+
+    private static void appendArray(StringBuilder sb, String name, List<String> values) {
+        sb.append(",\"").append(name).append("\":[");
+        if (values != null) {
+            for (int i = 0; i < values.size(); i++) {
+                if (i > 0) sb.append(',');
+                sb.append(Outbound.quote(values.get(i)));
+            }
+        }
+        sb.append(']');
+    }
+
+    // ------------------------------------------------------------------ reading
 
     /**
      * Read the two files.
@@ -99,6 +133,11 @@ public final class CreditFiles {
      */
     public static Loaded load(String snapshotText, boolean snapshotThere,
                               String ledgerText, boolean ledgerThere) {
+        return load(snapshotText, snapshotThere, ledgerText, ledgerThere, System.currentTimeMillis());
+    }
+
+    public static Loaded load(String snapshotText, boolean snapshotThere,
+                              String ledgerText, boolean ledgerThere, long nowMs) {
         String snap = snapshotText == null ? "" : snapshotText;
         String led = ledgerText == null ? "" : ledgerText;
         String snapOut = null;
@@ -109,8 +148,7 @@ public final class CreditFiles {
         if (Migrate.snapshotIsOld(snap)) {
             String converted = Migrate.snapshot(snap);
             if (converted == null) {
-                return new Loaded(Kind.REFUSED, null, null, null,
-                        "the saved balance is in the old money format and could not be converted");
+                return refuse("the saved balance is in the old money format and could not be converted");
             }
             snap = converted;
             snapOut = converted;
@@ -119,8 +157,7 @@ public final class CreditFiles {
         if (Migrate.ledgerIsOld(led)) {
             String converted = Migrate.ledger(led);
             if (converted == null) {
-                return new Loaded(Kind.REFUSED, null, null, null,
-                        "the ledger is in the old money format and could not be converted");
+                return refuse("the ledger is in the old money format and could not be converted");
             }
             led = converted;
             ledOut = converted;
@@ -128,48 +165,98 @@ public final class CreditFiles {
                     : notes + ", and so was the ledger";
         }
 
-        // 2. A complete snapshot in the current format, including what it was holding.
+        // 2 and 3. Every record is validated, and a torn last record is repaired rather than dropped.
+        Ledger records = records(led);
+        if (records.bad != null) {
+            return refuse(records.bad);
+        }
+        Credits.State fromLedger = null;
+        if (!records.good.isEmpty() || records.torn != null) {
+            fromLedger = Credits.replay(records.good);
+            if (records.torn != null) {
+                String[] note = new String[1];
+                String kept = materialise(records.torn, seen(records.good), fromLedger, nowMs, note);
+                List<String> all = new ArrayList<>(records.good);
+                if (kept != null) all.add(kept);
+                led = join(all);
+                ledOut = led;
+                fromLedger = Credits.replay(all);
+                notes = join(notes, note[0] == null ? "the last ledger record was incomplete and was repaired" : note[0]);
+            }
+        }
+
+        // 4. The ledger is the truth.
+        if (fromLedger != null) {
+            Credits.State saved = Snapshot.parse(snap);
+            if (saved != null && !same(saved, fromLedger)) {
+                notes = join(notes, "the saved balance was behind the ledger, so the ledger was used and the balance rewritten");
+            }
+            if (saved == null || !same(saved, fromLedger)) {
+                snapOut = snapshot(fromLedger);
+            }
+            return new Loaded(Kind.LEDGER, fromLedger, snapOut, ledOut,
+                    notes.isEmpty() ? "the balance came from the ledger" : notes);
+        }
+
+        // 5. No records at all: the snapshot may stand on its own.
         Credits.State parsed = Snapshot.parse(snap);
         if (parsed != null) {
             return new Loaded(Kind.SNAPSHOT, parsed, snapOut, ledOut,
-                    notes.isEmpty() ? "the saved balance was used" : notes);
+                    notes.isEmpty() ? "the saved balance was used, because there is no ledger" : notes);
         }
-
-        // 3. The ledger, which is the truth.
-        Credits.State replayed = replay(led);
-        if (replayed != null) {
-            String torn = lastTorn();
-            return new Loaded(Kind.LEDGER, replayed, snapOut, ledOut,
-                    (notes.isEmpty() ? "" : notes + ", and ") + "the balance was rebuilt from the ledger"
-                            + (torn.isEmpty() ? "" : " (" + torn + ")"));
-        }
-        String ledgerProblem = tornProblem(led);
-        if (ledgerProblem != null) {
-            return new Loaded(Kind.REFUSED, null, null, null, ledgerProblem);
-        }
-
-        // 4. Two missing files are a first install. Anything else is a refusal.
         if (CreditGate.canRun(true, ledgerThere, snapshotThere, false, false)) {
-            Credits.State fresh = new Credits.State();
-            return new Loaded(Kind.FRESH, fresh, snapOut, ledOut,
+            return new Loaded(Kind.FRESH, new Credits.State(), snapOut, ledOut,
                     "a genuine first install, starting an empty balance");
         }
-        return new Loaded(Kind.REFUSED, null, null, null,
-                "the ledger and the saved balance could not be read");
+        return refuse("the ledger and the saved balance could not be read");
     }
 
+    private static Loaded refuse(String why) {
+        return new Loaded(Kind.REFUSED, null, null, null, why);
+    }
+
+    private static String join(String a, String b) {
+        if (a == null || a.isEmpty()) return b == null ? "" : b;
+        if (b == null || b.isEmpty()) return a;
+        return a + ", and " + b;
+    }
+
+    static String join(List<String> lines) {
+        StringBuilder sb = new StringBuilder();
+        for (String l : lines) sb.append(l).append('\n');
+        return sb.toString();
+    }
+
+    /** True when two balances say the same thing about everything the ledger can prove. */
+    static boolean same(Credits.State a, Credits.State b) {
+        if (a == null || b == null) return a == b;
+        return a.spentToday == b.spentToday
+                && a.reservedToday == b.reservedToday
+                && a.paidMicroUsd == b.paidMicroUsd
+                && a.paidReservedMicroUsd == b.paidReservedMicroUsd
+                && eq(a.dayKey, b.dayKey)
+                && eq(a.monthKey, b.monthKey)
+                && a.lastSeenMs == b.lastSeenMs
+                && a.held.equals(b.held)
+                && a.pending.equals(b.pending);
+    }
+
+    private static boolean eq(String a, String b) {
+        return a == null ? b == null : a.equals(b);
+    }
+
+    // ------------------------------------------------------------------ validation
+
     /**
-     * Replay the ledger, or null when it cannot be trusted.
+     * Split the ledger into records, and say what is wrong with it.
      *
-     * {@link #lastTorn()} says in plain words what the final line cost us, when it was cut off.
+     * A record that is not the last one and does not validate is corruption, and the whole ledger is
+     * refused. A record that is the last one and does not validate is a torn write, and it is repaired.
      */
-    public static Credits.State replay(String ledgerText) {
-        String text = ledgerText == null ? "" : ledgerText;
-        TORN.set("");
-        if (text.trim().isEmpty()) return null;
-        String[] raw = text.split("\n", -1);
-        List<String> good = new ArrayList<>();
-        String lastBad = null;
+    static Ledger records(String text) {
+        Ledger out = new Ledger();
+        String t = text == null ? "" : text;
+        String[] raw = t.split("\n", -1);
         for (int i = 0; i < raw.length; i++) {
             String line = raw[i];
             if (line.trim().isEmpty()) continue;
@@ -180,44 +267,301 @@ public final class CreditFiles {
                     break;
                 }
             }
-            if (!complete(line)) {
-                if (last) {
-                    lastBad = line;
-                    break;
-                }
-                return null;
+            String why = invalid(line);
+            if (why == null) {
+                out.good.add(line.trim());
+            } else if (last) {
+                out.torn = line.trim();
+            } else {
+                out.bad = "ledger line " + (i + 1) + " is not a valid record (" + why
+                        + "), so no request will run";
+                return out;
             }
-            good.add(line);
         }
-        if (good.isEmpty() && lastBad == null) return null;
-        Credits.State s = Credits.replay(good);
-        if (lastBad != null) TORN.set(keepTorn(s, lastBad, seen(good)));
-        return s;
-    }
-
-    /** What the last replay had to keep because its final line was cut off. */
-    private static final ThreadLocal<String> TORN = ThreadLocal.withInitial(() -> "");
-
-    /** What the last replay had to keep because its final line was cut off. */
-    public static String lastTorn() {
-        String v = TORN.get();
-        return v == null ? "" : v;
-    }
-
-    private static boolean complete(String line) {
-        String t = line.trim();
-        if (!t.startsWith("{") || !t.endsWith("}")) return false;
-        return Credits.field(t, "kind") != null;
+        return out;
     }
 
     /**
-     * Every request id the readable part of the ledger has already accounted for.
+     * What is wrong with one record, or null when it is a valid record.
      *
-     * A cut-off line that names one of them is a second copy of a transaction, not a new one, and
-     * counting it again would charge the owner twice for one request.
+     * This is deliberately strict. A merged pair of records, a field written twice, an amount that is
+     * not a plain non-negative whole number, a missing request id on a transaction, and a kind this app
+     * does not write are all refused, because a balance rebuilt from a record nobody understands is a
+     * balance that looks clean and is not.
      */
-    static java.util.Set<String> seen(List<String> lines) {
-        java.util.Set<String> ids = new java.util.HashSet<>();
+    public static String invalid(String line) {
+        if (line == null) return "it is empty";
+        String t = line.trim();
+        if (!t.startsWith("{")) return "it does not start with a brace";
+        String[] err = new String[1];
+        Map<String, String> m = members(t, err);
+        if (m == null) return err[0] == null ? "it is not a record" : err[0];
+        String kind = text(m.get("kind"));
+        if (kind == null || !KINDS.contains(kind)) return "the kind is missing or not one this app writes";
+        if (wholeLong(m.get("at")) < 0) return "the time is missing or not a whole number";
+        if (text(m.get("day")) == null) return "the day is missing";
+        if (whole(m.get("credits")) < 0) return "the credits are missing or not a whole number";
+        if (wholeLong(m.get("microUsd")) < 0) return "the money is missing or not a whole number";
+        if (NEED_ID.contains(kind)) {
+            String id = text(m.get("id"));
+            if (id == null || id.isEmpty()) return "the request id is missing";
+        }
+        return null;
+    }
+
+    /** A quoted string field, or null when the field is absent or was not quoted. */
+    static String text(String raw) {
+        if (raw == null) return null;
+        return raw.startsWith("\u0001") ? raw.substring(1) : null;
+    }
+
+    /** A plain non-negative whole number field, or -1. A quoted number is not a number here. */
+    static long wholeLong(String raw) {
+        if (raw == null || raw.isEmpty()) return -1;
+        if (raw.startsWith("\u0001")) return -1;
+        for (int i = 0; i < raw.length(); i++) {
+            char c = raw.charAt(i);
+            if (c < '0' || c > '9') return -1;
+        }
+        try {
+            return Long.parseLong(raw);
+        } catch (Throwable e) {
+            return -1;
+        }
+    }
+
+    static int whole(String raw) {
+        long v = wholeLong(raw);
+        if (v < 0 || v > Integer.MAX_VALUE) return -1;
+        return (int) v;
+    }
+
+    /**
+     * The members of one JSON object, in order, with quoted strings marked by a leading \u0001 so a
+     * number and a string that looks like one can be told apart.
+     */
+    static Map<String, String> members(String t, String[] err) {
+        LinkedHashMap<String, String> m = new LinkedHashMap<>();
+        int n = t.length();
+        int i = 1;
+        boolean expectName = true;
+        while (i < n) {
+            char c = t.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\r') {
+                i++;
+                continue;
+            }
+            if (c == '}') {
+                i++;
+                for (int j = i; j < n; j++) {
+                    char d = t.charAt(j);
+                    if (d != ' ' && d != '\t' && d != '\r') {
+                        err[0] = "it is two records run together on one line";
+                        return null;
+                    }
+                }
+                return m;
+            }
+            if (expectName) {
+                if (c != '"') {
+                    err[0] = "a field name is not quoted";
+                    return null;
+                }
+                StringBuilder name = new StringBuilder();
+                i++;
+                boolean closed = false;
+                while (i < n) {
+                    char d = t.charAt(i);
+                    if (d == '\\' && i + 1 < n) {
+                        name.append(t.charAt(i + 1));
+                        i += 2;
+                        continue;
+                    }
+                    if (d == '"') {
+                        i++;
+                        closed = true;
+                        break;
+                    }
+                    name.append(d);
+                    i++;
+                }
+                if (!closed) {
+                    err[0] = "a field name is not closed";
+                    return null;
+                }
+                while (i < n && (t.charAt(i) == ' ' || t.charAt(i) == '\t')) i++;
+                if (i >= n || t.charAt(i) != ':') {
+                    err[0] = "a field name has no value";
+                    return null;
+                }
+                i++;
+                while (i < n && (t.charAt(i) == ' ' || t.charAt(i) == '\t')) i++;
+                String value;
+                if (i < n && t.charAt(i) == '"') {
+                    StringBuilder v = new StringBuilder();
+                    i++;
+                    boolean shut = false;
+                    while (i < n) {
+                        char d = t.charAt(i);
+                        if (d == '\\' && i + 1 < n) {
+                            v.append(t.charAt(i + 1));
+                            i += 2;
+                            continue;
+                        }
+                        if (d == '"') {
+                            i++;
+                            shut = true;
+                            break;
+                        }
+                        v.append(d);
+                        i++;
+                    }
+                    if (!shut) {
+                        err[0] = "a text value is not closed";
+                        return null;
+                    }
+                    value = "\u0001" + v;
+                } else if (i < n && (t.charAt(i) == '{' || t.charAt(i) == '[')) {
+                    int depth = 0;
+                    int from = i;
+                    while (i < n) {
+                        char d = t.charAt(i);
+                        if (d == '"') {
+                            i++;
+                            while (i < n) {
+                                char e = t.charAt(i);
+                                if (e == '\\') {
+                                    i += 2;
+                                    continue;
+                                }
+                                if (e == '"') {
+                                    i++;
+                                    break;
+                                }
+                                i++;
+                            }
+                            continue;
+                        }
+                        if (d == '{' || d == '[') depth++;
+                        else if (d == '}' || d == ']') {
+                            depth--;
+                            i++;
+                            if (depth == 0) break;
+                            continue;
+                        }
+                        i++;
+                    }
+                    if (depth != 0) {
+                        err[0] = "a nested value is not closed";
+                        return null;
+                    }
+                    value = t.substring(from, i);
+                } else {
+                    int from = i;
+                    while (i < n && t.charAt(i) != ',' && t.charAt(i) != '}') i++;
+                    value = t.substring(from, i).trim();
+                }
+                if (m.containsKey(name.toString())) {
+                    err[0] = "the field " + name + " appears twice in one record";
+                    return null;
+                }
+                m.put(name.toString(), value);
+                expectName = false;
+                continue;
+            }
+            if (c == ',') {
+                expectName = true;
+                i++;
+                continue;
+            }
+            err[0] = "a value is not followed by a comma or the closing brace";
+            return null;
+        }
+        err[0] = "the record does not end";
+        return null;
+    }
+
+    // ------------------------------------------------------------------ the torn last record
+
+    /**
+     * Write the transaction a torn final record describes as a complete record, conservatively.
+     *
+     * Nothing is invented as a charge and nothing is invented as a refund: a reservation stays a
+     * reservation, which recovery settles at its estimate and marks unconfirmed. When the amount itself
+     * was cut off, the documented conservative estimate is used - the whole remaining daily allowance
+     * and the whole remaining monthly budget - which blocks every unsafe request until the day turns
+     * over rather than letting a request that may have cost something cost nothing.
+     *
+     * @return the record to write, or null when the fragment carries no charge (a refund, or a repeat)
+     */
+    static String materialise(String torn, Set<String> already, Credits.State s, long nowMs, String[] note) {
+        String kind = Credits.field(torn, "kind");
+        String id = Credits.field(torn, "id");
+        if (kind == null) {
+            if (note != null && note.length > 0) note[0] = "the last ledger record was cut off and could not be read";
+            return null;
+        }
+        if (id != null && !id.isEmpty() && already != null && already.contains(id)) {
+            if (note != null && note.length > 0) {
+                note[0] = "the last ledger record was cut off; it repeats request " + id + ", so it was not counted again";
+            }
+            return null;
+        }
+        if (kind.equals("refund") || kind.equals("refunded")) {
+            if (note != null && note.length > 0) note[0] = "the last ledger record was a refund that was cut off; it charges nothing";
+            return null;
+        }
+        if (!kind.equals("reserve") && !kind.equals("settle") && !kind.equals("resolve")) {
+            if (note != null && note.length > 0) note[0] = "the last ledger record was cut off; it records no charge";
+            return null;
+        }
+        int credits = Credits.number(torn, "credits");
+        long micro = Credits.numberLong(torn, "microUsd");
+        long at = Credits.numberLong(torn, "at");
+        String model = Credits.field(torn, "model");
+        boolean readable = credits > 0 || micro > 0;
+        String why;
+        if (!readable) {
+            // The amount was cut off. The documented conservative estimate: hold everything that is
+            // left, so nothing unsafe can run, and charge nothing.
+            int left = s == null ? 0 : Math.max(0, s.allowance - s.spentToday - s.reservedToday);
+            long leftMicro = s == null ? 0L
+                    : Math.max(0L, s.capCents * Migrate.PER_CENT - s.paidMicroUsd - s.paidReservedMicroUsd);
+            credits = left;
+            micro = leftMicro;
+            why = "the amount in the last record was cut off, so the whole remaining allowance is held until it is corrected";
+        } else {
+            why = kind.equals("reserve")
+                    ? "a reservation that was cut off is kept and will be settled at its estimate"
+                    : "a charge that was cut off is kept, marked unconfirmed";
+        }
+        if (at <= 0) at = nowMs;
+        String day = Credits.field(torn, "day");
+        if (day == null || day.isEmpty()) day = Credits.dayKeyFor(at);
+        if (note != null && note.length > 0) note[0] = why;
+        if (kind.equals("reserve")) {
+            return "{\"kind\":\"reserve\",\"id\":" + Outbound.quote(id == null ? "torn-" + at : id)
+                    + ",\"model\":" + Outbound.quote(model == null ? "" : model)
+                    + ",\"provider\":" + Outbound.quote(Credits.providerOf(model))
+                    + ",\"credits\":" + Math.max(0, credits)
+                    + ",\"microUsd\":" + Math.max(0L, micro)
+                    + ",\"at\":" + at + ",\"day\":" + Outbound.quote(day)
+                    + ",\"source\":\"unconfirmed\",\"status\":\"pending\""
+                    + ",\"why\":" + Outbound.quote(why) + "}";
+        }
+        return "{\"kind\":\"settle\",\"id\":" + Outbound.quote(id == null ? "torn-" + at : id)
+                + ",\"model\":" + Outbound.quote(model == null ? "" : model)
+                + ",\"provider\":" + Outbound.quote(Credits.providerOf(model))
+                + ",\"credits\":" + Math.max(0, credits)
+                + ",\"microUsd\":" + Math.max(0L, micro)
+                + ",\"at\":" + at + ",\"day\":" + Outbound.quote(day)
+                + ",\"source\":\"unconfirmed\",\"status\":\"pending\""
+                + ",\"why\":" + Outbound.quote(why) + "}";
+    }
+
+    /** Every request id the readable part of the ledger has already accounted for. */
+    static Set<String> seen(List<String> lines) {
+        Set<String> ids = new HashSet<>();
         if (lines == null) return ids;
         for (String line : lines) {
             String kind = Credits.field(line, "kind");
@@ -232,64 +576,77 @@ public final class CreditFiles {
     }
 
     /**
-     * A final line that was cut off mid-write.
+     * Replay the ledger, or null when it cannot be trusted.
      *
-     * It is not proof of anything, so it is never read as a finished transaction. It is also not
-     * nothing: if it names a reservation, the request may have run and the provider may have charged
-     * for it, so the reservation is kept and will be settled at its estimate, marked unconfirmed. A
-     * settlement that was cut off keeps its charge the same way. Nothing here ever sets a charge to
-     * zero.
+     * {@link #lastTorn()} says in plain words what the final record cost us, when it was cut off.
      */
-    static String keepTorn(Credits.State s, String line, java.util.Set<String> already) {
-        String kind = Credits.field(line, "kind");
-        String id = Credits.field(line, "id");
-        int credits = Credits.number(line, "credits");
-        long microUsd = Credits.numberLong(line, "microUsd");
-        if (kind == null) {
-            return "the last ledger line was cut off and could not be read";
+    public static Credits.State replay(String ledgerText) {
+        TORN.set("");
+        Ledger r = records(ledgerText);
+        if (r.bad != null) return null;
+        if (r.good.isEmpty() && r.torn == null) return null;
+        Credits.State s = Credits.replay(r.good);
+        if (r.torn != null) {
+            String[] note = new String[1];
+            String kept = materialise(r.torn, seen(r.good), s, System.currentTimeMillis(), note);
+            if (kept != null) {
+                List<String> all = new ArrayList<>(r.good);
+                all.add(kept);
+                s = Credits.replay(all);
+            }
+            TORN.set(note[0] == null ? "" : note[0]);
         }
-        if (id != null && !id.isEmpty() && already != null && already.contains(id)) {
-            // This request is already in the readable part of the ledger. Counting the fragment as
-            // well would charge it twice, so the fragment adds nothing.
-            return "the last ledger line was cut off; it repeats request " + id + ", so it was not counted again";
-        }
-        if (kind.equals("reserve")) {
-            // The ledger class keeps the reservation, so the balance arithmetic stays in one place.
-            Credits.keepUnconfirmed(s, id, Credits.field(line, "model"), credits, microUsd,
-                    Credits.numberLong(line, "at"));
-            return "a reservation that was cut off is kept and will be settled at its estimate";
-        }
-        if (kind.equals("settle") || kind.equals("resolve")) {
-            Credits.keepCharge(s, kind.equals("settle") ? id : null, credits, microUsd);
-            return "a charge that was cut off is kept, marked unconfirmed";
-        }
-        return "the last ledger line was cut off; it records no charge";
+        return s;
     }
 
-    private static String nz(String v) {
+    private static final ThreadLocal<String> TORN = ThreadLocal.withInitial(() -> "");
+
+    /** What the last replay had to keep because its final record was cut off. */
+    public static String lastTorn() {
+        String v = TORN.get();
         return v == null ? "" : v;
     }
 
-    /** A plain reason the ledger was refused, or null when it was only empty. */
-    static String tornProblem(String ledgerText) {
-        String text = ledgerText == null ? "" : ledgerText;
-        if (text.trim().isEmpty()) return null;
-        String[] raw = text.split("\n", -1);
-        for (int i = 0; i < raw.length; i++) {
-            String line = raw[i];
-            if (line.trim().isEmpty()) continue;
-            if (complete(line)) continue;
-            boolean last = true;
-            for (int j = i + 1; j < raw.length; j++) {
-                if (!raw[j].trim().isEmpty()) {
-                    last = false;
-                    break;
-                }
-            }
-            if (!last) {
-                return "the ledger has a line that is not a record (" + (i + 1) + "), so no request will run";
-            }
+    // ------------------------------------------------------------------ before an append
+
+    /** What to do before appending one record. */
+    public static final class Append {
+        /** The whole ledger to write instead of appending, or null when a plain append is safe. */
+        public final String text;
+        /** A plain reason, for the journal. */
+        public final String note;
+        /** True when the ledger cannot be reconciled and no request may run. */
+        public final boolean refuse;
+
+        Append(String text, String note, boolean refuse) {
+            this.text = text;
+            this.note = note;
+            this.refuse = refuse;
         }
-        return null;
+    }
+
+    /**
+     * Look at the final record before appending.
+     *
+     * A complete ledger gets a plain append. A ledger whose last record is incomplete is repaired: the
+     * transaction it describes is written as a complete record, and the new record follows it, so a new
+     * transaction is never concatenated onto half of an old one. Corruption anywhere else refuses.
+     */
+    public static Append beforeAppend(String ledgerText, String newLine) {
+        return beforeAppend(ledgerText, newLine, System.currentTimeMillis());
+    }
+
+    public static Append beforeAppend(String ledgerText, String newLine, long nowMs) {
+        String text = ledgerText == null ? "" : ledgerText;
+        Ledger r = records(text);
+        if (r.bad != null) return new Append(null, r.bad, true);
+        if (r.torn == null) return new Append(null, "", false);
+        Credits.State s = Credits.replay(r.good);
+        String[] note = new String[1];
+        String kept = materialise(r.torn, seen(r.good), s, nowMs, note);
+        List<String> all = new ArrayList<>(r.good);
+        if (kept != null) all.add(kept);
+        all.add(newLine.trim());
+        return new Append(join(all), note[0] == null ? "the last ledger record was incomplete" : note[0], false);
     }
 }

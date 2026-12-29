@@ -47,8 +47,9 @@ public class CreditsTest {
     static final class Book implements Credits.Ledger {
         final List<String> lines = new ArrayList<>();
 
-        public void append(String json) {
+        public boolean append(String json) {
             lines.add(json);
+            return true;
         }
 
         boolean has(String needle) {

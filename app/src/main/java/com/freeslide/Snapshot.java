@@ -63,19 +63,28 @@ public final class Snapshot {
         // had set aside is left reserved with nothing to settle it.
         s.held = array(json, "held");
         s.pending = array(json, "pending");
+        s.done = array(json, "done");
         // The reservations are the concrete evidence, so they win when the two disagree: a snapshot
         // whose "reserved" is smaller than what it is holding would let the allowance be spent twice.
+        //
+        // A reservation whose amount cannot be read is refused rather than counted as zero: a request
+        // that cost nothing and a request whose cost is unknown are not the same thing, and the
+        // difference is money. Refusing sends the load to the ledger, which has the whole record.
         int heldCredits = 0;
         long heldMicro = 0;
         for (String enc : s.held) {
             String[] p = enc.split("\\|", -1);
-            if (p.length < 6) continue;
-            try {
-                heldCredits += Math.max(0, Integer.parseInt(p[3].trim()));
-                heldMicro += Math.max(0L, Long.parseLong(p[4].trim()));
-            } catch (Throwable ignored) {
-                // A reservation we cannot read is recovered at its estimate from the ledger instead.
-            }
+            if (p.length < 6) return null;
+            int c = whole(p[3]);
+            long m = wholeLong(p[4]);
+            if (c < 0 || m < 0) return null;
+            heldCredits += c;
+            heldMicro += m;
+        }
+        for (String enc : s.pending) {
+            String[] p = enc.split("\\|", -1);
+            if (p.length < 3) return null;
+            if (whole(p[1]) < 0 || wholeLong(p[2]) < 0) return null;
         }
         s.reservedToday = Math.max(s.reservedToday, heldCredits);
         s.paidReservedMicroUsd = Math.max(s.paidReservedMicroUsd, heldMicro);
@@ -118,6 +127,31 @@ public final class Snapshot {
             j++;
         }
         return out;
+    }
+
+    /** A whole number in this field, or -1 when it is missing or not a plain non-negative integer. */
+    static int whole(String v) {
+        if (v == null) return -1;
+        String t = v.trim();
+        if (t.isEmpty() || t.length() > 9) return -1;
+        for (int i = 0; i < t.length(); i++) if (t.charAt(i) < '0' || t.charAt(i) > '9') return -1;
+        try {
+            return Integer.parseInt(t);
+        } catch (Throwable e) {
+            return -1;
+        }
+    }
+
+    static long wholeLong(String v) {
+        if (v == null) return -1;
+        String t = v.trim();
+        if (t.isEmpty() || t.length() > 18) return -1;
+        for (int i = 0; i < t.length(); i++) if (t.charAt(i) < '0' || t.charAt(i) > '9') return -1;
+        try {
+            return Long.parseLong(t);
+        } catch (Throwable e) {
+            return -1;
+        }
     }
 
     private Snapshot() {

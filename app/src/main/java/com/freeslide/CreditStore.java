@@ -22,7 +22,7 @@ import java.nio.charset.StandardCharsets;
  *
  * Nothing else in the app writes these files, and nothing in them can be set from a tool.
  */
-public final class CreditStore implements Credits.Ledger, Credits.Clock {
+public final class CreditStore implements Credits.Ledger, Credits.Clock, Durable.Sink {
 
     private static CreditStore I;
     private static Credits credits;
@@ -86,19 +86,62 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
         return System.currentTimeMillis();
     }
 
-    /** One line, appended, then the snapshot. Never a rewrite of an earlier line. */
+    /**
+     * One record, appended and synced, then the snapshot.
+     *
+     * The answer is whether the record is durably on the disk. When it is not, the caller must not run
+     * the request: a reservation nobody can find later is spending with no audit trail. A ledger whose
+     * last record was cut off is repaired here, before the new record goes on, so a new transaction is
+     * never concatenated onto half of an old one.
+     */
     @Override
-    public synchronized void append(String json) {
-        try {
-            if (!dir.exists()) dir.mkdirs();
-            try (FileOutputStream out = new FileOutputStream(ledgerFile, true)) {
-                out.write((json + "\n").getBytes(StandardCharsets.UTF_8));
-                out.flush();
+    public synchronized boolean append(String json) {
+        Durable.Done done = Durable.append(this, json);
+        if (!done.note.isEmpty()) Journal.line("credits: " + done.note);
+        if (!done.written) {
+            if (!done.refused) {
+                Journal.line("credits: the record was not written, so the request that needed it will not run");
             }
-        } catch (Throwable t) {
-            Journal.line("credits: the ledger could not be written: " + t.getClass().getSimpleName());
+            return false;
         }
         if (credits != null) save(credits.state());
+        return true;
+    }
+
+    // ------------------------------------------------------------------ the files, for Durable
+
+    @Override
+    public String readAll() {
+        return read(ledgerFile);
+    }
+
+    /** One record at the end of the ledger, flushed and synced. */
+    @Override
+    public void appendLine(String line) throws Exception {
+        if (!dir.exists()) dir.mkdirs();
+        try (FileOutputStream out = new FileOutputStream(ledgerFile, true)) {
+            out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            out.getFD().sync();
+        }
+    }
+
+    /** The whole ledger, replaced through the temp file and the rename. */
+    @Override
+    public void replaceAll(String text) throws Exception {
+        writeWhole(ledgerFile, text);
+    }
+
+    /** The bytes of a ledger that is about to be repaired, kept under a name that is never reused. */
+    @Override
+    public void backup(String text) throws Exception {
+        if (!dir.exists()) dir.mkdirs();
+        File keep = new File(dir, "ledger.jsonl.torn-" + System.currentTimeMillis() + ".bak");
+        try (FileOutputStream out = new FileOutputStream(keep, false)) {
+            out.write(text.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            out.getFD().sync();
+        }
     }
 
     /** The balance, written whole, through a temp file and a rename. */
@@ -163,11 +206,14 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
                 return null;
             }
             rebuiltFromLedger = r.kind == CreditFiles.Kind.LEDGER;
-            if (r.snapshotOut != null) {
-                if (!migrateFile(stateFile, r.snapshotOut)) return null;
-            }
             if (r.ledgerOut != null) {
-                if (!migrateFile(ledgerFile, r.ledgerOut)) return null;
+                // The ledger is rewritten only after a conversion or a repair, and always after its
+                // previous bytes are kept under a name nothing else uses.
+                if (!rewrite(ledgerFile, r.ledgerOut)) return null;
+            }
+            if (r.snapshotOut != null) {
+                // The snapshot is derived from the ledger, so it is simply caught up: no copy is owed.
+                if (!rewrite(stateFile, r.snapshotOut)) return null;
             }
             if (!r.why.isEmpty()) Journal.line("credits: " + r.why);
             return r.state;
@@ -184,17 +230,12 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
      * overwritten, and the new text goes in through a rename, so the file is always one version or the
      * other. A failure at any point leaves the original readable and refuses the request.
      */
-    private boolean migrateFile(File f, String converted) {
+    private boolean rewrite(File f, String converted) {
         try {
             if (!dir.exists()) dir.mkdirs();
-            File backup = new File(dir, f.getName() + ".v1.bak");
-            if (!backup.exists()) {
-                String old = read(f);
-                if (old.isEmpty()) {
-                    Journal.line("credits: " + f.getName() + " could not be copied before converting it,"
-                            + " so nothing was converted");
-                    return false;
-                }
+            File backup = new File(dir, f.getName() + ".before-rewrite-" + System.currentTimeMillis() + ".bak");
+            String old = read(f);
+            if (!old.isEmpty()) {
                 try (FileOutputStream out = new FileOutputStream(backup, false)) {
                     out.write(old.getBytes(StandardCharsets.UTF_8));
                     out.flush();
@@ -202,8 +243,7 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
                 }
             }
             writeWhole(f, converted);
-            Journal.line("credits: " + f.getName() + " was converted to the current format;"
-                    + " the copy before it is " + backup.getName());
+            Journal.line("credits: " + f.getName() + " was rewritten; the copy before it is " + backup.getName());
             return true;
         } catch (Throwable t) {
             Journal.line("credits: " + f.getName() + " could not be converted ("

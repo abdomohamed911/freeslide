@@ -45,8 +45,9 @@ public class CreditFilesTest {
     static final class Book implements Credits.Ledger {
         final List<String> lines = new ArrayList<>();
 
-        public void append(String json) {
+        public boolean append(String json) {
             lines.add(json);
+            return true;
         }
 
         String text() {
@@ -77,7 +78,7 @@ public class CreditFilesTest {
             String snap = CreditFiles.snapshot(k.state());
             String led = b.text();
             CreditFiles.Loaded r = CreditFiles.load(snap, true, led, true);
-            check("the snapshot is the one used", r.kind == CreditFiles.Kind.SNAPSHOT, "kind " + r.kind);
+            check("the ledger is the one used", r.kind == CreditFiles.Kind.LEDGER, "kind " + r.kind);
             check("the held reservation came back", r.state != null && r.state.held.size() == 1,
                     r.state == null ? "null" : "held " + r.state.held);
             check("the credits it set aside came back", r.state != null && r.state.reservedToday == 40,
@@ -187,7 +188,7 @@ public class CreditFilesTest {
             CreditFiles.Loaded r = CreditFiles.load("", false, good + "\nthis is not a record\n" + good + "\n", true);
             check("an invalid line in the middle refuses the load", r.kind == CreditFiles.Kind.REFUSED,
                     "kind " + r.kind);
-            check("the refusal says why", r.why.contains("not a record"), r.why);
+            check("the refusal says why", r.why.contains("not a valid record"), r.why);
             check("and there is no balance to run on", r.state == null, "no state");
         }
 

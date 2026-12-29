@@ -168,3 +168,27 @@ Three things follow, and the app can only do the first two:
   calls `Live.closeForPolicyChange`, and `test.sh` checks that both calls exist. No test opens a real
   socket and watches it close; that belongs to the device round, which has not run.
 - **The device round has still not run.** Every item in DEVICE_TEST_REPORT.md is NOT RUN.
+
+## 11. Round 6 limits, stated plainly
+
+- **The ledger is read in full on every load.** That is what makes it the truth, and it is also a cost
+  that grows with the number of records: a ledger of ten thousand lines is read and replayed at every
+  start. Nothing compacts or rotates it in this build.
+- **A torn record is repaired at a conservative estimate, not at its real cost.** When the amount in a
+  cut-off record cannot be read, the whole remaining allowance is held until the day turns over. That
+  blocks work the owner might have wanted, and it is deliberate: the alternative is guessing that a
+  request which may have cost something cost nothing.
+- **The repair keeps copies.** `ledger.jsonl.torn-<time>.bak` and `<file>.before-rewrite-<time>.bak`
+  stay in the app's own folder. They hold old ledger lines and old balances, no keys and no prompt text,
+  and nothing deletes them automatically.
+- **Strict validation refuses a ledger it cannot understand.** A record with an unknown kind, a field
+  written twice, or an amount that is not a plain whole number refuses every request rather than
+  skipping the record. That is fail-closed by design, and it means a future version that adds a record
+  kind must also teach this one about it.
+- **The settings in the ledger are audit only.** The allowance, the paid switch and the cap are
+  preferences, held by Prefs and applied at load; the ledger records that they changed, and a replay
+  does not restore them. The comparison test compares the money and the reservations, not the settings.
+- **The durable append is tested against an injected disk, not a real one.** `DurableTest` fails the
+  write and the sync separately, and the Android file operations behind them are exercised by
+  `build.sh` only, not on a phone.
+- **The device round has still not run.** Every item in DEVICE_TEST_REPORT.md is NOT RUN.
