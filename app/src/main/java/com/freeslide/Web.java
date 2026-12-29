@@ -295,21 +295,60 @@ public final class Web {
     }
 
     private static String get(String url) throws Exception {
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        c.setConnectTimeout(8000);
-        c.setReadTimeout(12000);
-        c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) Freeslide/1.24");
-        c.setRequestProperty("Accept-Language", "en,ar;q=0.8");
+        String current = url;
+        // Five hops is enough for the redirects real pages use, and a loop that never ends is not.
+        for (int hop = 0; hop < 5; hop++) {
+            // HTTPS only, and every hop checked: a redirect that drops to http is refused rather than
+            // followed. The app's network settings say cleartext is not allowed; this is that rule
+            // where the addresses actually are.
+            String why = Urls.refuse(current);
+            if (why != null) {
+                Journal.line("web: not fetched, " + why);
+                throw new IllegalArgumentException(why);
+            }
+            HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(12000);
+            c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) Freeslide/1.24");
+            c.setRequestProperty("Accept-Language", "en,ar;q=0.8");
+            try {
+                int code = c.getResponseCode();
+                if (code >= 300 && code < 400) {
+                    String next = Urls.redirect(c.getHeaderField("Location"), current);
+                    if (next == null) {
+                        Journal.line("web: a redirect from " + hostOf(current) + " was not followed");
+                        return "";
+                    }
+                    current = next;
+                    continue;
+                }
+                InputStream in = c.getInputStream();
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0 && out.size() < 900000) out.write(buf, 0, n);
+                in.close();
+                return new String(out.toByteArray(), "UTF-8");
+            } finally {
+                c.disconnect();
+            }
+        }
+        Journal.line("web: too many redirects, gave up");
+        return "";
+    }
+
+    private static String hostOf(String url) {
         try {
-            InputStream in = c.getInputStream();
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0 && out.size() < 900000) out.write(buf, 0, n);
-            in.close();
-            return new String(out.toByteArray(), "UTF-8");
-        } finally {
-            c.disconnect();
+            String u = url == null ? "" : url;
+            int i = u.indexOf("://");
+            if (i < 0) return "";
+            int start = i + 3;
+            int end = start;
+            while (end < u.length() && u.charAt(end) != '/' && u.charAt(end) != '?') end++;
+            return u.substring(start, end);
+        } catch (Throwable t) {
+            return "";
         }
     }
 
