@@ -883,9 +883,23 @@ public class Screen extends AccessibilityService {
                 installed.add(new AppMatch.App(ri.activityInfo.packageName,
                         clean(ri.loadLabel(pm), 60)));
             }
-            AppMatch.Result r = AppMatch.resolve(query, installed);
-            lastAmbiguous = r.candidates;
-            return r.pkg;
+            // What was said, then the names that mean the same app: "الواتس" reaches WhatsApp.
+            for (String name : Aliases.namesFor(query)) {
+                AppMatch.Result r = AppMatch.resolve(name, installed);
+                if (r.pkg != null) {
+                    lastAmbiguous = java.util.Collections.emptyList();
+                    if (!name.equalsIgnoreCase(query)) {
+                        Journal.line("open " + query + ": " + name + " means " + r.pkg);
+                    }
+                    return r.pkg;
+                }
+                if (r.ambiguous()) {
+                    lastAmbiguous = r.candidates;
+                    return null;
+                }
+            }
+            lastAmbiguous = java.util.Collections.emptyList();
+            return null;
         } catch (Throwable t) {
             return null;
         }
