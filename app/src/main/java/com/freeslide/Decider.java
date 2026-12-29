@@ -110,6 +110,15 @@ public final class Decider {
                         + "\ncommands just run: " + cut(commands, 300)));
         body.put("messages", msgs);
 
+        // The second opinion is a model call like any other, so it reserves before it runs and settles
+        // after. It cannot spend credits the balance does not have, and a refusal here just means the
+        // decider stays quiet and the run carries on without it.
+        String reqId = "d" + step + "-" + Long.toString(System.currentTimeMillis(), 36);
+        int estimate = 1;
+        if (CreditStore.get().reserve(reqId, model, "second opinion", estimate, 0) != Credits.Result.OK) {
+            throw new IllegalStateException("no credits for the second opinion");
+        }
+        boolean settled = false;
         HttpURLConnection conn = (HttpURLConnection) new URL(base + "/chat/completions").openConnection();
         try {
             conn.setRequestMethod("POST");
@@ -131,8 +140,11 @@ public final class Decider {
             String line;
             while ((line = r.readLine()) != null) sb.append(line);
             r.close();
+            CreditStore.get().settle(reqId, estimate, 0, "estimated");
+            settled = true;
             return parse(step, sb.toString());
         } finally {
+            if (!settled) CreditStore.get().refund(reqId, "the second opinion failed");
             conn.disconnect();
         }
     }

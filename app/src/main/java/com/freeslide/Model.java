@@ -46,6 +46,15 @@ public final class Model {
         boolean badKey;
         boolean partial;
         long retryAfterMs;
+        /** Tokens the provider says the request used, or 0 when it did not say. */
+        int tokens;
+    }
+
+    /** Every request gets an id of its own, so a retry can never be mistaken for the same request. */
+    private static final java.util.concurrent.atomic.AtomicLong SEQ =
+            new java.util.concurrent.atomic.AtomicLong();
+    private static String nextRequestId() {
+        return "m" + SEQ.incrementAndGet() + "-" + Long.toString(System.currentTimeMillis(), 36);
     }
 
     private static volatile HttpURLConnection current;
@@ -320,7 +329,29 @@ public final class Model {
             String model = chain.get(mi);
             Journal.model = model;
             for (int attempt = 0; attempt < 3 && !cb.stopped(); attempt++) {
+                // The credit check stands in front of every model call, and this is the only place a
+                // model is called from a task, a chat or a test. Nothing runs unless the reservation
+                // comes back OK; a refusal here stops the request with a plain sentence.
+                String reqId = nextRequestId();
+                int estimate = Credits.estimateFor(msgs, 400);
+                Credits.Result cr = CreditStore.get().reserve(reqId, model, "model call", estimate, 0);
+                if (cr != Credits.Result.OK) {
+                    res.error = CreditStore.get().note();
+                    res.text = res.error;
+                    res.fatal = true;
+                    res.quotaSpent = cr == Credits.Result.NO_CREDITS || cr == Credits.Result.OVER_CAP;
+                    Journal.line("credits: " + model + " not called: " + res.error);
+                    return res;
+                }
                 Attempt a = once(model, msgs, cb, true);
+                if (a.ok || a.partial) {
+                    // The provider's own count when it gave one, the estimate when it did not, and the
+                    // ledger keeps which of the two it was.
+                    int actual = a.tokens > 0 ? Credits.creditsForTokens(a.tokens) : estimate;
+                    CreditStore.get().settle(reqId, actual, 0, a.tokens > 0 ? "provider" : "estimated");
+                } else {
+                    CreditStore.get().refund(reqId, a.reason == null ? "the call failed" : a.reason);
+                }
                 // Count the call, and count a 429 as the number that hit the wall.
                 Quota.spend(model, a.reason != null && a.reason.contains("429"));
                 res.ms = System.currentTimeMillis() - start;
@@ -410,6 +441,30 @@ public final class Model {
         return body;
     }
 
+    /**
+     * How many tokens the provider says the request used, in either shape: OpenAI's `usage` with
+     * prompt and completion counts, or Gemini's `usageMetadata.totalTokenCount`. 0 means it did not
+     * say, and the credit ledger records an estimate instead of a fact.
+     */
+    private static int tokensIn(JSONObject o) {
+        try {
+            JSONObject u = o.optJSONObject("usage");
+            if (u != null) {
+                int p = u.optInt("prompt_tokens", 0);
+                int c = u.optInt("completion_tokens", 0);
+                int total = u.optInt("total_tokens", p + c);
+                if (total > 0) return total;
+            }
+            JSONObject m = o.optJSONObject("usageMetadata");
+            if (m != null) {
+                int total = m.optInt("totalTokenCount", 0);
+                if (total > 0) return total;
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0;
+    }
+
     private static Attempt once(String model, List<Msg> msgs, Cb cb, boolean stream) {
         Attempt a = new Attempt();
         HttpURLConnection conn = null;
@@ -457,6 +512,7 @@ public final class Model {
             if (type != null && type.contains("application/json")) {
                 String all = readAll(conn.getInputStream());
                 JSONObject o = new JSONObject(all);
+                a.tokens = tokensIn(o);
                 String content = extract(o);
                 if (content == null) {
                     a.reason = "the answer had no text in it";

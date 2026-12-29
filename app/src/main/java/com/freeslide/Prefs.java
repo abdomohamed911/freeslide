@@ -305,6 +305,31 @@ public final class Prefs {
         p().edit().putString("relay_key", v.trim()).apply();
     }
 
+    /** How many free credits a day, and the paid budget. His to set; the defaults are the plan's. */
+    public static int creditAllowance() {
+        return p().getInt("credit_allowance", 1000);
+    }
+
+    public static void setCreditAllowance(int credits) {
+        p().edit().putInt("credit_allowance", Math.max(0, credits)).apply();
+    }
+
+    public static boolean paidEnabled() {
+        return p().getBoolean("paid_enabled", false);
+    }
+
+    public static void setPaidEnabled(boolean on) {
+        p().edit().putBoolean("paid_enabled", on).apply();
+    }
+
+    public static int paidCapCents() {
+        return p().getInt("paid_cap_cents", 500);
+    }
+
+    public static void setPaidCapCents(int cents) {
+        p().edit().putInt("paid_cap_cents", Math.max(0, cents)).apply();
+    }
+
     public static boolean askRisky() {
         return p().getBoolean("ask_risky", true);
     }
