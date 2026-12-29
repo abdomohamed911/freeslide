@@ -385,13 +385,25 @@ public final class Overlay {
                     dotWm.updateViewLayout(dot, p);
                     dot.setVisibility(View.VISIBLE);
                 }
-                Journal.line("overlay: pointer at " + x + "," + y);
-                MAIN.postDelayed(Overlay::hidePointer, 1800);
+                Journal.line("overlay: pointer shown at " + x + "," + y + " for 2000 ms");
+                extendPointer(2000);
             } catch (Throwable t) {
                 Journal.line("overlay: no pointer (" + t.getClass().getSimpleName() + ")");
             }
         });
     }
+
+    /** Keeps the ring up for at least this long from now, replacing any earlier timer. */
+    public static void extendPointer(final long ms) {
+        MAIN.post(() -> {
+            if (pointerToken != null) MAIN.removeCallbacks(pointerToken);
+            pointerToken = Overlay::hidePointer;
+            MAIN.postDelayed(pointerToken, Math.max(200, ms));
+            Journal.line("overlay: pointer stays for " + ms + " ms");
+        });
+    }
+
+    private static Runnable pointerToken;
 
     private static void hidePointer() {
         try {

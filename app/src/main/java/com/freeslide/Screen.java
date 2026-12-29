@@ -763,11 +763,37 @@ public class Screen extends AccessibilityService {
             while (n2 != null && !isClickable(n2) && guard++ < 6) {
                 n2 = parentOf(n2);
             }
-            if (n2 != null && isClickable(n2) && action(n2, AccessibilityNodeInfo.ACTION_CLICK)) return "pressed";
+            if (n2 != null && isClickable(n2) && action(n2, AccessibilityNodeInfo.ACTION_CLICK)) {
+                // The ring stays until the screen has changed or two seconds have passed, whichever is
+                // longer, so it is long enough to be seen and photographed rather than guessed at.
+                holdPointerUntilChanged(System.currentTimeMillis());
+                return "pressed";
+            }
             if (tap(r.centerX(), r.centerY())) return "pressed (by tapping its middle)";
             return "could not press #" + id;
         }
         return longPress(r.centerX(), r.centerY()) ? "held" : "could not hold #" + id;
+    }
+
+    /**
+     * Waits for the screen to change after a press and keeps the ring up for at least two seconds, then
+     * hides it. Called off the model's thread, so the wait costs nothing the model can see.
+     */
+    private void holdPointerUntilChanged(long startedAt) {
+        try {
+            new Thread(() -> {
+                String before = signature();
+                long waited = 0;
+                while (waited < 3000) {
+                    Screen.sleep(100);
+                    waited = System.currentTimeMillis() - startedAt;
+                    if (waited >= 2000 && before != null && !before.equals(signature())) break;
+                }
+                Overlay.extendPointer(300);
+                Journal.line("overlay: pointer kept for " + waited + " ms");
+            }, "pointer-hold").start();
+        } catch (Throwable ignored) {
+        }
     }
 
     /** The first field on the screen that can take text, focused or not. */
