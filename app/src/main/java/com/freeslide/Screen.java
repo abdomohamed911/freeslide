@@ -132,6 +132,14 @@ public class Screen extends AccessibilityService {
     /** When the phone last said anything changed on screen: the clock settle detection reads. */
     private static volatile long lastEventAt = 0;
 
+    /** How many accessibility events have arrived, so a run can tell whether the screen is busy without it. */
+    private static final java.util.concurrent.atomic.AtomicInteger EVENTS =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    public static int eventCount() {
+        return EVENTS.get();
+    }
+
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         // This runs on the main thread for every change on the phone, so it does nothing but note
@@ -139,6 +147,7 @@ public class Screen extends AccessibilityService {
         try {
             if (event == null) return;
             lastEventAt = System.currentTimeMillis();
+            EVENTS.incrementAndGet();
             int type = event.getEventType();
             if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                     || type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {

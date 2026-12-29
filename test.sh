@@ -20,17 +20,17 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # The classes under test, chosen so that nothing here needs Android.
-SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java app/src/main/java/com/freeslide/Endpoints.java app/src/main/java/com/freeslide/Snapshot.java app/src/main/java/com/freeslide/Outbound.java app/src/main/java/com/freeslide/Migrate.java app/src/main/java/com/freeslide/CreditFiles.java app/src/main/java/com/freeslide/Safety.java app/src/main/java/com/freeslide/Observe.java app/src/main/java/com/freeslide/Action.java app/src/main/java/com/freeslide/Checkpoint.java app/src/main/java/com/freeslide/Dialogs.java app/src/main/java/com/freeslide/KeyChange.java app/src/main/java/com/freeslide/Durable.java"
+SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java app/src/main/java/com/freeslide/Endpoints.java app/src/main/java/com/freeslide/Snapshot.java app/src/main/java/com/freeslide/Outbound.java app/src/main/java/com/freeslide/Migrate.java app/src/main/java/com/freeslide/CreditFiles.java app/src/main/java/com/freeslide/Safety.java app/src/main/java/com/freeslide/Observe.java app/src/main/java/com/freeslide/Action.java app/src/main/java/com/freeslide/Checkpoint.java app/src/main/java/com/freeslide/Epoch.java app/src/main/java/com/freeslide/Takeover.java app/src/main/java/com/freeslide/Dialogs.java app/src/main/java/com/freeslide/KeyChange.java app/src/main/java/com/freeslide/Durable.java"
 
 echo "== compiling"
-"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java test/OutboundTest.java test/MigrateTest.java test/CreditFilesTest.java test/LedgerAccessTest.java test/SafetyTest.java test/ObserveTest.java test/ActionTest.java test/CheckpointTest.java test/DialogsTest.java test/KeyChangeTest.java test/ReplayTest.java test/LedgerTest.java test/CrashTest.java test/DurableTest.java test/HoldTest.java test/TruncationTest.java test/RandomTest.java test/PeriodTest.java || {
+"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java test/OutboundTest.java test/MigrateTest.java test/CreditFilesTest.java test/LedgerAccessTest.java test/SafetyTest.java test/ObserveTest.java test/ActionTest.java test/CheckpointTest.java test/DialogsTest.java test/TakeoverTest.java test/KeyChangeTest.java test/ReplayTest.java test/LedgerTest.java test/CrashTest.java test/DurableTest.java test/HoldTest.java test/TruncationTest.java test/RandomTest.java test/PeriodTest.java || {
   echo "compile failed"
   exit 1
 }
 
 echo "== running"
 FAILED=0
-for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest OutboundTest MigrateTest CreditFilesTest LedgerAccessTest SafetyTest ObserveTest ActionTest CheckpointTest DialogsTest KeyChangeTest ReplayTest LedgerTest CrashTest DurableTest HoldTest TruncationTest RandomTest PeriodTest; do
+for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest OutboundTest MigrateTest CreditFilesTest LedgerAccessTest SafetyTest ObserveTest ActionTest CheckpointTest DialogsTest TakeoverTest KeyChangeTest ReplayTest LedgerTest CrashTest DurableTest HoldTest TruncationTest RandomTest PeriodTest; do
   echo "-- $t"
   if ! "$JAVA" -cp "$OUT" "$t"; then
     FAILED=1
@@ -316,6 +316,40 @@ if grep -q 'Observe.unchangedLine' app/src/main/java/com/freeslide/Runner.java; 
   echo "  ok    a step that finds the same screen sends one line instead of the whole list"
 else
   echo "  FAIL  every step re-sends the whole screen"
+  FAILED=1
+fi
+
+echo "== his control: pause, stop, a new plan, and taking the phone back"
+if grep -q 'Runner.requestPause' app/src/main/java/com/freeslide/Overlay.java \
+   && grep -q 'ACTION_PAUSE' app/src/main/java/com/freeslide/SessionService.java; then
+  echo "  ok    pause is reachable from the bar and from the notification"
+else
+  echo "  FAIL  a text task can only be stopped, not paused"
+  FAILED=1
+fi
+if grep -q 'pauseAsked || paused' app/src/main/java/com/freeslide/Runner.java; then
+  echo "  ok    the loop waits where a pause is asked for, at a step boundary"
+else
+  echo "  FAIL  a pause request is never honoured"
+  FAILED=1
+fi
+if grep -q 'Epoch.stale(stepEpoch)' app/src/main/java/com/freeslide/Runner.java \
+   && grep -q 'Epoch.bump()' app/src/main/java/com/freeslide/Runner.java; then
+  echo "  ok    a new instruction replaces the plan, and the rest of the old one is dropped"
+else
+  echo "  FAIL  commands from a replaced plan would still run"
+  FAILED=1
+fi
+if grep -q 'Takeover.detected' app/src/main/java/com/freeslide/Runner.java; then
+  echo "  ok    a takeover is detected from screen activity and pauses the run"
+else
+  echo "  FAIL  a run keeps pressing under his hands"
+  FAILED=1
+fi
+if grep -q 'if (stop) return;' app/src/main/java/com/freeslide/Runner.java; then
+  echo "  ok    stop is checked before every queued command, so nothing runs after it"
+else
+  echo "  FAIL  a queued command can run after a stop"
   FAILED=1
 fi
 

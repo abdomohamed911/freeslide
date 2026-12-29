@@ -87,6 +87,10 @@ public final class Actions {
 
     /** The action being run, and the last one that ended, for the journal and the checkpoint. */
     static volatile Action last = null;
+
+    /** When the last action ended, and how many screen events had arrived by then. */
+    static volatile long lastAtMs = 0;
+    static volatile int lastEventCount = 0;
     private static int actionSeq = 0;
 
     static Action lastAction() {
@@ -377,6 +381,8 @@ public final class Actions {
         a.setOutcome(outcome);
         a.move(state, System.currentTimeMillis());
         Journal.line("action " + a.line());
+        lastAtMs = System.currentTimeMillis();
+        lastEventCount = Screen.eventCount();
         // Nothing is in flight any more, so the note says so.
         saveCheckpoint("", "");
     }

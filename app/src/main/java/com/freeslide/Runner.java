@@ -173,6 +173,14 @@ public final class Runner implements Runnable {
     private void handleLine(String line, int[] perTurn, int[] acts, java.util.List<String> parsed, int[] refusals) {
         for (String t : commandsIn(line)) {
             if (stop) return;
+            // The owner said something new while this reply was still arriving. What is left of the old
+            // plan is dropped here, before it can touch the phone.
+            if (Epoch.stale(stepEpoch)) {
+                Journal.line("dropped a command from the replaced plan: " + t);
+                Actions.OBS.append("dropped \"").append(t)
+                        .append("\": the owner changed the plan, so nothing from the old one runs.\n");
+                return;
+            }
             if (perTurn[0] >= PER_TURN) {
                 if (perTurn[0] == PER_TURN) {
                     perTurn[0]++;
@@ -269,6 +277,8 @@ public final class Runner implements Runnable {
         synchronized (INBOX) {
             INBOX.add(text.trim());
         }
+        // A new instruction replaces the plan: everything the old one had queued is dropped, not run.
+        Epoch.bump();
         // Said while it works: that is a correction, and it is worth keeping.
         Runner r = current;
         if (r != null && r.goal != null && !r.goal.isEmpty()) {
@@ -418,6 +428,29 @@ public final class Runner implements Runnable {
         return r == null ? "" : r.chatId;
     }
 
+    /** Set while the owner has asked for a pause. The loop honours it at the next step boundary. */
+    static volatile boolean paused = false;
+    private volatile boolean pauseAsked = false;
+
+    /** Pause at the next step boundary: nothing is lost, and Resume carries on from the same step. */
+    public static void requestPause() {
+        Runner r = current;
+        if (r != null) r.pauseAsked = true;
+    }
+
+    public static void requestResume() {
+        Runner r = current;
+        if (r != null) {
+            r.pauseAsked = false;
+            r.resume = true;
+            paused = false;
+        }
+    }
+
+    public static boolean paused() {
+        return paused;
+    }
+
     public static void stop() {
         Runner r = current;
         if (r != null) r.stop = true;
@@ -527,6 +560,41 @@ public final class Runner implements Runnable {
                 }
                 step++;
                 Journal.step = step;
+                stepEpoch = Epoch.now();
+
+                // Paused, by his button or because he took the phone back. The step has not started, so
+                // nothing is half done: it waits here and carries on from the same place.
+                if (pauseAsked || paused) {
+                    paused = true;
+                    Overlay.showStatus(ctx(), "paused");
+                    Journal.setState(Journal.State.PAUSED, "paused at step " + step);
+                    Journal.line("paused by the owner at step " + step);
+                    while (!stop && (pauseAsked || paused)) Screen.sleep(250);
+                    if (stop) break;
+                    paused = false;
+                    Journal.setState(Journal.State.RUNNING, "resumed at step " + step);
+                    Journal.line("resumed at step " + step);
+                    step--;
+                    continue;
+                }
+
+                // Best effort: the screen is busy and our hands have been off it, so someone else is using
+                // the phone. Pausing is one tap for him; pressing under his hands is not recoverable.
+                if (Actions.count() > 0 && Takeover.detected(
+                        Screen.eventCount() - Actions.lastEventCount,
+                        System.currentTimeMillis() - Actions.lastAtMs, paused)) {
+                    Journal.line("takeover: " + Takeover.line());
+                    Overlay.showLine(ctx(), Takeover.line());
+                    paused = true;
+                    Overlay.showStatus(ctx(), "paused: you took over");
+                    Journal.setState(Journal.State.PAUSED, Takeover.line());
+                    while (!stop && paused) Screen.sleep(250);
+                    if (stop) break;
+                    Journal.setState(Journal.State.RUNNING, "resumed at step " + step);
+                    Journal.line("resumed after the takeover at step " + step);
+                    step--;
+                    continue;
+                }
 
                 Decider.Say say = Decider.forStep(step - 1);
                 hint = "";
@@ -820,6 +888,8 @@ public final class Runner implements Runnable {
 
     /** The last observation the model was given, so a step that changes nothing can say so. */
     private long lastObsId = -1;
+    /** Which plan this step belongs to, so a command from a replaced one is dropped. */
+    private long stepEpoch = Epoch.now();
     /** The dialog last named, so the same one is not written into the journal every step. */
     private String lastDialog = "";
     /** The app in front last step, so a change of app is named. */

@@ -127,6 +127,23 @@ public final class Overlay {
         st.setEllipsize(android.text.TextUtils.TruncateAt.END);
         st.setMaxWidth(dp(ctx, 150));
 
+        Button pause = new Button(ctx);
+        pause.setText("PAUSE");
+        pause.setTextSize(10f);
+        pause.setTextColor(color("#FBBF24"));
+        pause.setBackgroundColor(Color.TRANSPARENT);
+        pause.setOnClickListener(v -> {
+            if (Runner.paused()) {
+                Runner.requestResume();
+                pause.setText("PAUSE");
+                Journal.line("overlay: resume pressed");
+            } else {
+                Runner.requestPause();
+                pause.setText("RESUME");
+                Journal.line("overlay: pause pressed");
+            }
+        });
+
         Button stop = new Button(ctx);
         stop.setText("STOP");
         stop.setTextSize(10f);
@@ -149,6 +166,7 @@ public final class Overlay {
 
         row.addView(brand, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         row.addView(st, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+        row.addView(pause, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         row.addView(stop, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
         row.addView(close, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 

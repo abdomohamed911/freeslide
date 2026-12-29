@@ -21,6 +21,7 @@ public class SessionService extends Service {
     public static final String ACTION_START = "start";
     public static final String ACTION_STOP = "stop";
     public static final String ACTION_RESUME = "resume";
+    public static final String ACTION_PAUSE = "pause";
     public static final String EXTRA_GOAL = "goal";
 
     private static volatile SessionService instance;
@@ -123,6 +124,12 @@ public class SessionService extends Service {
             Runner.stop();
             stopSelf();
             return START_NOT_STICKY;
+        }
+        if (ACTION_PAUSE.equals(action)) {
+            goForeground();
+            Runner.requestPause();
+            updateNotification();
+            return START_STICKY;
         }
         if (ACTION_RESUME.equals(action)) {
             goForeground();
@@ -241,6 +248,12 @@ public class SessionService extends Service {
         }
         if (l <= 2 && Journal.state == Journal.State.PAUSED) {
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Resume", resume).build());
+        } else if (l <= 2) {
+            // Pause without ending: the run waits at the next step and carries on from there.
+            PendingIntent pause = PendingIntent.getService(this, 5,
+                    new Intent(this, SessionService.class).setAction(ACTION_PAUSE),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Pause", pause).build());
         }
         if (l == 1) {
             PendingIntent say = PendingIntent.getBroadcast(this, 4,
