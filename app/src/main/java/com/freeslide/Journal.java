@@ -76,12 +76,13 @@ public final class Journal {
             WRITER.execute(() -> {
                 try {
                     if (f.length() > 400_000L) {
-                        StringBuilder sb = new StringBuilder();
-                        synchronized (LINES) {
-                            for (String l : LINES) sb.append(l).append('\n');
-                        }
+                        // Keep the end of the file itself, cut at a whole line, with a marker saying
+                        // older lines were dropped. Cutting back to what is in memory loses exactly
+                        // the lines worth reading when the log is full of one repeated line.
+                        byte[] all = java.nio.file.Files.readAllBytes(f.toPath());
+                        byte[] kept = Tail.keep(all, 200_000);
                         try (java.io.FileOutputStream out = new java.io.FileOutputStream(f, false)) {
-                            out.write(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                            out.write(kept);
                         }
                         return;
                     }
