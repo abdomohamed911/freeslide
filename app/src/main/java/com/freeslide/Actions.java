@@ -54,20 +54,23 @@ public final class Actions {
     }
 
     private static final Set<String> allowed = new HashSet<>();
-    /**
-     * The owner's yes, kept against the exact action rather than a category.
-     *
-     * Approving a send used to approve every send for the rest of the run, so the card that asked about
-     * one message covered a delete two steps later if both were in the same category. The key is the
-     * category plus the command and its target, so a yes covers that one press and nothing else.
-     */
-    private static final Set<String> approvedActions = new HashSet<>();
 
-    private static String approvalKey(String category, String cmd, String text) {
-        return category + "|" + cmd + "|" + (text == null ? "" : text.trim());
-    }
     /** Which reading of the screen the list the model is working from belongs to. */
     static volatile long promptReading = 0;
+
+    /**
+     * The fingerprint of the list the model is working from.
+     *
+     * This is what a command is checked against, not the reading counter: the counter moves whenever the
+     * screen is read, and a re-read that finds the same screen must not make a good command look stale.
+     */
+    static volatile String promptFingerprint = "";
+
+    /**
+     * Which task the owner approved this for. An approval belongs to the task and the screen it was
+     * asked on, so it expires when either changes.
+     */
+    static volatile String taskId = "";
     private static boolean firstApp = true;
 
     private static final Pattern SENDS = Pattern.compile(
@@ -89,7 +92,8 @@ public final class Actions {
         kindFails.clear();
         deadKind = "";
         allowed.clear();
-        approvedActions.clear();
+        promptFingerprint = "";
+        taskId = "";
         firstApp = true;
     }
 
@@ -129,56 +133,30 @@ public final class Actions {
             firstApp = false;
             if (!pkg.isEmpty()) allowed.add(pkg);
         }
-        // A number only means what it meant on the reading of the screen it came from. If the screen
-        // has been read again since, the number may point at something else now.
-        if (id > 0 && svc.readingIsStale(promptReading)) {
-            return "hard:the screen was read again since that list (it was reading " + promptReading
-                    + ", the screen is reading " + svc.reading() + "), so use the new numbers";
+        // A number or a point only means what it meant on the list it was read from. Checked against the
+        // list in hand, so a re-read that found the same screen invalidates nothing, and a screen that
+        // really moved invalidates everything built from the old one.
+        if (Observe.fromList(cmd) && Observe.outdated(promptFingerprint, svc.currentFingerprint())) {
+            return "hard:the screen has changed since the list this command came from, so what it names "
+                    + "may not be there any more: read the screen again and use the new numbers";
         }
         if ("type".equals(cmd) && svc.isPasswordFocused()) {
             return "hard:the field that has focus is a password field";
         }
-        // The app's own refusal, made before the text goes anywhere. The instructions to the model
-        // say not to type these, but instructions are not a boundary: this is.
-        if ("type".equals(cmd)) {
-            Sensitive.Kind kind = Sensitive.classify(arg, label);
-            if (kind != Sensitive.Kind.NONE) {
-                Journal.line("refused to type: " + Sensitive.why(kind));
-                return "hard:" + Sensitive.why(kind);
-            }
+        // The owner's three groups, decided here and not by the model: free, ask, or never.
+        Safety.Verdict v = Safety.of(cmd, pkg, label, arg);
+        if (v.group == Safety.Group.NEVER) {
+            Journal.line("safety: refused " + v.category + ": " + v.why);
+            return "denied:" + v.why;
         }
-        if ("type".equals(cmd) && id > 0 && label.toLowerCase().contains("password")) {
-            return "hard:element #" + id + " is a password field";
-        }
-        boolean acts = cmd.equals("press") || cmd.equals("long") || cmd.equals("tap") || cmd.equals("type")
-                || cmd.equals("enter");
-        if (!acts) return null;
-        Guard.Decision d = Guard.check(label, pkg);
-        // The one refusal that is not a question. It is checked before the owner's approval and before
-        // the model's own judgement, so nothing in this run can turn it into a yes.
-        if (d.verdict == Guard.Verdict.DENY) {
-            Journal.line("guard: denied " + d.category + " (" + trim(d.what, 60) + ")");
-            return "denied:moving money from the phone is refused by the app itself, not by the model"
-                    + " (the control says \"" + trim(d.what, 40) + "\"). No approval in this run changes"
-                    + " that: tell the owner this one is his to do.";
-        }
-        // The app's own policy runs even when the gate's words say nothing: a press in a chat app is a
-        // send whatever the button is called, and the owner's yes is what makes it happen.
-        Policy.Act act = Policy.of(cmd, pkg, label);
-        String policyKey = approvalKey(Policy.category(act), cmd, arg);
-        if (Policy.mustAsk(act) && !approvedActions.contains(policyKey)) {
+        if (v.group == Safety.Group.ASK) {
             if (!Prefs.askRisky()) {
-                return "hard:" + Policy.why(act, label) + ", and the ask switch is off";
+                Journal.line("safety: " + v.category + " refused because the ask switch is off");
+                return "hard:" + v.why + ", and the ask switch is off";
             }
-            return "confirm:" + Policy.category(act) + " (" + trim(Policy.why(act, label), 60)
-                    + "). Allow it for this session?";
+            return "confirm:" + v.category + " (" + trim(v.why, 90) + ")";
         }
-        if (d.verdict == Guard.Verdict.OK) return null;
-        if (approvedActions.contains(approvalKey(d.category, cmd, arg))) return null;
-        if (!Prefs.askRisky()) {
-            return "hard:" + d.category + " is blocked (" + trim(d.what, 50) + ") and the ask switch is off";
-        }
-        return "confirm:" + d.category + " (" + trim(d.what, 50) + "). Allow it for this session?";
+        return null;
     }
 
     private static String trim(String s, int n) {
@@ -252,6 +230,9 @@ public final class Actions {
             if (!Runner.running && !Live.active) return "stopped";
             Overlay.showStatus(svc, "waiting for you");
             SessionMachine.apply(SessionMachine.Event.APPROVAL_NEEDED, reason);
+            // What the yes is being asked about, recorded before the question goes up.
+            final String askedTask = taskId;
+            final String askedFingerprint = svc.currentFingerprint();
             boolean ok = Overlay.confirm(svc, reason);
             SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
             // A live call is a run: it has an owner in front of it, so it can be asked. Answering
@@ -262,9 +243,21 @@ public final class Actions {
                 log(shown(cmd, text), r);
                 return r;
             }
+            // The approval is only good for the screen it was asked about. Read the screen as it is now:
+            // if it moved, or the task changed, while the question was up, the answer no longer applies.
+            svc.observe();
+            if (!askedTask.equals(taskId) || !askedFingerprint.equals(svc.currentFingerprint())) {
+                String r = "denied: the approval expired, because the screen or the task changed while the "
+                        + "question was open, so nothing ran. Ask again on the current screen";
+                Journal.line("safety: " + reason + " approved, then refused: the screen or the task changed "
+                        + "while the question was open");
+                log(shown(cmd, text), r);
+                Overlay.showStatus(svc, "working");
+                return r;
+            }
             String pkg = svc.foreground();
             if (!pkg.isEmpty()) allowed.add(pkg);
-            approvedActions.add(approvalKey(category, cmd, text));
+            Journal.line("safety: the owner approved " + reason);
             Overlay.showStatus(svc, "working");
         }
 

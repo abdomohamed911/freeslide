@@ -448,7 +448,13 @@ public class Screen extends AccessibilityService {
         String text = clean(textOf(n), 80);
         String desc = clean(descOf(n), 50);
         String vid = viewIdOf(n);
-        if (!text.isEmpty()) sb.append(" \"").append(text).append('"');
+        // A password field's contents are never put in the prompt, whatever the tree hands over. The
+        // model is told the field is there and that it is a password; it is not told what is in it.
+        if (isPassword(n)) {
+            sb.append(" \"(a password field: its contents are not read)\"");
+        } else if (!text.isEmpty()) {
+            sb.append(" \"").append(text).append('"');
+        }
         if (!desc.isEmpty() && !desc.equals(text)) sb.append(" desc=\"").append(desc).append('"');
         if (vid != null && !vid.isEmpty()) {
             int slash = vid.lastIndexOf('/');
@@ -488,13 +494,36 @@ public class Screen extends AccessibilityService {
     public synchronized String dump() {
         long startedAt = android.os.SystemClock.uptimeMillis();
         String body = readScreen();
-        Observation obs = record(startedAt);
+        Observation obs = record(startedAt, body);
         if (obs == null) return body;
         return obs.line(android.os.SystemClock.uptimeMillis()) + "\n" + body;
     }
 
+    /**
+     * The current reading, reusing the last one when nothing has happened on screen since.
+     *
+     * Android reports every change to the accessibility tree. If no event has arrived since the last
+     * reading, the screen is the same screen, and reading it again would cost a walk of the tree, a new
+     * element numbering and a fresh prompt, all to say the same thing. It also broke element numbers:
+     * a re-read that nothing asked for advanced the reading, so every press looked stale.
+     */
+    public synchronized Observation observe() {
+        Observation last = lastObs;
+        long now = System.currentTimeMillis();
+        if (last != null && Observe.reuse(lastReadWallMs, lastEventAt, now)) {
+            Journal.line("screen observation #" + last.id + " reused: nothing has changed since it was taken");
+            return last;
+        }
+        dump();
+        Observation fresh = lastObs;
+        return fresh == null ? last : fresh;
+    }
+
+    /** When the last reading was taken, wall clock, for the reuse rule. */
+    private volatile long lastReadWallMs = 0;
+
     /** Take the observation for the reading that just happened. */
-    private Observation record(long startedAt) {
+    private Observation record(long startedAt, String body) {
         try {
             int rot = 0;
             try {
@@ -516,8 +545,11 @@ public class Screen extends AccessibilityService {
             }
             // The time the read started, not the time it finished: that is how old the picture is by
             // the time the model sees it.
-            Observation obs = new Observation(readings.current(), startedAt, rot, w, h, pkg, nodes.size());
+            java.util.List<String> list = new java.util.ArrayList<>(labels);
+            Observation obs = new Observation(readings.current(), startedAt, rot, w, h, pkg, nodes.size(),
+                    list, Observation.TREE, Observation.fingerprintOf(list), body == null ? "" : body);
             lastObs = obs;
+            lastReadWallMs = System.currentTimeMillis();
             // The observation is written down once per reading, so a run can be checked for the id the
             // model was given instead of trusting that it was told one.
             Journal.line(obs.line(android.os.SystemClock.uptimeMillis()));
@@ -648,6 +680,25 @@ public class Screen extends AccessibilityService {
         return readings.current();
     }
 
+    /**
+     * The fingerprint of the element list in hand, without reading the tree again. A command is checked
+     * against this: the list it was built from is either still the list on the phone or it is not.
+     */
+    public String currentFingerprint() {
+        Observation o = lastObs;
+        if (o != null) return o.fingerprint;
+        return Observation.fingerprintOf(labels);
+    }
+
+    /** How many of the elements in hand carry words, which is what decides whether a picture is needed. */
+    public int labelled() {
+        Observation o = lastObs;
+        if (o != null) return o.labelled();
+        int n = 0;
+        for (String line : labels) if (line != null && line.indexOf('"') >= 0) n++;
+        return n;
+    }
+
     /** True when the numbers the caller was given are from an older reading of this screen. */
     public boolean readingIsStale(long given) {
         return readings.missing(given) || readings.stale(given);
@@ -701,7 +752,10 @@ public class Screen extends AccessibilityService {
             // Look at the screen as it is now: an app that has just opened has a new screen, and the
             // list from before does not contain its buttons.
             try {
-                dump();
+                // The reading in hand, or a new one only when the screen really changed. This used to
+                // read the screen on every single command, which advanced the element numbering and made
+                // every press that followed look like it came from an old list.
+                observe();
             } catch (Throwable ignored) {
             }
             // No phrase matching and no app list. Chrome and Firefox both change that wording between

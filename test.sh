@@ -20,17 +20,17 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # The classes under test, chosen so that nothing here needs Android.
-SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java app/src/main/java/com/freeslide/Endpoints.java app/src/main/java/com/freeslide/Snapshot.java app/src/main/java/com/freeslide/Outbound.java app/src/main/java/com/freeslide/Migrate.java app/src/main/java/com/freeslide/CreditFiles.java app/src/main/java/com/freeslide/KeyChange.java app/src/main/java/com/freeslide/Durable.java"
+SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java app/src/main/java/com/freeslide/Endpoints.java app/src/main/java/com/freeslide/Snapshot.java app/src/main/java/com/freeslide/Outbound.java app/src/main/java/com/freeslide/Migrate.java app/src/main/java/com/freeslide/CreditFiles.java app/src/main/java/com/freeslide/Safety.java app/src/main/java/com/freeslide/Observe.java app/src/main/java/com/freeslide/KeyChange.java app/src/main/java/com/freeslide/Durable.java"
 
 echo "== compiling"
-"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java test/OutboundTest.java test/MigrateTest.java test/CreditFilesTest.java test/LedgerAccessTest.java test/KeyChangeTest.java test/ReplayTest.java test/LedgerTest.java test/CrashTest.java test/DurableTest.java test/HoldTest.java test/TruncationTest.java test/RandomTest.java test/PeriodTest.java || {
+"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java test/OutboundTest.java test/MigrateTest.java test/CreditFilesTest.java test/LedgerAccessTest.java test/SafetyTest.java test/ObserveTest.java test/KeyChangeTest.java test/ReplayTest.java test/LedgerTest.java test/CrashTest.java test/DurableTest.java test/HoldTest.java test/TruncationTest.java test/RandomTest.java test/PeriodTest.java || {
   echo "compile failed"
   exit 1
 }
 
 echo "== running"
 FAILED=0
-for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest OutboundTest MigrateTest CreditFilesTest LedgerAccessTest KeyChangeTest ReplayTest LedgerTest CrashTest DurableTest HoldTest TruncationTest RandomTest PeriodTest; do
+for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest OutboundTest MigrateTest CreditFilesTest LedgerAccessTest SafetyTest ObserveTest KeyChangeTest ReplayTest LedgerTest CrashTest DurableTest HoldTest TruncationTest RandomTest PeriodTest; do
   echo "-- $t"
   if ! "$JAVA" -cp "$OUT" "$t"; then
     FAILED=1
@@ -240,6 +240,73 @@ if grep -q 'before-upgrade' app/src/main/java/com/freeslide/CreditStore.java; th
   echo "  ok    files from an earlier install are copied before this build reads them"
 else
   echo "  FAIL  an existing ledger would be touched without a copy"
+  FAILED=1
+fi
+
+echo "== the safety groups, and the reading a command is checked against"
+if grep -q 'Safety.of(' app/src/main/java/com/freeslide/Actions.java \
+   && grep -q 'Safety.Group.NEVER' app/src/main/java/com/freeslide/Actions.java \
+   && grep -q 'Safety.Group.ASK' app/src/main/java/com/freeslide/Actions.java; then
+  echo "  ok    every acting command goes through the three groups before it runs"
+else
+  echo "  FAIL  a command can run without the owner's groups being consulted"
+  FAILED=1
+fi
+if grep -q 'approvedActions' app/src/main/java/com/freeslide/Actions.java; then
+  echo "  FAIL  one yes still covers the rest of the session"
+  FAILED=1
+else
+  echo "  ok    every action in the ask group is asked about on its own"
+fi
+if grep -q 'the approval expired' app/src/main/java/com/freeslide/Actions.java \
+   && grep -q 'askedTask' app/src/main/java/com/freeslide/Actions.java; then
+  echo "  ok    an approval expires when the screen or the task changes"
+else
+  echo "  FAIL  an approval outlives the screen it was asked about"
+  FAILED=1
+fi
+if grep -q 'ask switch is off' app/src/main/java/com/freeslide/Actions.java; then
+  echo "  ok    with the ask switch off the ask group is refused, not run"
+else
+  echo "  FAIL  the ask switch no longer refuses anything"
+  FAILED=1
+fi
+if grep -q 'a password field: its contents are not read' app/src/main/java/com/freeslide/Screen.java; then
+  echo "  ok    a password field's contents are never put in the prompt"
+else
+  echo "  FAIL  a password field's contents would be sent to the model"
+  FAILED=1
+fi
+if grep -q 'Prefs.init(this)' app/src/main/java/com/freeslide/VoiceTile.java; then
+  echo "  ok    the voice tile loads settings before it starts a session"
+else
+  echo "  FAIL  the voice tile can start with settings that were never loaded"
+  FAILED=1
+fi
+if grep -q 'observe()' app/src/main/java/com/freeslide/Screen.java \
+   && ! grep -q '                dump();' app/src/main/java/com/freeslide/Screen.java; then
+  echo "  ok    the setup-screen check reuses the reading instead of reading the screen again"
+else
+  echo "  FAIL  every command still reads the screen, which makes every element number look stale"
+  FAILED=1
+fi
+if grep -q 'promptFingerprint' app/src/main/java/com/freeslide/Runner.java \
+   && grep -q 'Observe.outdated' app/src/main/java/com/freeslide/Actions.java; then
+  echo "  ok    a command is checked against the list it came from, not against a counter"
+else
+  echo "  FAIL  a command from an old list would still run"
+  FAILED=1
+fi
+if grep -q 'Observe.needsPicture' app/src/main/java/com/freeslide/Runner.java; then
+  echo "  ok    a thin tree gets a picture with the numbers drawn on it"
+else
+  echo "  FAIL  a screen the tree cannot describe gets no picture"
+  FAILED=1
+fi
+if grep -q 'Observe.unchangedLine' app/src/main/java/com/freeslide/Runner.java; then
+  echo "  ok    a step that finds the same screen sends one line instead of the whole list"
+else
+  echo "  FAIL  every step re-sends the whole screen"
   FAILED=1
 fi
 

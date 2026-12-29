@@ -439,6 +439,8 @@ public final class Runner implements Runnable {
         current = this;
         running = true;
         Actions.reset();
+        // Which task this is, so an approval given for one task cannot be spent on another.
+        Actions.taskId = chatId + "|" + goal;
         Journal.clear();
         Journal.maxStep = Prefs.maxSteps();
         Journal.setState(Journal.State.RUNNING, "starting");
@@ -790,6 +792,9 @@ public final class Runner implements Runnable {
     /** The strongest thing that appeared on screen during this task, used as evidence in the report. */
     private String lastChange = "";
 
+    /** The last observation the model was given, so a step that changes nothing can say so. */
+    private long lastObsId = -1;
+
     private String observation(long t0) {
         Screen s = Screen.I;
         StringBuilder sb = new StringBuilder();
@@ -800,10 +805,40 @@ public final class Runner implements Runnable {
         if (s != null) sb.append(" | screen ").append(s.screenSize());
         sb.append(" | ").append(secs).append("s into the task\n");
         sb.append(Device.facts(ctx())).append('\n');
+
+        // The reading in hand, or a new one only when the screen really changed. A step that finds the
+        // same screen sends one line instead of the same list again, which is most of what a step costs.
+        Observation obs = s == null ? null : s.observe();
+        boolean unchanged = obs != null && obs.id == lastObsId;
         sb.append("elements:\n");
-        sb.append(s == null ? "(screen control is off: turn on Freeslide screen control in accessibility settings)" : s.dump());
-        // Remember which reading this list is, so a command that uses its numbers can be checked.
+        if (s == null) {
+            sb.append("(screen control is off: turn on Freeslide screen control in accessibility settings)");
+        } else if (obs == null) {
+            sb.append("(the screen could not be read)");
+        } else if (unchanged) {
+            sb.append(Observe.unchangedLine(obs.id, System.currentTimeMillis() - obs.capturedAtMs)).append('\n');
+        } else {
+            sb.append(obs.body);
+        }
+        // Remember which reading this list is, so a command that uses its numbers can be checked against
+        // the list itself and not against a counter that moves whenever anything reads the screen.
         Actions.promptReading = s == null ? 0 : s.reading();
+        Actions.promptFingerprint = s == null ? "" : s.currentFingerprint();
+        if (obs != null) lastObsId = obs.id;
+
+        // A tree that gave too few words to act from is exactly the screen a picture is for: the numbers
+        // are drawn on it, the same numbers as the list, so what it sees and what it presses agree.
+        if (s != null && obs != null && shot == null && Observe.needsPicture(obs.labelled(), obs.elements)) {
+            shot = s.screenshotJpeg(900, 60, true);
+            if (shot != null) {
+                Journal.line("observation #" + obs.id + ": only " + obs.labelled() + " of " + obs.elements
+                        + " elements carry words, so a picture was attached");
+                sb.append("note: only ").append(obs.labelled()).append(" of ").append(obs.elements)
+                        .append(" elements carry words, so a picture of the screen with the same numbers ")
+                        .append("drawn on it is attached\n");
+            }
+        }
+
         if (s != null) {
             String split = s.splitNote();
             if (!split.isEmpty()) sb.append("note: ").append(split).append('\n');
