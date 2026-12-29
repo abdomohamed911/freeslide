@@ -138,3 +138,33 @@ Three things follow, and the app can only do the first two:
   prices in this build. Any other model is refused whenever charges are possible, even with paid on.
 - **The price table is dated.** It was read on 29 December 2026 and carries the 1 January 2027 change for
   3.8 and 3.6 Flash. A later change by Google is not in the build until the table is updated.
+
+## 10. Round 5 limits, stated plainly
+
+- **The privacy filter reads numbers, and only numbers.** It now reads ASCII, Arabic-Indic and Persian
+  digits, which covers a card number or an identity number typed on an Arabic keyboard. It still cannot
+  see a name, an address, a medical result, a password written in words, a message from someone else, or
+  anything the pattern does not describe.
+- **Content visible only in pixels is not detected.** A picture cannot be read by the filter. The rule is
+  a refusal, not an inspection: when the screen text holds a sensitive number, the screenshot and the
+  Live frame are withheld. A screen full of private text with no number in it is still photographed and
+  sent, and a photo that shows a card, a passport or a message inside the image is not seen at all.
+- **Audio is not inspected.** Live voice sends microphone audio to the provider unexamined. A card number
+  read aloud is not detected by anything in this app.
+- **What the filter covers, exactly.** Chat, the plan, the triage line, tool results, the second
+  opinion, the screen text and Live tool results go through `Outbound`. Request ids, auth headers, the
+  API key and usage metadata are not touched, by design. A Live frame and a screenshot are decided by
+  `Outbound.allowImage`.
+- **The billing tier is still a declaration.** Nothing in this round verifies it, and a wrong declaration
+  is still the one thing the app cannot catch.
+- **The conversion leaves copies behind.** `state.json.v1.bak` and `ledger.jsonl.v1.bak` stay in the
+  app's own folder after a migration. They hold old balances and old ledger lines, no keys and no prompt
+  text, and they are the reason an interrupted conversion can be finished. They are not deleted
+  automatically.
+- **The loader and the recovery are tested; the file handling around them is not.** `CreditFiles` is
+  plain Java and tested directly. `CreditStore` (the Android file reads, the copy, the rename) is
+  exercised by `build.sh` only, and by nothing on a device yet.
+- **The key-change session close is proven structurally.** `KeyChange` decides, `Prefs` applies it and
+  calls `Live.closeForPolicyChange`, and `test.sh` checks that both calls exist. No test opens a real
+  socket and watches it close; that belongs to the device round, which has not run.
+- **The device round has still not run.** Every item in DEVICE_TEST_REPORT.md is NOT RUN.

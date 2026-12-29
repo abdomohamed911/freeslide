@@ -98,17 +98,17 @@ public final class Decider {
 
     private static Say call(String base, String key, String model, int step, String goal, String screen, String commands)
             throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("model", model);
-        body.put("stream", false);
-        body.put("max_tokens", 60);
-        JSONArray msgs = new JSONArray();
-        msgs.put(new JSONObject().put("role", "system").put("content", PROMPT));
-        msgs.put(new JSONObject().put("role", "user").put("content",
-                "goal: " + cut(goal, 300)
-                        + "\nscreen: " + cut(screen, 900)
-                        + "\ncommands just run: " + cut(commands, 300)));
-        body.put("messages", msgs);
+        // The second opinion is a model call like every other one, so its payload is built by the same
+        // boundary: the screen it reads is scrubbed on the way out, not at the place it was collected.
+        List<Msg> msgs = new java.util.ArrayList<>();
+        msgs.add(new Msg("system", PROMPT, null));
+        msgs.add(new Msg("user", "goal: " + cut(goal, 300)
+                + "\nscreen: " + cut(screen, 900)
+                + "\ncommands just run: " + cut(commands, 300), null));
+        Outbound.Payload out = Outbound.body(model, msgs, false, 60);
+        if (out.removed > 0) {
+            Journal.line("privacy: scrubbed the second opinion's screen text before sending");
+        }
 
         // The second opinion is a model call like any other, so it reserves before it runs and settles
         // after. It cannot spend credits the balance does not have, and a refusal here just means the
@@ -132,7 +132,7 @@ public final class Decider {
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setRequestProperty("Authorization", "Bearer " + key);
-            byte[] payload = body.toString().getBytes("UTF-8");
+            byte[] payload = out.bytes();
             OutputStream os = conn.getOutputStream();
             os.write(payload);
             os.flush();

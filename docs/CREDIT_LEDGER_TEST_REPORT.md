@@ -152,3 +152,31 @@ unknown paid model uses the highest default.
 7. Decider reserves before it calls.
 8. Only `Credits` does arithmetic on a balance.
 9. `CreditStore` only restores the balance, and does no arithmetic on it.
+
+## 7. Round 5: recovery, the real load, and the money migration
+
+Counts on the committed tree: 29 test files, 622 Java checks, 23 structural checks, 645 assertions, 0
+failures, `test.sh` exit 0.
+
+New files:
+
+| File | Checks | What it proves |
+|---|---|---|
+| `CreditFilesTest` | 54 | The real load: reserve, persist, restart, recover, settle; a duplicate settlement after a recovery moves nothing; a late provider number corrects once; a pending request survives two restarts; a torn final line keeps a reservation or a charge and never zero; a malformed middle line refuses everything; an unreadable snapshot with a readable ledger rebuilds from the ledger; no files is a first install; an old-format pair converts and the converted text is handed back to be written |
+| `MigrateTest` | 35 | 140 cents becomes 1,400,000 micro-dollars; the money inside held and pending entries is converted; the old snapshot is refused before conversion; converting twice changes nothing; a half-converted pair finishes without doubling; a line whose money cannot be read refuses; the word "cents" inside a reason is not the field |
+| `OutboundTest` | 27 | A card number, an identity number and a code never appear in the payload, in ASCII, Arabic-Indic or Persian digits; ordinary numbers survive; every message is scrubbed, not only the last; a quote in the text does not break the body; images and audio are carried next to scrubbed text; a picture is withheld when the screen holds a number |
+| `KeyChangeTest` | 24 | A changed key voids the declaration and closes a session; an unchanged key does neither; spaces are not a change; a change with nothing declared still closes the session; a first key and a cleared key are changes; the same rule for the provider and the endpoint |
+
+Grown: `SnapshotTest` (the format is versioned, an old-format file is refused, held and pending come
+back, and a snapshot that understates what it holds cannot free the difference) and `SensitiveTest`
+(three digit sets, a mixed number read as one number, ordinary Arabic text left alone).
+
+New structural checks (10 new, 23 in total): every file that reaches the model endpoint builds its
+payload through `Outbound`; no other file builds a message list; both picture paths ask
+`Outbound.allowImage`; `CreditStore` asks `CreditFiles` to load and to write the snapshot; the old money
+format is converted before it is read; a file is copied before it is converted; `Prefs` asks `KeyChange`;
+and an open session is closed when a change requires it.
+
+What these tests still do not cover: the Android file reads, the copy and the rename inside
+`CreditStore`; a real socket closing when a key changes; and anything on a device. `DEVICE_TEST_REPORT.md`
+remains NOT RUN.

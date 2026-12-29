@@ -76,9 +76,9 @@ public final class Prefs {
 
     /** Switching provider also moves the model and the key, so a stale one cannot be used by accident. */
     public static void setProvider(String v) {
-        resetTier("the provider changed");
         String from = provider();
         String to = v == null ? PROVIDER_GEMINI : v.trim();
+        applyPolicyChange(KeyChange.forSetting(from, to, "provider"));
         p().edit().putString("provider", to).apply();
         if (to.equals(PROVIDER_OPENROUTER) && !from.equals(PROVIDER_OPENROUTER)) {
             setModel(OR_MODEL);
@@ -104,8 +104,10 @@ public final class Prefs {
     }
 
     public static void setBaseUrl(String v) {
-        resetTier("the endpoint changed");
-        p().edit().putString("base_url", v.trim()).apply();
+        String from = baseUrl();
+        String to = v == null ? "" : v.trim();
+        applyPolicyChange(KeyChange.forSetting(from, to, "endpoint"));
+        p().edit().putString("base_url", to).apply();
     }
 
     public static String model() {
@@ -278,8 +280,9 @@ public final class Prefs {
     }
 
     public static String rotateAiKey() {
-        resetTier("the key changed");
         String k = freshToken();
+        // A rotated key is always a different key, so the declaration it voids goes with it.
+        applyPolicyChange(KeyChange.plan(apiKey(), k, billingTier() != Prices.Tier.UNKNOWN, Live.active));
         p().edit().putString("ai_key", k).apply();
         return k;
     }
@@ -323,13 +326,21 @@ public final class Prefs {
         Live.closeForPolicyChange("the billing tier changed to " + v);
     }
 
-    /** A declaration belongs to one key, one provider and one endpoint. Changing any of them voids it. */
-    private static void resetTier(String why) {
-        if (!"unknown".equals(p().getString("billing_tier", "unknown"))) {
+    /**
+     * Apply a change to the key, the provider or the endpoint.
+     *
+     * A declaration belongs to one key, one provider and one endpoint, so a real change voids it. A
+     * value that did not actually change does nothing at all. Either way, a real change closes an open
+     * voice session immediately, even when there was no declaration left to reset.
+     */
+    private static void applyPolicyChange(KeyChange.Plan plan) {
+        if (plan == null || !plan.changed) return;
+        boolean declared = !"unknown".equals(p().getString("billing_tier", "unknown"));
+        if (plan.resetTier && declared) {
             p().edit().putString("billing_tier", "unknown").apply();
-            Journal.line("billing tier reset to unknown because " + why);
-            Live.closeForPolicyChange(why);
         }
+        Journal.line("billing: " + plan.why + (declared ? "; the declaration went back to unknown" : ""));
+        if (plan.closeLive) Live.closeForPolicyChange(plan.why);
     }
 
     /** How many free credits a day, and the paid budget. His to set; the defaults are the plan's. */
@@ -411,11 +422,20 @@ public final class Prefs {
         return decrypt(p().getString("api_key", null));
     }
 
+    /**
+     * Save the key for the provider in use.
+     *
+     * Saving the same key again changes nothing: the billing declaration stays and no voice session is
+     * closed. Saving a different one voids the declaration and closes an open session at once, because
+     * the declaration was about the old key and the open socket is still using it.
+     */
     public static void setApiKey(String v) {
         String prov = provider();
         String slot = prov.equals(PROVIDER_OPENROUTER) ? "or_key"
                 : prov.equals(PROVIDER_CUSTOM) ? "custom_key" : "api_key";
-        p().edit().putString(slot, encrypt(v == null ? "" : v.trim())).apply();
+        String after = v == null ? "" : v.trim();
+        applyPolicyChange(KeyChange.plan(apiKey(), after, billingTier() != Prices.Tier.UNKNOWN, Live.active));
+        p().edit().putString(slot, encrypt(after)).apply();
     }
 
     /** True when this provider can run voice: the Live API is Google's. */

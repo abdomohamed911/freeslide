@@ -20,17 +20,17 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # The classes under test, chosen so that nothing here needs Android.
-SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java app/src/main/java/com/freeslide/Endpoints.java app/src/main/java/com/freeslide/Snapshot.java"
+SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java app/src/main/java/com/freeslide/Defaults.java app/src/main/java/com/freeslide/Routing.java app/src/main/java/com/freeslide/CreditGate.java app/src/main/java/com/freeslide/Endpoints.java app/src/main/java/com/freeslide/Snapshot.java app/src/main/java/com/freeslide/Outbound.java app/src/main/java/com/freeslide/Migrate.java app/src/main/java/com/freeslide/CreditFiles.java app/src/main/java/com/freeslide/KeyChange.java"
 
 echo "== compiling"
-"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java || {
+"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java test/RoutingTest.java test/DefaultsTest.java test/CreditGateTest.java test/EndpointsTest.java test/SnapshotTest.java test/OutboundTest.java test/MigrateTest.java test/CreditFilesTest.java test/KeyChangeTest.java || {
   echo "compile failed"
   exit 1
 }
 
 echo "== running"
 FAILED=0
-for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest; do
+for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest RoutingTest DefaultsTest CreditGateTest EndpointsTest SnapshotTest OutboundTest MigrateTest CreditFilesTest KeyChangeTest; do
   echo "-- $t"
   if ! "$JAVA" -cp "$OUT" "$t"; then
     FAILED=1
@@ -140,6 +140,73 @@ for f in $(grep -rlE '(spentToday|paidCents|reservedToday|paidReservedCents)[[:s
     *) echo "  FAIL  $f writes a balance field, which only Credits may do"; FAILED=1;;
   esac
 done
+
+echo "== every payload to a model is built by the one scrubbing boundary"
+for f in $(grep -rl '/chat/completions' app/src/main/java); do
+  if grep -q 'Outbound.body(' "$f"; then
+    echo "  ok    $f builds its payload through Outbound"
+  else
+    echo "  FAIL  $f sends a payload that Outbound never built, so its text was never scrubbed"
+    FAILED=1
+  fi
+done
+# A message list in a request body, as opposed to the word "messages" in a command alias.
+MSGS=$(grep -rl 'put("messages"' app/src/main/java | sort | tr '\n' ' ')
+if [ -z "$MSGS" ]; then
+  echo "  ok    no file builds a message list with org.json; Outbound builds the only one"
+else
+  echo "  FAIL  another file builds a request body, so it can bypass the scrub: $MSGS"
+  FAILED=1
+fi
+if grep -q 'Outbound.allowImage' app/src/main/java/com/freeslide/Runner.java \
+   && grep -q 'Outbound.allowImage' app/src/main/java/com/freeslide/Live.java; then
+  echo "  ok    the screenshot and the Live frame are both decided by Outbound.allowImage"
+else
+  echo "  FAIL  a picture path decides for itself whether the screen is sensitive"
+  FAILED=1
+fi
+
+echo "== the loader and the migration are the ones the phone runs"
+if grep -q 'CreditFiles.load(' app/src/main/java/com/freeslide/CreditStore.java; then
+  echo "  ok    CreditStore asks CreditFiles, which is the code the tests exercise"
+else
+  echo "  FAIL  CreditStore reads the files itself, so the tests do not cover the real load"
+  FAILED=1
+fi
+if grep -q 'CreditFiles.snapshot(' app/src/main/java/com/freeslide/CreditStore.java; then
+  echo "  ok    the snapshot the tests read back is the one the phone writes"
+else
+  echo "  FAIL  CreditStore writes its own snapshot format, so the round trip is untested"
+  FAILED=1
+fi
+if grep -q 'Migrate.snapshot(' app/src/main/java/com/freeslide/CreditFiles.java \
+   && grep -q 'Migrate.ledger(' app/src/main/java/com/freeslide/CreditFiles.java; then
+  echo "  ok    the old money format is converted before it is read"
+else
+  echo "  FAIL  nothing converts an old money format"
+  FAILED=1
+fi
+if grep -q 'v1.bak' app/src/main/java/com/freeslide/CreditStore.java; then
+  echo "  ok    a file is copied before it is converted"
+else
+  echo "  FAIL  a conversion would overwrite the only copy"
+  FAILED=1
+fi
+
+echo "== a saved key only voids the declaration when it really changed"
+if grep -q 'KeyChange.plan(' app/src/main/java/com/freeslide/Prefs.java \
+   && grep -q 'KeyChange.forSetting(' app/src/main/java/com/freeslide/Prefs.java; then
+  echo "  ok    Prefs asks KeyChange what a key, provider or endpoint change does"
+else
+  echo "  FAIL  Prefs decides for itself, so an unchanged key can void a declaration"
+  FAILED=1
+fi
+if grep -q 'Live.active' app/src/main/java/com/freeslide/Prefs.java; then
+  echo "  ok    an open voice session is closed when the change requires it"
+else
+  echo "  FAIL  nothing closes an open session when the key changes"
+  FAILED=1
+fi
 
 if [ "$FAILED" = "1" ]; then
   echo

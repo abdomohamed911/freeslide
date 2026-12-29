@@ -533,42 +533,6 @@ public final class Model {
         return true;
     }
 
-    private static JSONObject body(String model, List<Msg> msgs, boolean stream) throws Exception {
-        JSONObject body = new JSONObject();
-        body.put("model", model);
-        body.put("stream", stream);
-        if (stream) {
-            // Without this an OpenAI-compatible stream never reports usage, and every request would
-            // stay an estimate. Asking for it is the only way to settle a stream at a real number.
-            body.put("stream_options", new JSONObject().put("include_usage", true));
-        }
-        JSONArray arr = new JSONArray();
-        for (Msg m : msgs) {
-            JSONObject o = new JSONObject();
-            o.put("role", m.role);
-            if (m.audio != null && m.audio.length > 0) {
-                JSONArray parts = new JSONArray();
-                parts.put(new JSONObject().put("type", "text").put("text", m.text));
-                String ab64 = android.util.Base64.encodeToString(m.audio, android.util.Base64.NO_WRAP);
-                parts.put(new JSONObject().put("type", "input_audio")
-                        .put("input_audio", new JSONObject().put("data", ab64).put("format", "wav")));
-                o.put("content", parts);
-            } else if (m.image != null && m.image.length > 0) {
-                JSONArray parts = new JSONArray();
-                parts.put(new JSONObject().put("type", "text").put("text", m.text));
-                String b64 = android.util.Base64.encodeToString(m.image, android.util.Base64.NO_WRAP);
-                parts.put(new JSONObject().put("type", "image_url")
-                        .put("image_url", new JSONObject().put("url", "data:image/jpeg;base64," + b64)));
-                o.put("content", parts);
-            } else {
-                o.put("content", m.text);
-            }
-            arr.put(o);
-        }
-        body.put("messages", arr);
-        return body;
-    }
-
     /**
      * How many tokens the provider says the request used, in either shape: OpenAI's `usage` with
      * prompt and completion counts, or Gemini's `usageMetadata.totalTokenCount`. 0 means it did not
@@ -599,7 +563,13 @@ public final class Model {
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setRequestProperty("Authorization", "Bearer " + Prefs.apiKey());
             conn.setRequestProperty("Accept", stream ? "text/event-stream" : "application/json");
-            byte[] payload = body(model, msgs, stream).toString().getBytes("UTF-8");
+            // Every payload leaves through Outbound, which is the one place text is scrubbed and the
+            // one place the bytes are built, so no path can send something the filter never saw.
+            Outbound.Payload out = Outbound.body(model, msgs, stream, 0);
+            if (out.removed > 0) {
+                Journal.line("privacy: scrubbed " + out.removed + " message(s) before sending");
+            }
+            byte[] payload = out.bytes();
             OutputStream os = conn.getOutputStream();
             os.write(payload);
             os.flush();

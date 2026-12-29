@@ -609,7 +609,11 @@ public final class Live {
                 if (s != null) {
                     // Cut by element count, with a line saying what was left out, instead of cutting the
                     // text at 1,800 characters and leaving the model numbers it cannot see.
-                    screen = Sensitive.scrub(s.dumpForVoice(60));
+                    int[] removed = new int[1];
+                    screen = Outbound.text(s.dumpForVoice(60), removed);
+                    if (removed[0] > 0) {
+                        Journal.line("privacy: removed sensitive numbers from the screen before sending");
+                    }
                 }
             } catch (Throwable ignored) {
             }
@@ -621,10 +625,17 @@ public final class Live {
     /** One function response, on its own, so one slow or broken call cannot swallow the others. */
     private static void sendToolResponse(String id, String name, String body) {
         try {
+            // A tool result is model input like any other, so it goes through the same boundary: what a
+            // tool read off the phone is scrubbed before the model sees it.
+            int[] removed = new int[1];
+            String clean = Outbound.text(body == null ? "" : body, removed);
+            if (removed[0] > 0) {
+                Journal.line("privacy: removed sensitive numbers from a Live tool result before sending");
+            }
             JSONObject resp = new JSONObject();
             resp.put("id", id);
             resp.put("name", name);
-            resp.put("response", new JSONObject().put("result", body == null ? "" : body));
+            resp.put("response", new JSONObject().put("result", clean));
             JSONObject msg = new JSONObject();
             msg.put("toolResponse", new JSONObject().put("functionResponses", new JSONArray().put(resp)));
             Ws w = ws;
@@ -833,7 +844,7 @@ public final class Live {
                 Screen s = Screen.I;
                 if (s != null && ready) {
                     byte[] jpg = s.screenshotJpeg(480, 45, false);
-                    if (jpg != null && jpg.length > 0 && Sensitive.hasSensitive(s.dumpForVoice(40))) {
+                    if (jpg != null && jpg.length > 0 && !Outbound.allowImage(s.dumpForVoice(40))) {
                         // The frame would carry a card number or a code off the phone; it is not sent.
                         Journal.line("privacy: a Live frame was withheld because the screen holds a sensitive number");
                         jpg = null;

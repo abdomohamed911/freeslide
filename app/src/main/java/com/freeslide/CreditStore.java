@@ -2,14 +2,10 @@ package com.freeslide;
 
 import android.content.Context;
 
-import org.json.JSONObject;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.List;
 
 /**
  * Where the credit ledger and its balance live on the phone.
@@ -18,6 +14,11 @@ import java.util.List;
  * snapshot of the balance. The ledger is the truth; the snapshot is what a screen can read without
  * parsing the file. Both are written on every change, the snapshot through a temp file and a rename, so
  * a crash leaves the old file or the new one and never half of each.
+ *
+ * The reading, the conversion of an older money format and the decision to refuse are all in
+ * {@link CreditFiles}, which is plain Java and therefore tested directly. This class only touches the
+ * files: it reads them, asks, and writes what it is told to write, keeping a copy of an older file
+ * before it is converted.
  *
  * Nothing else in the app writes these files, and nothing in them can be set from a tool.
  */
@@ -32,33 +33,21 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
     private final File dir;
     private final File ledgerFile;
     private final File stateFile;
-    private final File tempFile;
 
     private CreditStore(Context c) {
         dir = new File(c.getFilesDir(), "credits");
         ledgerFile = new File(dir, "ledger.jsonl");
         stateFile = new File(dir, "state.json");
-        tempFile = new File(dir, "state.json.tmp");
     }
 
     /** Load once, recover anything a crash left open, and keep the one instance. */
     public static synchronized Credits init(Context c) {
         if (credits != null) return credits;
         I = new CreditStore(c);
-        boolean ledgerThere = I.ledgerFile.exists();
-        boolean snapshotThere = I.stateFile.exists();
         Credits.State st = I.load();
-        if (!CreditGate.canRun(true, ledgerThere, snapshotThere, st != null, st != null && !I.rebuiltFromLedger)) {
-            // Nothing readable and files that should have been: refuse rather than start fresh.
-            broken = true;
-            Journal.line("credits: the ledger and the snapshot could not be read, so no request will run");
-            return null;
-        }
         if (st == null) {
-            // The files are there and neither the snapshot nor the ledger could be read. There is no
-            // honest balance to run on, so there is no balance at all until the files are readable.
+            // Nothing readable, or a file that could not be converted: refuse rather than start fresh.
             broken = true;
-            Journal.line("credits: the ledger and the snapshot could not be read, so no request will run");
             return null;
         }
         credits = new Credits(st, I, I);
@@ -115,83 +104,73 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
     /** The balance, written whole, through a temp file and a rename. */
     private synchronized void save(Credits.State s) {
         try {
-            if (!dir.exists()) dir.mkdirs();
-            JSONObject o = new JSONObject();
-            o.put("day", s.dayKey);
-            o.put("spent", s.spentToday);
-            o.put("reserved", s.reservedToday);
-            o.put("month", s.monthKey);
-            o.put("paid", s.paidMicroUsd);
-            o.put("paidReserved", s.paidReservedMicroUsd);
-            o.put("seen", s.lastSeenMs);
-            o.put("allowance", s.allowance);
-            o.put("paidOn", s.paidEnabled);
-            o.put("cap", s.capCents);
-            // Requests that were running when the app stopped: without these a killed request would be
-            // forgotten instead of settled at its estimate.
-            org.json.JSONArray held = new org.json.JSONArray();
-            if (s.held != null) for (String h : s.held) held.put(h);
-            o.put("held", held);
-            org.json.JSONArray pend = new org.json.JSONArray();
-            if (s.pending != null) for (String h : s.pending) pend.put(h);
-            o.put("pending", pend);
-            // The last line is a sentinel. A file that does not end with it was cut off mid-write and
-            // is not trusted: the balance is rebuilt from the ledger instead.
-            String body = o.toString() + "\n#end\n";
-            try (FileOutputStream out = new FileOutputStream(tempFile, false)) {
-                out.write(body.getBytes(StandardCharsets.UTF_8));
-                out.flush();
-                out.getFD().sync();
-            }
-            if (!tempFile.renameTo(stateFile)) {
-                // A rename that fails is still better handled by copying than by losing the balance.
-                try (RandomAccessFile r = new RandomAccessFile(tempFile, "r")) {
-                    byte[] b = new byte[(int) r.length()];
-                    r.readFully(b);
-                    try (FileOutputStream out = new FileOutputStream(stateFile, false)) {
-                        out.write(b);
-                        out.flush();
-                    }
-                }
-                tempFile.delete();
-            }
+            writeWhole(stateFile, CreditFiles.snapshot(s));
         } catch (Throwable t) {
             Journal.line("credits: the balance could not be saved: " + t.getClass().getSimpleName());
         }
     }
 
+    /** One file, written through the temp file and renamed, so a crash leaves one version or the other. */
+    private void writeWhole(File target, String body) throws Exception {
+        if (!dir.exists()) dir.mkdirs();
+        File tmp = new File(dir, target.getName() + ".tmp");
+        try (FileOutputStream out = new FileOutputStream(tmp, false)) {
+            out.write(body.getBytes(StandardCharsets.UTF_8));
+            out.flush();
+            out.getFD().sync();
+        }
+        if (!tmp.renameTo(target)) {
+            // A rename that fails is still better handled by copying than by losing the balance.
+            try (RandomAccessFile r = new RandomAccessFile(tmp, "r")) {
+                byte[] b = new byte[(int) r.length()];
+                r.readFully(b);
+                try (FileOutputStream out = new FileOutputStream(target, false)) {
+                    out.write(b);
+                    out.flush();
+                }
+            }
+            tmp.delete();
+        }
+    }
+
+    private static String read(File f) {
+        try {
+            if (!f.exists()) return "";
+            try (RandomAccessFile r = new RandomAccessFile(f, "r")) {
+                byte[] b = new byte[(int) r.length()];
+                r.readFully(b);
+                return new String(b, StandardCharsets.UTF_8);
+            }
+        } catch (Throwable t) {
+            Journal.line("credits: " + f.getName() + " could not be read: " + t.getClass().getSimpleName());
+            return "";
+        }
+    }
+
+    /**
+     * Read both files and decide what the balance is.
+     *
+     * A file in the old money format is copied first, then converted in place. If the copy or the
+     * conversion fails, nothing is written and no request runs: the original stays where it is.
+     */
     private Credits.State load() {
         try {
             boolean ledgerThere = ledgerFile.exists();
             boolean snapshotThere = stateFile.exists();
-            String text = "";
-            if (snapshotThere) {
-                try (RandomAccessFile r = new RandomAccessFile(stateFile, "r")) {
-                    byte[] b = new byte[(int) r.length()];
-                    r.readFully(b);
-                    text = new String(b, StandardCharsets.UTF_8);
-                }
-            }
-            Credits.State parsed = Snapshot.parse(text);
-            if (parsed != null) {
-                parsed.allowance = Prefs.creditAllowance();
-                parsed.paidEnabled = Prefs.paidEnabled();
-                parsed.capCents = Prefs.paidCapCents();
-                return parsed;
-            }
-            Credits.State rebuilt = rebuildFromLedger(snapshotThere
-                    ? "the snapshot was not usable" : "there was no snapshot");
-            if (rebuilt != null) return rebuilt;
-            if (!CreditGate.canRun(true, ledgerThere, snapshotThere, false, false)) {
-                Journal.line("credits: neither the snapshot nor the ledger could be read");
+            CreditFiles.Loaded r = CreditFiles.load(read(stateFile), snapshotThere, read(ledgerFile), ledgerThere);
+            if (r.kind == CreditFiles.Kind.REFUSED) {
+                Journal.line("credits: " + r.why + ", so no request will run");
                 return null;
             }
-            Journal.line("credits: a genuine first install, starting an empty balance");
-            Credits.State fresh = new Credits.State();
-            fresh.allowance = Prefs.creditAllowance();
-            fresh.paidEnabled = Prefs.paidEnabled();
-            fresh.capCents = Prefs.paidCapCents();
-            return fresh;
+            rebuiltFromLedger = r.kind == CreditFiles.Kind.LEDGER;
+            if (r.snapshotOut != null) {
+                if (!migrateFile(stateFile, r.snapshotOut)) return null;
+            }
+            if (r.ledgerOut != null) {
+                if (!migrateFile(ledgerFile, r.ledgerOut)) return null;
+            }
+            if (!r.why.isEmpty()) Journal.line("credits: " + r.why);
+            return r.state;
         } catch (Throwable t) {
             Journal.line("credits: the balance could not be read: " + t.getClass().getSimpleName());
             return null;
@@ -199,34 +178,37 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
     }
 
     /**
-     * The balance, recomputed from the append-only ledger.
+     * Keep a copy of the file as it was, then replace it with the converted text.
      *
-     * This is the only way a lost or torn snapshot is handled: never a guess, never a fresh allowance,
-     * and never a second copy of a transaction, because the replay takes each line once.
+     * The copy is what makes an interrupted migration recoverable: it is written first and never
+     * overwritten, and the new text goes in through a rename, so the file is always one version or the
+     * other. A failure at any point leaves the original readable and refuses the request.
      */
-    private Credits.State rebuildFromLedger(String why) {
+    private boolean migrateFile(File f, String converted) {
         try {
-            if (!ledgerFile.exists()) return null;
-            List<String> lines = new ArrayList<>();
-            try (RandomAccessFile r = new RandomAccessFile(ledgerFile, "r")) {
-                byte[] b = new byte[(int) r.length()];
-                r.readFully(b);
-                for (String l : new String(b, StandardCharsets.UTF_8).split("\n")) {
-                    if (!l.trim().isEmpty()) lines.add(l);
+            if (!dir.exists()) dir.mkdirs();
+            File backup = new File(dir, f.getName() + ".v1.bak");
+            if (!backup.exists()) {
+                String old = read(f);
+                if (old.isEmpty()) {
+                    Journal.line("credits: " + f.getName() + " could not be copied before converting it,"
+                            + " so nothing was converted");
+                    return false;
+                }
+                try (FileOutputStream out = new FileOutputStream(backup, false)) {
+                    out.write(old.getBytes(StandardCharsets.UTF_8));
+                    out.flush();
+                    out.getFD().sync();
                 }
             }
-            if (lines.isEmpty()) return null;
-            Credits.State st = Credits.replay(lines);
-            rebuiltFromLedger = true;
-            st.allowance = Prefs.creditAllowance();
-            st.paidEnabled = Prefs.paidEnabled();
-            st.capCents = Prefs.paidCapCents();
-            Journal.line("credits: " + why + ", so the balance was rebuilt from " + lines.size()
-                    + " ledger line(s): " + st.spentToday + " spent today");
-            return st;
+            writeWhole(f, converted);
+            Journal.line("credits: " + f.getName() + " was converted to the current format;"
+                    + " the copy before it is " + backup.getName());
+            return true;
         } catch (Throwable t) {
-            Journal.line("credits: the ledger could not be replayed: " + t.getClass().getSimpleName());
-            return null;
+            Journal.line("credits: " + f.getName() + " could not be converted ("
+                    + t.getClass().getSimpleName() + "), so no request will run");
+            return false;
         }
     }
 

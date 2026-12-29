@@ -536,12 +536,13 @@ public final class Runner implements Runnable {
                 // identity number or a one-time code, and the picture is not sent at all when the screen
                 // holds one of those. A filter, not a guarantee: see KNOWN_LIMITATIONS.md.
                 String seen = Convo.observation(goal, observation(t0));
-                String clean = Sensitive.scrub(seen);
-                if (!clean.equals(seen)) {
+                int[] removed = new int[1];
+                String clean = Outbound.text(seen, removed);
+                if (removed[0] > 0) {
                     Journal.line("privacy: removed sensitive numbers from the screen text before sending");
                 }
                 byte[] picture = shot;
-                if (picture != null && Sensitive.hasSensitive(seen)) {
+                if (picture != null && !Outbound.allowImage(seen)) {
                     Journal.line("privacy: the screenshot was not sent because the screen holds a sensitive number");
                     picture = null;
                 }

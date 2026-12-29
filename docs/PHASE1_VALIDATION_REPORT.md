@@ -3,7 +3,10 @@
 Phase 1 is the credit ledger. This report says what was validated, how, and what the result was. It is
 the code half only: the device half is in DEVICE_TEST_REPORT.md and has not run yet.
 
-Source: `abdomohamed911/freeslide` main at 3956a18 (Phase 1 landed at b672171, validation on top).
+Source: `abdomohamed911/freeslide` main. Round 5 is on top of 3bec9fa.
+Round 5 build: `build.sh` exit 0, `build/freeslide-1.41.0-debug.apk`, 206,556 bytes,
+sha256 3508114dd0403267e550c1ef4df6ecda096d689d012505894d4968b433b03347.
+Round 1 source: main at 3956a18 (Phase 1 landed at b672171, validation on top).
 Build: `build.sh` green, `build/freeslide-1.41.0-debug.apk`, 194,268 bytes, exit 0.
 No release was made, no Phase 2 work started, and no existing test was changed or removed.
 
@@ -157,3 +160,75 @@ Switzerland and the UK; and a project with billing linked is a Paid Service even
 shows a free tier. `Sensitive.scrub` removes card numbers, Egyptian identity numbers and one-time codes
 from the screen text before it is sent, and a screenshot or a Live frame is withheld entirely when the
 screen holds one of those. Tested in `SensitiveTest`.
+
+## 9. Round 5: recovery, key policy, wider privacy, the real load, the money migration
+
+Seven items, all of them code and tests. No Phase 2, no device validation, no rewrite, and no existing
+test deleted or weakened: two fixtures were moved to the new file format because the format is what
+changed, and both keep the assertion they always made.
+
+**1. A restart restores what was reserved, not only what was spent.** This was a real bug, and the
+report before this one did not catch it. The snapshot wrote `held` and `pending` and `Snapshot.parse`
+threw both away, so after a restart the balance said 40 credits were reserved and nothing was holding
+them: the reservation could not be settled, the money it had set aside stayed set aside for ever, and a
+pending request could no longer be corrected. `Snapshot.parse` now reads both lists, `Credits` rebuilds
+its open reservations and its pending set from them, and the reservations win when they disagree with
+the saved totals, because a snapshot that understates what it holds would free credits it has already
+promised. Tested end to end: reserve, persist, restart, recover, settle. A duplicate settlement after a
+recovery moves nothing, and a late provider number corrects a recovered request exactly once.
+
+**2. A saved key only voids the declaration when it really changed.** `setApiKey` used to reset the tier
+and close a call unconditionally, so saving the settings screen with the same key threw away a
+declaration the owner had made. `KeyChange` is now a plain function that says what a change does: an
+unchanged key (after trimming) does nothing at all, and a changed key voids the declaration and closes
+an open voice session at once, even when no declaration was left to void, because the open socket is
+still authenticated with the old key. The same rule now covers the provider and the endpoint, which had
+the same defect. Tested for a changed key, an unchanged key, a key that differs only by spaces, a first
+key, a cleared key, and the provider and endpoint cases.
+
+**3. Privacy, wider and in one place.** The scrubber now reads three digit sets: ASCII, Arabic-Indic
+(U+0660-U+0669) and Persian (U+06F0-U+06F9), and reads a mixed number as one number. The enforcement
+point is new: `Outbound` is the only thing that turns messages into the bytes that are sent, and both
+`Model` and `Decider` build their bodies through it. That closes the gaps the previous round left open:
+the chat history, the plan prompt, the triage prompt, tool results and the second opinion were going out
+unscrubbed, because the scrub happened where the screen text was collected rather than where the payload
+leaves. Screenshots and Live frames are decided by `Outbound.allowImage`, and a Live tool result is
+scrubbed before it is sent back to the model. The tests assert the property directly: the sensitive value
+is not in the payload `Outbound` builds, which is the payload the app sends. Structural checks in
+`test.sh` fail the build if a file that reaches the model endpoint does not build its payload through
+`Outbound`, or if any other file builds a message list.
+
+What this cannot do is unchanged and now written down in KNOWN_LIMITATIONS.md: it finds numbers. It
+cannot see a name, an address, a medical result, a password in words, a photograph of a document, or
+anything visible only in pixels, and audio is not inspected at all.
+
+**4. The load and the recovery that are tested are the ones the phone runs.** The reading, the replay,
+the conversion and the refusal decision moved out of `CreditStore` (which needs Android) into
+`CreditFiles`, as plain Java. `CreditStore` now only touches files: it reads them, asks `CreditFiles`,
+keeps a copy of anything it is about to convert, and writes what it is told. The tests drive
+`CreditFiles.load`, not a helper beside it, and the snapshot the tests read back is the one the phone
+writes. Invalid ledger history refuses every request, with the line number in the journal. A torn final
+line is handled conservatively: if it names a reservation, the reservation is kept and recovered at its
+estimate, marked unconfirmed; if it names a charge, the charge is counted and marked pending; if it
+repeats a request the readable part of the ledger already recorded, it is not counted a second time.
+Nothing in that path ever turns a charge into zero.
+
+**5. The money unit change is a migration, not a break.** The persisted format is versioned: format 2
+says `"v":2` and keeps money in `paidMicro` and `microUsd`. Format 1 kept cents in `paid` and `cents`,
+and it is converted on the first load, not read. One cent is 10,000 micro-dollars, so every old value is
+multiplied once, including the money inside the reservations and the pending list. The converted files
+are written only after a copy of the original is on disk (`state.json.v1.bak`, `ledger.jsonl.v1.bak`),
+and the new text goes in through a rename, so a crash leaves one complete version or the other. If the
+copy or the conversion fails, nothing is written and every request is refused, which keeps the
+originals. The conversion is idempotent twice over: a format-2 snapshot says so, and a converted ledger
+line has no `cents` field left. An interrupted migration finishes on the next start without doubling
+anything, and a line whose money field cannot be read refuses the ledger rather than converting a charge
+to zero.
+
+**6. Validation.** `test.sh` exit 0, `TESTS PASSED`: 29 test files, 622 Java checks, 23 structural
+checks, 645 assertions, 0 failures. `build.sh` exit 0, APK 206,556 bytes, sha256 above. New test files:
+`OutboundTest`, `MigrateTest`, `CreditFilesTest`, `KeyChangeTest`. `SnapshotTest` and `SensitiveTest`
+grew; no assertion was removed from either.
+
+**7. What is still not run.** The device round. Every item in DEVICE_TEST_REPORT.md is NOT RUN, and the
+key-change session close is proven by the code path and a structural check, not by a call on a phone.

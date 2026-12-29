@@ -280,6 +280,12 @@ public final class Credits {
     public synchronized Result settle(String id, int actualCredits, long actualMicroUsd, String source) {
         if (id == null || id.trim().isEmpty()) return Result.BAD_ID;
         tick();
+        if (pending.contains(id)) {
+            // It was settled at its estimate when the app came back, and the provider's number has
+            // turned up now. The difference is applied once, through resolve(), so a late number
+            // corrects the balance instead of being lost and instead of charging it twice.
+            return resolve(id, actualCredits, actualMicroUsd, source);
+        }
         if (done.contains(id)) {
             note = "request " + id + " was already settled, so the second settlement was refused";
             ledger.append(line("settle_refused", id, "", actualCredits, actualMicroUsd, "local", note));
@@ -352,6 +358,10 @@ public final class Credits {
      * move the balance twice.
      */
     public synchronized Result resolve(String id, int actualCredits, int actualMicroUsd, String source) {
+        return resolve(id, actualCredits, (long) actualMicroUsd, source);
+    }
+
+    public synchronized Result resolve(String id, int actualCredits, long actualMicroUsd, String source) {
         if (id == null || id.trim().isEmpty()) return Result.BAD_ID;
         tick();
         if (!pending.contains(id)) {
@@ -362,7 +372,7 @@ public final class Credits {
         int was = settledCredits.containsKey(id) ? settledCredits.get(id) : 0;
         long wasMicro = settledMicroUsd.containsKey(id) ? settledMicroUsd.get(id) : 0L;
         int delta = Math.max(0, actualCredits) - was;
-        long deltaMicro = Math.max(0, actualMicroUsd) - wasMicro;
+        long deltaMicro = Math.max(0L, actualMicroUsd) - wasMicro;
         s.spentToday += delta;
         s.paidMicroUsd += deltaMicro;
         settledCredits.put(id, Math.max(0, actualCredits));
@@ -421,6 +431,37 @@ public final class Credits {
             ledger.append(line("recovered", id, r.model, r.credits, r.microUsd, "unconfirmed", note, 0, "pending", id));
         }
         return stale.size();
+    }
+
+    /**
+     * Keep a reservation whose ledger line was cut off mid-write.
+     *
+     * The request may have run, so the reservation is kept and the money it set aside stays set
+     * aside; recovery settles it at its estimate and marks it unconfirmed. Never zero.
+     */
+    public static void keepUnconfirmed(State s, String id, String model, int credits, long microUsd, long atMs) {
+        if (s == null || id == null || id.isEmpty()) return;
+        s.held.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+        s.held.add(id + "|" + (model == null ? "" : model) + "|" + "|" + Math.max(0, credits) + "|"
+                + Math.max(0L, microUsd) + "|" + atMs);
+        s.reservedToday += Math.max(0, credits);
+        s.paidReservedMicroUsd += Math.max(0L, microUsd);
+    }
+
+    /**
+     * Keep a charge whose ledger line was cut off mid-write.
+     *
+     * It is counted, because a charge that may have happened must not become zero, and it is marked
+     * pending, because no provider number has been seen for it.
+     */
+    public static void keepCharge(State s, String id, int credits, long microUsd) {
+        if (s == null) return;
+        s.spentToday += Math.max(0, credits);
+        s.paidMicroUsd += Math.max(0L, microUsd);
+        if (id != null && !id.isEmpty()) {
+            s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+            s.pending.add(id + "|" + Math.max(0, credits) + "|" + Math.max(0L, microUsd));
+        }
     }
 
     /** Settings the owner chose, applied at load without writing a line for it. */

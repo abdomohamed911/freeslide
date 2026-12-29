@@ -15,13 +15,38 @@ public final class Sensitive {
     private Sensitive() {
     }
 
-    /** The digits in the text, with the spaces and dashes people write between them removed. */
+    /**
+     * The value of a digit in any of the three sets a phone in this part of the world writes with:
+     * ASCII 0-9, Arabic-Indic U+0660-U+0669 and Persian U+06F0-U+06F9. -1 for anything else.
+     *
+     * The Arabic-Indic set is what an Arabic keyboard produces, so a card number copied from a page or
+     * typed on the phone is often written with it. A filter that only knows ASCII sees nothing.
+     */
+    static int digit(char c) {
+        if (c >= '0' && c <= '9') return c - '0';
+        if (c >= '\u0660' && c <= '\u0669') return c - '\u0660';
+        if (c >= '\u06f0' && c <= '\u06f9') return c - '\u06f0';
+        return -1;
+    }
+
+    /** The same reading, for the tests: the digit string this text is, in ASCII. */
+    public static String digitsForTest(String text) {
+        return digits(text);
+    }
+
+    /** True for any digit in any of the three sets. */
+    static boolean isDigit(char c) {
+        return digit(c) >= 0;
+    }
+
+    /** The digits in the text, in ASCII, with the spaces and dashes people write between them removed. */
     static String digits(String text) {
         if (text == null) return "";
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
-            if (c >= '0' && c <= '9') sb.append(c);
+            int d = digit(c);
+            if (d >= 0) sb.append((char) ('0' + d));
             else if (c == ' ' || c == '-' || c == '.' || c == '\u00a0') continue;
             else return "";
         }
@@ -83,7 +108,7 @@ public final class Sensitive {
         StringBuilder run = new StringBuilder();
         for (int i = 0; i <= text.length(); i++) {
             char c = i < text.length() ? text.charAt(i) : ' ';
-            boolean numeric = (c >= '0' && c <= '9') || ((c == ' ' || c == '-' || c == '.') && run.length() > 0);
+            boolean numeric = isDigit(c) || ((c == ' ' || c == '-' || c == '.') && run.length() > 0);
             if (numeric && i < text.length()) {
                 run.append(c);
                 continue;
