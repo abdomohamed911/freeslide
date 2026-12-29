@@ -46,7 +46,7 @@ public class PolicyTest {
         check("install must be asked", Policy.mustAsk(Policy.Act.INSTALL));
         check("an ordinary press is not asked", !Policy.mustAsk(Policy.Act.OTHER));
         check("the card says what will happen", Policy.why(Policy.Act.SEND, "OK").contains("sends something"));
-        check("the memory name is one per kind", "payment".equals(Policy.category(Policy.Act.PAY)));
+        check("the memory name is one per kind", "money".equals(Policy.category(Policy.Act.PAY)));
 
         System.out.println();
         if (failed > 0) {

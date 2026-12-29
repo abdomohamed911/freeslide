@@ -679,13 +679,19 @@ public class Screen extends AccessibilityService {
         if (n == null) return "there is no element #" + id + ", read the screen again";
         Rect r = box(n);
         if (r == null || r.width() <= 0 || r.height() <= 0) return "element #" + id + " has no area on screen";
+        // The ring first: a press by node action never goes through a gesture, so without this the
+        // pointer only appeared for the presses that fell back to tapping.
+        try {
+            Overlay.showPointer(this, r.centerX(), r.centerY());
+        } catch (Throwable ignored) {
+        }
         if (!hold) {
-            AccessibilityNodeInfo t = n;
+            AccessibilityNodeInfo n2 = n;
             int guard = 0;
-            while (t != null && !isClickable(t) && guard++ < 6) {
-                t = parentOf(t);
+            while (n2 != null && !isClickable(n2) && guard++ < 6) {
+                n2 = parentOf(n2);
             }
-            if (t != null && isClickable(t) && action(t, AccessibilityNodeInfo.ACTION_CLICK)) return "pressed";
+            if (n2 != null && isClickable(n2) && action(n2, AccessibilityNodeInfo.ACTION_CLICK)) return "pressed";
             if (tap(r.centerX(), r.centerY())) return "pressed (by tapping its middle)";
             return "could not press #" + id;
         }

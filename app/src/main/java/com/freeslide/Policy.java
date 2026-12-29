@@ -108,12 +108,14 @@ public final class Policy {
 
     /** The name the approval memory uses, so one yes covers this kind of action for the session. */
     public static String category(Act a) {
+        // The same names the safety gate uses, so one yes covers the action whichever of the two rules
+        // asked for it. Two names for the same thing meant the owner was asked twice in a row.
         switch (a) {
-            case SEND: return "message";
-            case PAY: return "payment";
-            case DELETE: return "delete";
-            case INSTALL: return "install";
-            case PERMISSION: return "permission";
+            case SEND: return "sending something";
+            case PAY: return "money";
+            case DELETE: return "uninstall or erase";
+            case INSTALL: return "installing or permissions";
+            case PERMISSION: return "a security setting";
             default: return "other";
         }
     }
