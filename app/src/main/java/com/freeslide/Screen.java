@@ -52,6 +52,8 @@ public class Screen extends AccessibilityService {
     private final List<AccessibilityNodeInfo> nodes = new ArrayList<>();
     /** Which pane each of those nodes was in, so its line can be rebuilt after the order changes. */
     private final List<String> nodePanes = new ArrayList<>();
+    /** Which reading of the screen the element numbers in nodes belong to. */
+    private final Generation readings = new Generation();
     private final List<String> labels = new ArrayList<>();
 
     private static final int MAX_ELEMENTS = 120;
@@ -475,6 +477,7 @@ public class Screen extends AccessibilityService {
         readSeq++;
         nodes.clear();
         nodePanes.clear();
+        readings.next();
         labels.clear();
         AccessibilityNodeInfo root;
         try {
@@ -584,6 +587,16 @@ public class Screen extends AccessibilityService {
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    /** The reading the current element numbers belong to. */
+    public long reading() {
+        return readings.current();
+    }
+
+    /** True when the numbers the caller was given are from an older reading of this screen. */
+    public boolean readingIsStale(long given) {
+        return readings.missing(given) || readings.stale(given);
     }
 
     public synchronized int elementCount() {

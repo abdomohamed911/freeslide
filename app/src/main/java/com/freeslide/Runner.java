@@ -785,6 +785,8 @@ public final class Runner implements Runnable {
         sb.append(Device.facts(ctx())).append('\n');
         sb.append("elements:\n");
         sb.append(s == null ? "(screen control is off: turn on Freeslide screen control in accessibility settings)" : s.dump());
+        // Remember which reading this list is, so a command that uses its numbers can be checked.
+        Actions.promptReading = s == null ? 0 : s.reading();
         if (s != null) {
             String split = s.splitNote();
             if (!split.isEmpty()) sb.append("note: ").append(split).append('\n');

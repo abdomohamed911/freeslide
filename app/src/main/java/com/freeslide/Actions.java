@@ -55,6 +55,8 @@ public final class Actions {
 
     private static final Set<String> allowed = new HashSet<>();
     private static final Set<String> approvedCategories = new HashSet<>();
+    /** Which reading of the screen the list the model is working from belongs to. */
+    static volatile long promptReading = 0;
     private static boolean firstApp = true;
 
     private static final Pattern SENDS = Pattern.compile(
@@ -114,6 +116,12 @@ public final class Actions {
         if (firstApp) {
             firstApp = false;
             if (!pkg.isEmpty()) allowed.add(pkg);
+        }
+        // A number only means what it meant on the reading of the screen it came from. If the screen
+        // has been read again since, the number may point at something else now.
+        if (id > 0 && svc.readingIsStale(promptReading)) {
+            return "hard:the screen was read again since that list (it was reading " + promptReading
+                    + ", the screen is reading " + svc.reading() + "), so use the new numbers";
         }
         if ("type".equals(cmd) && svc.isPasswordFocused()) {
             return "hard:the field that has focus is a password field";
