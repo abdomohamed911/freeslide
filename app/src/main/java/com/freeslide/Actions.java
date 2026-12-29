@@ -71,6 +71,27 @@ public final class Actions {
      * asked on, so it expires when either changes.
      */
     static volatile String taskId = "";
+
+    /** The step of the task, so an action id says which step it belongs to. */
+    static volatile int step = 0;
+
+    /** The chat and the goal of this run, so a checkpoint can be written from here. */
+    static volatile String chatId = "";
+    static volatile String goal = "";
+
+    /**
+     * An action that was in flight when a run stopped, so its result is unknown. It is asked about again
+     * even if it would normally be free: running a send twice is how a message goes out twice.
+     */
+    static volatile String unknownPending = "";
+
+    /** The action being run, and the last one that ended, for the journal and the checkpoint. */
+    static volatile Action last = null;
+    private static int actionSeq = 0;
+
+    static Action lastAction() {
+        return last;
+    }
     private static boolean firstApp = true;
 
     private static final Pattern SENDS = Pattern.compile(
@@ -94,6 +115,9 @@ public final class Actions {
         allowed.clear();
         promptFingerprint = "";
         taskId = "";
+        last = null;
+        actionSeq = 0;
+        unknownPending = "";
         firstApp = true;
     }
 
@@ -148,6 +172,17 @@ public final class Actions {
         if (v.group == Safety.Group.NEVER) {
             Journal.line("safety: refused " + v.category + ": " + v.why);
             return "denied:" + v.why;
+        }
+        // An action with an unknown result is asked about again even when it would normally be free. A
+        // refusal still wins, so this can never turn a payment into a question.
+        String full = (cmd + " " + (arg == null ? "" : arg)).trim();
+        if (v.group == Safety.Group.FREE && !unknownPending.isEmpty() && full.equals(unknownPending.trim())) {
+            unknownPending = "";
+            Journal.line("safety: " + full + " was in flight when a run stopped, so it is asked about again");
+            if (!Prefs.askRisky()) {
+                return "hard:this action was in flight when the last run stopped and the ask switch is off";
+            }
+            return "confirm:an action with an unknown result (" + trim(full, 60) + ")";
         }
         if (v.group == Safety.Group.ASK) {
             if (!Prefs.askRisky()) {
@@ -216,11 +251,18 @@ public final class Actions {
         if (count >= MAX_ACTIONS) return "error: action limit for this session reached";
         count++;
 
+        // One record per action: an id, the task, the timeout it is allowed, and a state that only moves
+        // forward. Everything below writes to it, so what happened can be read afterwards.
+        Action a = new Action("s" + step + "-" + (++actionSeq), taskId, line, Action.timeoutFor(cmd),
+                System.currentTimeMillis());
+        last = a;
+
         String g = gate(cmd, text, id, svc);
         if (g != null) {
             if (g.startsWith("hard:")) {
                 String r = "blocked: " + g.substring(5);
                 log(shown(cmd, text), r);
+                end(a, r, "CANCELLED", Action.State.CANCELLED);
                 return r;
             }
             String reason = g.substring(8);
@@ -233,6 +275,7 @@ public final class Actions {
             // What the yes is being asked about, recorded before the question goes up.
             final String askedTask = taskId;
             final String askedFingerprint = svc.currentFingerprint();
+            a.move(Action.State.WAITING_APPROVAL, System.currentTimeMillis());
             boolean ok = Overlay.confirm(svc, reason);
             SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
             // A live call is a run: it has an owner in front of it, so it can be asked. Answering
@@ -241,6 +284,7 @@ public final class Actions {
             if (!ok) {
                 String r = "denied by the owner: " + reason;
                 log(shown(cmd, text), r);
+                end(a, r, "CANCELLED", Action.State.CANCELLED);
                 return r;
             }
             // The approval is only good for the screen it was asked about. Read the screen as it is now:
@@ -253,10 +297,12 @@ public final class Actions {
                         + "while the question was open");
                 log(shown(cmd, text), r);
                 Overlay.showStatus(svc, "working");
+                end(a, r, "CANCELLED", Action.State.CANCELLED);
                 return r;
             }
             String pkg = svc.foreground();
             if (!pkg.isEmpty()) allowed.add(pkg);
+            a.move(Action.State.APPROVED, System.currentTimeMillis());
             Journal.line("safety: the owner approved " + reason);
             Overlay.showStatus(svc, "working");
         }
@@ -264,8 +310,9 @@ public final class Actions {
         boolean acting = cmd.equals("press") || cmd.equals("long") || cmd.equals("type") || cmd.equals("tap")
                 || cmd.equals("swipe") || cmd.equals("drag") || cmd.equals("scroll") || cmd.equals("key")
                 || cmd.equals("open") || cmd.equals("enter");
-        String before = acting ? svc.signature() : null;
+        String beforePrint = acting ? svc.currentFingerprint() : null;
 
+        a.move(Action.State.EXECUTING, System.currentTimeMillis());
         String result = run(svc, cmd, text, id, arg);
 
         if (acting && !result.startsWith("error") && !result.startsWith("blocked") && !result.startsWith("denied")) {
@@ -273,8 +320,13 @@ public final class Actions {
             // stopped reporting changes, so a fast tap costs 180ms and a slow app still gets its 1.8s.
             boolean opening = cmd.equals("open");
             svc.awaitSettled(opening ? 260 : 180, opening ? 1800 : 1000);
-            String after = svc.signature();
-            if (before != null && before.equals(after)) {
+            // A fresh reading, saved as an observation with its own id and time, is what proves the action
+            // landed. An accepted command is not a success: the screen has to say so.
+            svc.dump();
+            Observation after = svc.observation();
+            String afterPrint = svc.currentFingerprint();
+            if (after != null) a.verifiedBy(after.id);
+            if (beforePrint != null && beforePrint.equals(afterPrint)) {
                 // A press that changed nothing can still be the right answer: the tab was already the
                 // selected one, the switch was already on. That is a success, not a failed attempt, and
                 // counting it as a failure is how a task talks itself into pressing the same thing again.
@@ -296,7 +348,7 @@ public final class Actions {
                     result = result + " (no change: retry " + n + " of " + cap + " for " + cmd + ")";
                 }
                 }
-            } else if (before != null) {
+            } else if (beforePrint != null) {
                 noChange = 0;
                 // Anything that moved the screen resets every budget: the screen it was failing on is gone.
                 kindFails.clear();
@@ -306,12 +358,25 @@ public final class Actions {
         }
         // One verdict in front of every result, so the model and the journal read the same thing and
         // the outcome can be counted instead of inferred from prose.
+        if (a.expired(System.currentTimeMillis())) {
+            result = result + " (timed out: it did not finish within " + (a.timeoutMs / 1000) + "s)";
+        }
         Outcome.Kind kind = Outcome.classify(result);
         log(shown(cmd, text), kind + ": " + result);
         OBS.append(shown(cmd, text)).append(" -> ").append(trim(kind + ": " + result, 200)).append('\n');
         Journal.outcome(cmd, kind.name());
+        end(a, kind + ": " + result, kind.name(), Action.fromOutcome(kind));
         return kind + ": " + result;
     }
+
+    /** Ends the record and writes the one line that says what happened to it. */
+    private static void end(Action a, String result, String outcome, Action.State state) {
+        a.setResult(result);
+        a.setOutcome(outcome);
+        a.move(state, System.currentTimeMillis());
+        Journal.line("action " + a.line());
+    }
+
 
     private static String shown(String cmd, String text) {
         if (cmd.equals("type")) return "type [" + text.length() + " chars]";

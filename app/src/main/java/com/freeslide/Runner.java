@@ -441,6 +441,8 @@ public final class Runner implements Runnable {
         Actions.reset();
         // Which task this is, so an approval given for one task cannot be spent on another.
         Actions.taskId = chatId + "|" + goal;
+        Actions.chatId = chatId;
+        Actions.goal = goal;
         Journal.clear();
         Journal.maxStep = Prefs.maxSteps();
         Journal.setState(Journal.State.RUNNING, "starting");
@@ -822,6 +824,7 @@ public final class Runner implements Runnable {
         }
         // Remember which reading this list is, so a command that uses its numbers can be checked against
         // the list itself and not against a counter that moves whenever anything reads the screen.
+        Actions.step = step;
         Actions.promptReading = s == null ? 0 : s.reading();
         Actions.promptFingerprint = s == null ? "" : s.currentFingerprint();
         if (obs != null) lastObsId = obs.id;
