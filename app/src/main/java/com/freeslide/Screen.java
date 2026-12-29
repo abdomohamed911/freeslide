@@ -616,6 +616,14 @@ public class Screen extends AccessibilityService {
 
     private boolean gesture(Path path, long ms) {
         try {
+            // A ring where the touch is going, before it lands, so the owner can see it coming. It is
+            // not touchable and never blocks the gesture.
+            try {
+                android.graphics.RectF b = new android.graphics.RectF();
+                path.computeBounds(b, true);
+                Overlay.showPointer(this, (int) b.centerX(), (int) b.centerY());
+            } catch (Throwable ignored) {
+            }
             GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, Math.max(1, ms));
             GestureDescription gd = new GestureDescription.Builder().addStroke(stroke).build();
             final CountDownLatch latch = new CountDownLatch(1);
