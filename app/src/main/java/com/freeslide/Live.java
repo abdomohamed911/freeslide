@@ -168,6 +168,9 @@ public final class Live {
         // open, the fault is here in the client. Say what was sent and what came back.
         final String payload = setup();
         Journal.line("live: socket open, sending setup (" + payload.length() + " bytes)");
+        // The setup carries no key, and the server's answer to it is the whole question when a session
+        // will not open. Both go in the log, short enough to read on a phone.
+        Journal.line("live: setup is " + (payload.length() > 240 ? payload.substring(0, 240) + "..." : payload));
         if (!ws.send(payload)) {
             Journal.line("live: the setup was not sent (the socket was already closed)");
             stop();

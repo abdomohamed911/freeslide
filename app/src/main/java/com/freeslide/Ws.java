@@ -222,7 +222,9 @@ public final class Ws {
                 }
             } catch (Throwable err) {
                 why = err.getClass().getSimpleName();
+                Journal.line("live: reader threw " + why);
             } finally {
+                Journal.line("live: reader stopped (" + why + ")");
                 closed = true;
                 open = false;
                 if (listener != null) listener.onClosed(why);
@@ -230,6 +232,7 @@ public final class Ws {
         }, "ws-reader");
         t.setDaemon(true);
         t.start();
+        Journal.line("live: reader started");
     }
 
     private void pong(byte[] payload) {
