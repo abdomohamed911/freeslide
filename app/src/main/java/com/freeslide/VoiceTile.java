@@ -12,11 +12,17 @@ public class VoiceTile extends TileService {
 
     @Override
     public void onStartListening() {
+        // A tile can be the first thing that runs after the process starts, with no screen and no
+        // service before it. Everything else that touches settings does this at its own entry point;
+        // without it the tile's own update and the session behind it read settings that were never
+        // loaded, which is a null pointer rather than a session.
+        Prefs.init(this);
         update();
     }
 
     @Override
     public void onClick() {
+        Prefs.init(this);
         if (Live.active) {
             Live.stop();
         } else {
