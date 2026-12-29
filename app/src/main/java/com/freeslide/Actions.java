@@ -143,7 +143,13 @@ public final class Actions {
         if (line.isEmpty()) return "";
         if (!Runner.running && !Live.active) return "stopped";
         Screen svc = Screen.I;
-        if (svc == null) return "error: screen control is off";
+        if (svc == null) {
+            // This used to return silently, so the log showed a command parsed and then nothing at all,
+            // and the reason only existed in the chat. The command's own result belongs in the log.
+            String why = "error: screen control is off";
+            log(line.trim(), why);
+            return why;
+        }
 
         int space = line.indexOf(' ');
         String cmd = (space < 0 ? line : line.substring(0, space)).toLowerCase();

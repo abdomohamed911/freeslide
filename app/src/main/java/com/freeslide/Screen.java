@@ -186,10 +186,37 @@ public class Screen extends AccessibilityService {
     }
 
     @Override
+    public void onRebind(Intent intent) {
+        try {
+            Journal.line("screen control bound again");
+        } catch (Throwable ignored) {
+        }
+        super.onRebind(intent);
+    }
+
+    @Override
     public boolean onUnbind(Intent intent) {
         try {
             if (I == this) I = null;
-            Journal.line("screen control off");
+            // What the phone thinks of this process when the service is taken away tells apart the two
+            // causes: the system dropping the client, or the process itself going down.
+            String importance = "?";
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager)
+                        getSystemService(android.content.Context.ACTIVITY_SERVICE);
+                if (am != null) {
+                    android.app.ActivityManager.RunningAppProcessInfo me = null;
+                    for (android.app.ActivityManager.RunningAppProcessInfo pi : am.getRunningAppProcesses()) {
+                        if (pi.processName.equals(getPackageName())) {
+                            me = pi;
+                            break;
+                        }
+                    }
+                    importance = me == null ? "not listed" : ("importance " + me.importance);
+                }
+            } catch (Throwable ignored) {
+            }
+            Journal.line("screen control off (" + importance + ")");
             return super.onUnbind(intent);
         } catch (Throwable t) {
             callbackThrew("onUnbind", t);
@@ -200,6 +227,9 @@ public class Screen extends AccessibilityService {
     @Override
     public void onDestroy() {
         try {
+            // The system destroying the service is a different fault from it dropping the client, and
+            // this line is what tells them apart in the log.
+            Journal.line("screen control destroyed by the system");
             if (I == this) I = null;
             super.onDestroy();
         } catch (Throwable t) {
