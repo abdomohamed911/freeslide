@@ -91,8 +91,6 @@ public class Screen extends AccessibilityService {
             super.onServiceConnected();
             I = this;
             applyInfo();
-            // Some systems drop the connection right after the toggle; a second pass settles it.
-            main.postDelayed(this::applyInfo, 1200);
             Journal.line("screen control on");
         } catch (Throwable t) {
             // Never let this throw: Android marks a service that throws here as malfunctioning and
@@ -103,14 +101,24 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    private static final int WANT_FLAGS = AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+            | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
+            | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+
+    /**
+     * Ask for the flags the app needs, once. setServiceInfo is not free: on some builds it makes
+     * the system replace the connection, and this runs from onServiceConnected, so a call that
+     * changes nothing can put the service on a loop of being torn down and rebuilt every few
+     * seconds. The flags are already there on a rebind, so this then does nothing at all.
+     */
     private void applyInfo() {
         try {
             AccessibilityServiceInfo info = getServiceInfo();
             if (info == null) return;
-            info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
-                    | AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-                    | AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            if ((info.flags & WANT_FLAGS) == WANT_FLAGS) return;
+            info.flags |= WANT_FLAGS;
             setServiceInfo(info);
+            Journal.line("screen control info updated");
         } catch (Throwable ignored) {
         }
     }
