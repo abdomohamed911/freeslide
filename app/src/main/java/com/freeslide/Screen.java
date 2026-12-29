@@ -832,6 +832,18 @@ public class Screen extends AccessibilityService {
                 // A name the owner would say, not a package: "Target", "WhatsApp", "Settings".
                 // Guessing a package is what made the app answer "not installed" for an app that was.
                 String found = bestPackage(asked);
+                if (found == null && !ambiguousApps().isEmpty()) {
+                    // More than one app fits the name. Guessing can open the wrong one, and every
+                    // gesture after that lands in the wrong place.
+                    StringBuilder sb = new StringBuilder("more than one app fits \"" + asked + "\": ");
+                    for (int k = 0; k < ambiguousApps().size(); k++) {
+                        if (k > 0) sb.append("; ");
+                        sb.append(ambiguousApps().get(k));
+                    }
+                    sb.append(". Say which one by package name.");
+                    Journal.line("open " + asked + ": " + ambiguousApps().size() + " apps fit, not opening any");
+                    return sb.toString();
+                }
                 if (found != null) {
                     Journal.line("open " + asked + ": no package by that name, opened " + found);
                     i = pm.getLaunchIntentForPackage(found);
@@ -853,31 +865,27 @@ public class Screen extends AccessibilityService {
      * matches exactly; otherwise the label or the package has to contain the words, and the
      * best match wins, so "Target" lands on the app called Target.
      */
+    /** What the last name lookup found more than one of, so the answer can ask instead of guess. */
+    private volatile java.util.List<String> lastAmbiguous = java.util.Collections.emptyList();
+
+    public java.util.List<String> ambiguousApps() {
+        return lastAmbiguous;
+    }
+
     private String bestPackage(String query) {
         try {
             if (query == null || query.trim().isEmpty()) return null;
-            String q = query.toLowerCase().trim();
-            String best = null;
-            int bestScore = 0;
             PackageManager pm = getPackageManager();
             Intent main = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
+            java.util.List<AppMatch.App> installed = new java.util.ArrayList<>();
             for (ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
                 if (ri.activityInfo == null) continue;
-                String pkg = ri.activityInfo.packageName;
-                String label = clean(ri.loadLabel(pm), 60).toLowerCase();
-                int score = 0;
-                if (pkg.equalsIgnoreCase(q)) score = 100;
-                else if (label.equals(q)) score = 90;
-                else if (label.startsWith(q)) score = 80;
-                else if (label.contains(q)) score = 70;
-                else if (pkg.toLowerCase().endsWith("." + q) || pkg.toLowerCase().contains("." + q + ".")) score = 60;
-                else if (pkg.toLowerCase().contains(q)) score = 50;
-                if (score > bestScore) {
-                    bestScore = score;
-                    best = pkg;
-                }
+                installed.add(new AppMatch.App(ri.activityInfo.packageName,
+                        clean(ri.loadLabel(pm), 60)));
             }
-            return best;
+            AppMatch.Result r = AppMatch.resolve(query, installed);
+            lastAmbiguous = r.candidates;
+            return r.pkg;
         } catch (Throwable t) {
             return null;
         }
