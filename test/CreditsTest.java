@@ -458,6 +458,45 @@ public class CreditsTest {
                     "left " + fresh.leftToday());
         }
 
+        // 21. Recovery followed by a replay counts the request once, not twice.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            Credits k = new Credits(new Credits.State(), c, b);
+            k.reserve("rec", "m", "model call", 70, 0);
+            c.advance(11 * 60 * 1000);
+            k.recover(10 * 60 * 1000);
+            check("the recovery charged the estimate once", k.spentToday() == 70, "spent " + k.spentToday());
+            Credits.State replayed = Credits.replay(b.lines);
+            check("a replay after a recovery still charges it once", replayed.spentToday == 70,
+                    "replayed " + replayed.spentToday + " from " + b.lines.size() + " lines");
+            check("the ledger has both the settle and the marker",
+                    b.has("\"kind\":\"settle\"") && b.has("\"kind\":\"recovered\""));
+            check("a marker alone adds nothing", Credits.replay(java.util.Arrays.asList(
+                    "{\"kind\":\"recovered\",\"credits\":70,\"day\":\"2026-12-29\",\"at\":1}")).spentToday == 0);
+        }
+
+        // 22. A pending request survives a restart, and can still be resolved afterwards.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            Credits k = new Credits(new Credits.State(), c, b);
+            k.reserve("p1", "m", "model call", 25, 0);
+            k.settleUnknown("p1", "no usage");
+            check("it is pending in this process", k.pendingCount() == 1);
+            Credits afterRestart = new Credits(k.state(), c, b);
+            check("it is still pending after a restart", afterRestart.pendingCount() == 1,
+                    "pending " + afterRestart.pendingCount());
+            Credits.State replayed = Credits.replay(b.lines);
+            check("a replay rebuilds the pending list", replayed.pending.toString().contains("p1"),
+                    "pending " + replayed.pending);
+            check("it can be resolved after the restart",
+                    afterRestart.resolve("p1", 5, 0, "provider") == Credits.Result.OK);
+            check("the resolution moved the balance once", afterRestart.spentToday() == 5,
+                    "spent " + afterRestart.spentToday());
+            check("and it is no longer pending", afterRestart.pendingCount() == 0);
+        }
+
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);

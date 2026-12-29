@@ -58,6 +58,8 @@ public final class Credits {
          * rule exists to prevent.
          */
         public java.util.List<String> held = new java.util.ArrayList<>();
+        /** Requests settled at their estimate and still waiting for a provider number. */
+        public java.util.List<String> pending = new java.util.ArrayList<>();
     }
 
     /** What a reservation was asked for. */
@@ -103,6 +105,17 @@ public final class Credits {
         this.clock = clock;
         this.ledger = ledger;
         if (this.s.held == null) this.s.held = new java.util.ArrayList<>();
+        if (this.s.pending == null) this.s.pending = new java.util.ArrayList<>();
+        for (String enc : new java.util.ArrayList<>(this.s.pending)) {
+            String[] p = enc.split("\\|", -1);
+            if (p.length < 3) continue;
+            try {
+                pending.add(p[0]);
+                settledCredits.put(p[0], Integer.parseInt(p[1]));
+                settledCents.put(p[0], Integer.parseInt(p[2]));
+            } catch (Throwable ignored) {
+            }
+        }
         for (String enc : new java.util.ArrayList<>(this.s.held)) {
             Reservation r = decode(enc);
             if (r != null) open.put(r.id, r);
@@ -294,7 +307,11 @@ public final class Credits {
         String why = source == null || source.isEmpty() ? "estimated" : source;
         settledCredits.put(id, actual);
         settledCents.put(id, cents);
-        if ("unconfirmed".equals(why)) pending.add(id);
+        if ("unconfirmed".equals(why)) {
+            pending.add(id);
+            s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+            s.pending.add(id + "|" + actual + "|" + cents);
+        }
         String status = "unconfirmed".equals(why) ? "pending" : ("provider".equals(why) ? "confirmed" : "estimated");
         ledger.append(line("settle", id, r.model, actual, cents, why,
                 (actual == r.credits ? "as reserved" : (actual > r.credits ? "over the estimate by " + (actual - r.credits)
@@ -349,6 +366,7 @@ public final class Credits {
         settledCredits.put(id, Math.max(0, actualCredits));
         settledCents.put(id, Math.max(0, actualCents));
         pending.remove(id);
+        s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
         ledger.append(line("resolve", id, "", delta, deltaCents, source == null ? "provider" : source,
                 "was " + was + ", now " + Math.max(0, actualCredits), 0, "confirmed", id));
         note = "resolved " + id + " at " + Math.max(0, actualCredits) + " credits";
@@ -547,9 +565,13 @@ public final class Credits {
                         s.held.add(id + "|" + nz(field(l, "model")) + "|" + "" + "|" + credits + "|"
                                 + cents + "|" + at);
                     }
-                } else if (kind.equals("settle") || kind.equals("recovered")) {
+                } else if (kind.equals("settle")) {
                     spent += credits;
                     paid += cents;
+                    if (id != null && "unconfirmed".equals(field(l, "source"))) {
+                        s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                        s.pending.add(id + "|" + credits + "|" + cents);
+                    }
                     if (id != null) {
                         held.remove(id);
                         s.held.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
@@ -557,6 +579,12 @@ public final class Credits {
                 } else if (kind.equals("resolve")) {
                     spent += credits;
                     paid += cents;
+                    if (id != null) s.pending.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                } else if (kind.equals("recovered")) {
+                    // A marker, not a charge: the settle line that came with it already counted it.
+                    if (id != null && !hasPending(s, id)) {
+                        s.pending.add(id + "|" + credits + "|" + cents);
+                    }
                 } else if (kind.equals("refund")) {
                     if (id != null) {
                         held.remove(id);
@@ -576,6 +604,11 @@ public final class Credits {
         s.monthKey = last > 0 ? monthKeyFor(last) : "";
         s.lastSeenMs = last;
         return s;
+    }
+
+    private static boolean hasPending(State s, String id) {
+        for (String enc : s.pending) if (enc != null && enc.startsWith(id + "|")) return true;
+        return false;
     }
 
     private static String nz(String v) {

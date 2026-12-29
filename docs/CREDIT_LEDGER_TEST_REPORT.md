@@ -1,0 +1,149 @@
+# CREDIT_LEDGER_TEST_REPORT.md
+
+Every automated check that covers the credit ledger, what it proves, and the counts. Run with
+`bash test.sh` on the machine that builds the app; no phone and no emulator involved.
+
+Result: **379 assertions, 0 failures.** 20 test files, 370 Java checks, plus 9 structural checks in
+`test.sh` itself.
+
+---
+
+## 1. Counts by file
+
+| File | Checks |
+|---|---|
+| ConvoTest | 11 |
+| GuardTest | 38 |
+| RepeatTest | 17 |
+| OnceTest | 9 |
+| TailTest | 8 |
+| SensitiveTest | 14 |
+| AppMatchTest | 11 |
+| UrlsTest | 13 |
+| RetryTest | 8 |
+| HeardTest | 17 |
+| AliasesTest | 12 |
+| PolicyTest | 28 |
+| OrderTest | 14 |
+| GenerationTest | 9 |
+| OutcomeTest | 18 |
+| ObservationTest | 11 |
+| TargetTest | 10 |
+| UsageTest | 11 |
+| PricesTest | 11 |
+| **CreditsTest** | **100** |
+| **Java total** | **370** |
+| Structural (`test.sh`) | 9 |
+| **Total** | **379** |
+
+## 2. CreditsTest: what each group proves
+
+**Reservation and settlement (7).** A reservation is accepted when there is room; the estimate is held
+while the request runs; settling under it gives the difference back; settling over it is charged in
+full; the spend is the provider's number; the ledger records the source; one reserve and one settle
+line per request.
+
+**Refund (3).** A refund is accepted, costs nothing, and is written down.
+
+**Duplicates and orphans (5).** A second settlement for one id is refused and does not charge; a
+settlement with no reservation is refused and written down; a reservation with no id is refused; a
+duplicate reservation is refused and holds no second estimate; an id that was settled cannot be
+reserved again.
+
+**Crash recovery (5).** A young reservation is left alone; a stale one is recovered; it is charged at
+its estimate; the ledger marks it `unconfirmed`; nothing is left open.
+
+**The day (5).** The spend is on today; the same day does not reset; the next Cairo day opens the full
+allowance and writes `day_closed`; a phone that was off for days still resets exactly once.
+
+**The clock (6).** A clock moved backwards gives nothing back and is written as `clock_backwards`;
+coming forward again does not reset; an earlier date without the clock moving back is refused too.
+
+**The cap and the paid switch (8).** Paid is off by default; a paid request is refused while it is off;
+inside the cap is accepted; one that would pass the cap is refused; the paid spend is counted; a free
+model costs nothing and leaves the balance alone; at the cap a paid request is still refused with
+credits left.
+
+**The allowance as a setting (4).** It can be set; a request inside it runs; one that would pass it is
+refused; the refusal names the shortfall and nothing is reserved.
+
+**The screen line (3).** Credits left today, the reset time, and the paid spend against the cap, in one
+shape.
+
+**The third state (10).** An unknown outcome settles at the estimate rather than refunding; it is
+charged; it is marked pending; the ledger says `pending` and names the provider; resolving applies the
+provider's number; the balance follows; nothing is left pending; a second resolution is refused and
+moves nothing.
+
+**Threads (10).**
+- Two threads settling one request id: exactly one is accepted, and the charge happens once.
+- Twenty threads competing for 100 credits at 10 each: exactly ten are accepted, the balance is never
+  negative, it lands at zero, and the ledger's accepted reserve lines equal the ten.
+- A settlement and a refund racing for one id: exactly one is accepted, and the balance reflects one
+  outcome only.
+
+**Restart and replay (6).** A request interrupted by a shutdown is recovered once on the next start and
+charged at its estimate; recovering again does nothing; the balance does not move twice; a replay of
+the ledger reproduces the same day, the same spend and the same paid spend; a torn line is skipped, not
+counted.
+
+**Settings (6).** A negative allowance becomes zero; an absurd one is capped at 100,000; a negative cap
+becomes zero; an absurd cap is capped; clearing the preferences does not hand back the day's spend and
+does not open a new day.
+
+**Time, beyond the basics (5).** The day turns over across the Cairo DST changeover and the closed day
+is written once; a first read just after midnight is that day and the Cairo date; after a reboot with
+the clock moved backwards, nothing is given back.
+
+## 3. The four structural checks in test.sh
+
+1. `Model.java` reserves before it calls a model.
+2. `Decider.java` reserves before it calls a model.
+3. There is no third file that opens a model connection without reserving; if one appears, the suite
+   fails.
+4. No file other than `Credits.java` does arithmetic on a balance field; `CreditStore.java` is allowed
+   only to restore it from the file it wrote, and is checked for `+=` and `++` on those fields.
+
+## 4. What these tests do not cover
+
+- The file system itself: `CreditStore` writes the ledger and the snapshot, but the tests use an
+  in-memory ledger, because `test.sh` runs without Android. The file paths are exercised on the device
+  tomorrow, and the torn-write path is proven by the replay tests rather than by cutting a real file.
+- Two processes writing at once. The app is one process; the class is synchronised; that is stated as a
+  limitation rather than claimed as a guarantee.
+- Real provider responses. The three-state decision is proven by construction and by unit tests on the
+  ledger, not by a real 503 from a real key. That is the device half.
+
+
+## 5. Round 2 additions
+
+**Recovery and replay (4 new).** A recovery followed by a replay charges the request once, not twice.
+This is the bug the old code had: replaying a 70-credit recovered request against commit 3956a18
+returned 140, because both the `settle` line and the `recovered` marker were counted. A `recovered`
+marker on its own now adds nothing, and the test asserts both.
+
+**Pending across a restart (5 new).** A request settled at its estimate is still pending after the
+process is rebuilt from the same state, a replay of the ledger rebuilds the pending list with the
+amounts it was settled at, and a resolution after a restart moves the balance once rather than
+computing the difference from zero.
+
+**Usage parsing (`UsageTest`, 11).** OpenAI `usage` with and without a total, Gemini `usageMetadata`, a
+stream chunk that carries usage and no choices, a response with no usage, an empty one, a null one,
+malformed text, and a zero total. A zero is never read as a billable number.
+
+**Prices (`PricesTest`, 11).** A shipped free model is free, a namespaced one is free, a `:free` one is
+free, a paid one is not, an unknown one is treated as paid, a free model reserves no cents, a paid one
+reserves at least a cent, zero tokens reserve nothing, a pro model costs more than a lite one, and an
+unknown paid model uses the highest default.
+
+## 6. The nine structural checks
+
+1. The only files that can open a connection are Model, Decider, Relay and Web; a new one fails the run.
+2. The model endpoint appears in exactly Model and Decider.
+3. Model has one endpoint call site and reserves.
+4. Decider has one endpoint call site and reserves.
+5. Model calls the endpoint in exactly two places, both through a reservation.
+6. Model reserves before it calls.
+7. Decider reserves before it calls.
+8. Only `Credits` does arithmetic on a balance.
+9. `CreditStore` only restores the balance, and does no arithmetic on it.

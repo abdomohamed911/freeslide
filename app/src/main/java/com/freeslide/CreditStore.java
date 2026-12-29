@@ -25,6 +25,7 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
 
     private static CreditStore I;
     private static Credits credits;
+    private static boolean broken = false;
 
     private final File dir;
     private final File ledgerFile;
@@ -43,6 +44,13 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
         if (credits != null) return credits;
         I = new CreditStore(c);
         Credits.State st = I.load();
+        if (st == null) {
+            // The files are there and neither the snapshot nor the ledger could be read. There is no
+            // honest balance to run on, so there is no balance at all until the files are readable.
+            broken = true;
+            Journal.line("credits: the ledger and the snapshot could not be read, so no request will run");
+            return null;
+        }
         credits = new Credits(st, I, I);
         credits.applySettings(Prefs.creditAllowance(), Prefs.paidEnabled(), Prefs.paidCapCents());
         int recovered = credits.recover(10 * 60 * 1000L);
@@ -53,19 +61,25 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
         return credits;
     }
 
-    /** The one balance. Safe to call before init: it loads itself. */
+    /**
+     * The one balance, or null when there is no trustworthy one.
+     *
+     * Null means the request must be refused: running on a temporary balance would be spending with
+     * no record of it. The only case that starts a fresh balance is a genuine first install, where
+     * there is no ledger and no snapshot to read.
+     */
     public static synchronized Credits get() {
         if (credits == null) {
             Context c = SessionService.ctx();
-            if (c == null) {
-                // No context yet: a balance with no file behind it, so nothing is ever blocked by a
-                // missing store. The moment the app has a context, the real store takes over.
-                return new Credits(new Credits.State(), System::currentTimeMillis, json -> {
-                });
-            }
+            if (c == null) return null;
             return init(c);
         }
         return credits;
+    }
+
+    /** True when the store exists but its files could not be read: the ledger refuses everything. */
+    public static synchronized boolean broken() {
+        return broken;
     }
 
     @Override
@@ -108,6 +122,9 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
             org.json.JSONArray held = new org.json.JSONArray();
             if (s.held != null) for (String h : s.held) held.put(h);
             o.put("held", held);
+            org.json.JSONArray pend = new org.json.JSONArray();
+            if (s.pending != null) for (String h : s.pending) pend.put(h);
+            o.put("pending", pend);
             // The last line is a sentinel. A file that does not end with it was cut off mid-write and
             // is not trusted: the balance is rebuilt from the ledger instead.
             String body = o.toString() + "\n#end\n";
@@ -138,7 +155,10 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
         try {
             if (!stateFile.exists()) {
                 Credits.State rebuilt = rebuildFromLedger("there was no snapshot");
-                return rebuilt == null ? s : rebuilt;
+                if (rebuilt != null) return rebuilt;
+                // No snapshot and no usable ledger: a genuine first install if there is no ledger file
+                // at all, and unreadable if there is one.
+                return ledgerFile.exists() ? null : s;
             }
             StringBuilder sb = new StringBuilder();
             try (RandomAccessFile r = new RandomAccessFile(stateFile, "r")) {
@@ -167,6 +187,14 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
             s.allowance = o.optInt("allowance", 1000);
             s.paidEnabled = o.optBoolean("paidOn", false);
             s.capCents = o.optInt("cap", 500);
+            s.pending = new ArrayList<>();
+            org.json.JSONArray pend = o.optJSONArray("pending");
+            if (pend != null) {
+                for (int i = 0; i < pend.length(); i++) {
+                    String h = pend.optString(i, "");
+                    if (!h.isEmpty()) s.pending.add(h);
+                }
+            }
             s.held = new ArrayList<>();
             org.json.JSONArray held = o.optJSONArray("held");
             if (held != null) {
@@ -179,7 +207,8 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
             Credits.State rebuilt = rebuildFromLedger("the snapshot could not be read ("
                     + t.getClass().getSimpleName() + ")");
             if (rebuilt != null) return rebuilt;
-            Journal.line("credits: the balance could not be read and the ledger was empty, so a fresh one was started");
+            Journal.line("credits: neither the snapshot nor the ledger could be read");
+            return null;
         }
         return s;
     }

@@ -91,9 +91,43 @@ public final class Model {
             public void onNote(String s) { }
             public boolean stopped() { return false; }
         };
-        Attempt a = once(model, msgs, quiet, false);
+        Attempt a = oneShot(model, msgs, quiet, false, "plan");
         if (a.ok && a.text != null && !a.text.trim().isEmpty()) return a.text.trim();
         return "";
+    }
+
+    /**
+     * One short call outside the task loop: the plan, the triage, the connection test.
+     *
+     * These used to call the endpoint directly, which made them the calls nobody could account for.
+     * They now reserve and settle exactly like a task step, and the three usage states apply to them
+     * too: a refusal before the provider did any work is refunded, a reported count is settled, and
+     * anything else stays pending at its estimate.
+     */
+    private static Attempt oneShot(String model, List<Msg> msgs, Cb cb, boolean stream, String what) {
+        Attempt a = new Attempt();
+        String reqId = nextRequestId();
+        int estimate = Credits.estimateFor(msgs, 400);
+        int cents = Prices.centsFor(model, estimate * 1000);
+        Credits ledger = CreditStore.get();
+        if (ledger == null) {
+            a.reason = "the credit ledger is not available, so nothing was sent to the model";
+            return a;
+        }
+        if (ledger.reserve(reqId, model, what, estimate, cents) != Credits.Result.OK) {
+            a.reason = ledger.note();
+            Journal.line("credits: " + model + " not called: " + a.reason);
+            return a;
+        }
+        a = once(model, msgs, cb, stream);
+        if (a.tokens > 0) {
+            ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Prices.centsFor(model, a.tokens), "provider");
+        } else if (a.zeroUsage || !a.sent) {
+            ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
+        } else {
+            ledger.settleUnknown(reqId, a.reason == null ? "the provider did not report usage" : a.reason);
+        }
+        return a;
     }
 
     /** What the owner's message is: a question to answer, a question that needs a search, or a task. */
@@ -166,7 +200,7 @@ public final class Model {
             public void onNote(String s) { }
             public boolean stopped() { return false; }
         };
-        Attempt a = once(model, msgs, quiet, false);
+        Attempt a = oneShot(model, msgs, quiet, false, "triage");
         String raw = a.ok && a.text != null ? a.text : "";
         int i = raw.indexOf('{');
         int j = raw.lastIndexOf('}');
@@ -338,12 +372,26 @@ public final class Model {
                 // comes back OK; a refusal here stops the request with a plain sentence.
                 String reqId = nextRequestId();
                 int estimate = Credits.estimateFor(msgs, 400);
-                Credits.Result cr = CreditStore.get().reserve(reqId, model, "model call", estimate, 0);
-                if (cr != Credits.Result.OK) {
-                    res.error = CreditStore.get().note();
+                // A paid model is never a zero-cent request: it reserves its estimated cents, and if
+                // paid requests are off the ledger refuses it outright.
+                int cents = Prices.centsFor(model, estimate * 1000);
+                Credits ledger = CreditStore.get();
+                if (ledger == null) {
+                    // No ledger means no proof of what was spent. The request is refused rather than
+                    // run on a temporary balance that nobody can audit.
+                    res.error = "the credit ledger is not available, so nothing was sent to the model";
                     res.text = res.error;
                     res.fatal = true;
-                    res.quotaSpent = cr == Credits.Result.NO_CREDITS || cr == Credits.Result.OVER_CAP;
+                    Journal.line("credits: " + model + " not called: " + res.error);
+                    return res;
+                }
+                Credits.Result cr = ledger.reserve(reqId, model, "model call", estimate, cents);
+                if (cr != Credits.Result.OK) {
+                    res.error = ledger.note();
+                    res.text = res.error;
+                    res.fatal = true;
+                    res.quotaSpent = cr == Credits.Result.NO_CREDITS || cr == Credits.Result.OVER_CAP
+                            || cr == Credits.Result.PAID_OFF;
                     Journal.line("credits: " + model + " not called: " + res.error);
                     return res;
                 }
@@ -354,11 +402,11 @@ public final class Model {
                 // settled at its estimate and left pending, because handing back money the provider may
                 // have taken is as wrong as inventing a charge.
                 if (a.tokens > 0) {
-                    CreditStore.get().settle(reqId, Credits.creditsForTokens(a.tokens), 0, "provider");
+                    ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Prices.centsFor(model, a.tokens), "provider");
                 } else if (a.zeroUsage || !a.sent) {
-                    CreditStore.get().refund(reqId, a.reason == null ? "the call never ran" : a.reason);
-                } else if (a.ok || a.partial || a.sent) {
-                    CreditStore.get().settleUnknown(reqId, a.reason == null
+                    ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
+                } else {
+                    ledger.settleUnknown(reqId, a.reason == null
                             ? "the provider did not report usage" : a.reason);
                 }
                 // Count the call, and count a 429 as the number that hit the wall.
@@ -423,6 +471,11 @@ public final class Model {
         JSONObject body = new JSONObject();
         body.put("model", model);
         body.put("stream", stream);
+        if (stream) {
+            // Without this an OpenAI-compatible stream never reports usage, and every request would
+            // stay an estimate. Asking for it is the only way to settle a stream at a real number.
+            body.put("stream_options", new JSONObject().put("include_usage", true));
+        }
         JSONArray arr = new JSONArray();
         for (Msg m : msgs) {
             JSONObject o = new JSONObject();
@@ -456,22 +509,7 @@ public final class Model {
      * say, and the credit ledger records an estimate instead of a fact.
      */
     private static int tokensIn(JSONObject o) {
-        try {
-            JSONObject u = o.optJSONObject("usage");
-            if (u != null) {
-                int p = u.optInt("prompt_tokens", 0);
-                int c = u.optInt("completion_tokens", 0);
-                int total = u.optInt("total_tokens", p + c);
-                if (total > 0) return total;
-            }
-            JSONObject m = o.optJSONObject("usageMetadata");
-            if (m != null) {
-                int total = m.optInt("totalTokenCount", 0);
-                if (total > 0) return total;
-            }
-        } catch (Throwable ignored) {
-        }
-        return 0;
+        return o == null ? 0 : Usage.tokensFrom(o.toString());
     }
 
     private static Attempt once(String model, List<Msg> msgs, Cb cb, boolean stream) {
@@ -554,6 +592,10 @@ public final class Model {
                 String data = line.substring(5).trim();
                 if (data.isEmpty() || data.equals("[DONE]")) continue;
                 try {
+                    // A stream can carry usage on its own, in a chunk with no choices at all, so it is
+                    // read before anything else and kept if it is there.
+                    int seen = Usage.tokensFrom(data);
+                    if (seen > 0) a.tokens = seen;
                     JSONObject o = new JSONObject(data);
                     if (o.has("error")) {
                         a.text = got.toString();
@@ -654,42 +696,40 @@ public final class Model {
      * One short call, to the cheapest model the phone is set to, so proving a key works does not spend
      * the allowance the tasks need. It walks nothing and it tries once.
      */
+    /**
+     * The connection test.
+     *
+     * It is a model call like any other, so it goes through send and the credit ledger: the test is
+     * charged as a test, visibly, instead of being the one path that spends without a record.
+     */
     public static String test() {
-        List<String> chain = new ArrayList<>();
         List<String> set = Prefs.chain();
         String cheapest = set.isEmpty() ? Prefs.model() : set.get(set.size() - 1);
+        List<String> chain = new ArrayList<>();
         chain.add(cheapest);
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("user", "Reply with the single word: ok", null));
-        StringBuilder sb = new StringBuilder();
-        for (String model : chain) {
-            long t0 = System.currentTimeMillis();
-            Attempt a = once(model, msgs, new Cb() {
-                @Override
-                public void onDelta(String s) {
-                }
-
-                @Override
-                public void onNote(String s) {
-                }
-
-                @Override
-                public boolean stopped() {
-                    return false;
-                }
-            }, false);
-            long ms = System.currentTimeMillis() - t0;
-            if (a.ok) {
-                sb.append(model).append("  ok  ").append(ms).append("ms\n");
-                Prefs.setLastGoodModel(model);
-                Prefs.markGood(model);
-            } else if (a.badKey) {
-                sb.append(model).append("  key refused").append(a.reason).append('\n');
-                break;
-            } else {
-                if (!a.modelProblem) Prefs.markBad(model);
-                sb.append(model).append("  ").append(a.reason).append('\n');
+        long t0 = System.currentTimeMillis();
+        Result r = send(msgs, new Cb() {
+            @Override
+            public void onDelta(String s) {
             }
+
+            @Override
+            public void onNote(String s) {
+            }
+
+            @Override
+            public boolean stopped() {
+                return false;
+            }
+        }, chain);
+        long ms = System.currentTimeMillis() - t0;
+        StringBuilder sb = new StringBuilder();
+        if (r.text != null && !r.text.trim().isEmpty() && r.error == null) {
+            sb.append(r.model).append("  ok  ").append(ms).append("ms");
+        } else {
+            sb.append(cheapest).append("  ").append(r.error == null ? "no answer" : r.error);
         }
         String out = sb.toString().trim();
         return out.isEmpty() ? "no answer" : out;

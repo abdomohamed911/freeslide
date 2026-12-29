@@ -115,10 +115,15 @@ public final class Decider {
         // decider stays quiet and the run carries on without it.
         String reqId = "d" + step + "-" + Long.toString(System.currentTimeMillis(), 36);
         int estimate = 1;
-        if (CreditStore.get().reserve(reqId, model, "second opinion", estimate, 0) != Credits.Result.OK) {
+        int cents = Prices.centsFor(model, 1000);
+        Credits ledger = CreditStore.get();
+        if (ledger == null) throw new IllegalStateException("no credit ledger");
+        if (ledger.reserve(reqId, model, "second opinion", estimate, cents) != Credits.Result.OK) {
             throw new IllegalStateException("no credits for the second opinion");
         }
         boolean settled = false;
+        boolean sent = false;
+        boolean zeroUsage = false;
         HttpURLConnection conn = (HttpURLConnection) new URL(base + "/chat/completions").openConnection();
         try {
             conn.setRequestMethod("POST");
@@ -132,7 +137,10 @@ public final class Decider {
             os.write(payload);
             os.flush();
             os.close();
+            // From here the provider has the request, so a failure is not proof that nothing was billed.
+            sent = true;
             int code = conn.getResponseCode();
+            if (code >= 400 && code < 500 && code != 408) zeroUsage = true;
             if (code < 200 || code > 299) throw new IllegalStateException("HTTP " + code);
             InputStream in = conn.getInputStream();
             StringBuilder sb = new StringBuilder();
@@ -140,11 +148,21 @@ public final class Decider {
             String line;
             while ((line = r.readLine()) != null) sb.append(line);
             r.close();
-            CreditStore.get().settle(reqId, estimate, 0, "estimated");
+            int tokens = Usage.tokensFrom(sb.toString());
+            if (tokens > 0) {
+                ledger.settle(reqId, Credits.creditsForTokens(tokens), Prices.centsFor(model, tokens), "provider");
+            } else {
+                ledger.settleUnknown(reqId, "the second opinion reported no usage");
+            }
             settled = true;
             return parse(step, sb.toString());
         } finally {
-            if (!settled) CreditStore.get().refund(reqId, "the second opinion failed");
+            // A refund only when the request provably never reached the provider or was refused before
+            // it did any work. Anything else stays pending, because a timeout is not proof of zero.
+            if (!settled) {
+                if (zeroUsage || !sent) ledger.refund(reqId, "the second opinion never ran");
+                else ledger.settleUnknown(reqId, "the second opinion did not answer");
+            }
             conn.disconnect();
         }
     }

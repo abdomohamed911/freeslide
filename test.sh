@@ -20,29 +20,70 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 
 # The classes under test, chosen so that nothing here needs Android.
-SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java"
+SOURCES="app/src/main/java/com/freeslide/Msg.java app/src/main/java/com/freeslide/Convo.java app/src/main/java/com/freeslide/Guard.java app/src/main/java/com/freeslide/Repeat.java app/src/main/java/com/freeslide/Token.java app/src/main/java/com/freeslide/Once.java app/src/main/java/com/freeslide/Tail.java app/src/main/java/com/freeslide/Sensitive.java app/src/main/java/com/freeslide/AppMatch.java app/src/main/java/com/freeslide/Urls.java app/src/main/java/com/freeslide/Retry.java app/src/main/java/com/freeslide/Heard.java app/src/main/java/com/freeslide/Aliases.java app/src/main/java/com/freeslide/Policy.java app/src/main/java/com/freeslide/Order.java app/src/main/java/com/freeslide/Generation.java app/src/main/java/com/freeslide/Outcome.java app/src/main/java/com/freeslide/Observation.java app/src/main/java/com/freeslide/Target.java app/src/main/java/com/freeslide/Credits.java app/src/main/java/com/freeslide/Usage.java app/src/main/java/com/freeslide/Prices.java"
 
 echo "== compiling"
-"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java || {
+"$JAVAC" -nowarn -encoding UTF-8 -source 17 -target 17 -d "$OUT" $SOURCES test/ConvoTest.java test/GuardTest.java test/RepeatTest.java test/OnceTest.java test/TailTest.java test/SensitiveTest.java test/AppMatchTest.java test/UrlsTest.java test/RetryTest.java test/HeardTest.java test/AliasesTest.java test/PolicyTest.java test/OrderTest.java test/GenerationTest.java test/OutcomeTest.java test/ObservationTest.java test/TargetTest.java test/CreditsTest.java test/UsageTest.java test/PricesTest.java || {
   echo "compile failed"
   exit 1
 }
 
 echo "== running"
 FAILED=0
-for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest; do
+for t in ConvoTest GuardTest RepeatTest OnceTest TailTest SensitiveTest AppMatchTest UrlsTest RetryTest HeardTest AliasesTest PolicyTest OrderTest GenerationTest OutcomeTest ObservationTest TargetTest CreditsTest UsageTest PricesTest; do
   echo "-- $t"
   if ! "$JAVA" -cp "$OUT" "$t"; then
     FAILED=1
   fi
 done
 
+echo "== every network call site is known, and every model call is audited"
+# Every file that can open a connection at all. A new one appearing here means a new path that has
+# not been through the credit audit, so the suite fails until it is looked at.
+CONN=$(grep -rln 'openConnection()' app/src/main/java | sort | tr '\n' ' ')
+ALLOWED="app/src/main/java/com/freeslide/Decider.java app/src/main/java/com/freeslide/Model.java app/src/main/java/com/freeslide/Relay.java app/src/main/java/com/freeslide/Web.java "
+if [ "$CONN" = "$ALLOWED" ]; then
+  echo "  ok    the only network call sites are Model, Decider, Relay and Web"
+else
+  echo "  FAIL  the set of files that open a connection changed: $CONN"
+  echo "        expected: $ALLOWED"
+  FAILED=1
+fi
+# The model endpoint itself: only these two files, one call site each, and each reserves first.
+MODEL="app/src/main/java/com/freeslide/Decider.java app/src/main/java/com/freeslide/Model.java "
+CHAT=$(grep -rln '"/chat/completions"' app/src/main/java | sort | tr '\n' ' ')
+if [ "$CHAT" = "$MODEL" ]; then
+  echo "  ok    exactly Model.java and Decider.java reach the model endpoint"
+else
+  echo "  FAIL  the files that reach the model endpoint changed: $CHAT"
+  FAILED=1
+fi
+for f in app/src/main/java/com/freeslide/Model.java app/src/main/java/com/freeslide/Decider.java; do
+  n=$(grep -c 'openConnection()' "$f")
+  r=$(grep -c '\.reserve(' "$f")
+  if [ "$n" = "1" ] && [ "$r" -ge 1 ]; then
+    echo "  ok    $f: one model call site, and it reserves"
+  else
+    echo "  FAIL  $f: $n call site(s), $r reserve call(s)"
+    FAILED=1
+  fi
+done
+
+echo "== no path calls the endpoint except through a reservation"
+N=$(grep -c 'once(model' app/src/main/java/com/freeslide/Model.java)
+if [ "$N" = "2" ]; then
+  echo "  ok    Model.java calls the endpoint in exactly two places: the task loop and the one-shot helper"
+else
+  echo "  FAIL  Model.java has $N endpoint calls; every one must go through a reservation"
+  FAILED=1
+fi
+
 echo "== the credit check stands in front of every model call"
 for f in $(grep -rl '/chat/completions' app/src/main/java); do
   case "$f" in
     *Credits.java|*CreditStore.java) continue;;
   esac
-  if grep -q 'CreditStore\.get()\.reserve' "$f"; then
+  if grep -q '\.reserve(' "$f"; then
     echo "  ok    $f reserves before it calls a model"
   else
     echo "  FAIL  $f opens a model connection without a credit reservation"
