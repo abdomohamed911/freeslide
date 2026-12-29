@@ -328,9 +328,28 @@ public final class Live {
 
     private static volatile boolean toldAboutUnknown = false;
 
+    private static String shorten(String s) {
+        return s.length() <= 60 ? s : s.substring(0, 60) + "...";
+    }
+
     private static void flushTurn() {
-        final String you = heard.toString().trim();
+        String youRaw = heard.toString().trim();
         final String me = spoken.toString().trim();
+        // The microphone hears our own voice through the speaker. What the recogniser made of it looks
+        // like the owner talking, so it is taken out before it is treated as his words.
+        String you = youRaw.isEmpty() ? "" : Heard.without(youRaw, me).trim();
+        if (!youRaw.equals(you)) {
+            Journal.line("live: our own voice heard back, dropped \"" + shorten(youRaw) + "\"");
+        }
+        // A spoken stop ends the session here, without asking the model. That is the whole point of
+        // keeping the words in the app.
+        if (Heard.stop(you)) {
+            Journal.line("live: he said stop, closing the session");
+            Overlay.showStatus(SessionService.ctx(), "voice off");
+            Overlay.hideAfter("voice off", 5000);
+            stop();
+            return;
+        }
         heard.setLength(0);
         spoken.setLength(0);
         if (you.isEmpty() && me.isEmpty()) return;
