@@ -8,6 +8,8 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.RandomAccessFile;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Where the credit ledger and its balance live on the phone.
@@ -101,8 +103,16 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
             o.put("allowance", s.allowance);
             o.put("paidOn", s.paidEnabled);
             o.put("cap", s.capCents);
+            // Requests that were running when the app stopped: without these a killed request would be
+            // forgotten instead of settled at its estimate.
+            org.json.JSONArray held = new org.json.JSONArray();
+            if (s.held != null) for (String h : s.held) held.put(h);
+            o.put("held", held);
+            // The last line is a sentinel. A file that does not end with it was cut off mid-write and
+            // is not trusted: the balance is rebuilt from the ledger instead.
+            String body = o.toString() + "\n#end\n";
             try (FileOutputStream out = new FileOutputStream(tempFile, false)) {
-                out.write(o.toString().getBytes(StandardCharsets.UTF_8));
+                out.write(body.getBytes(StandardCharsets.UTF_8));
                 out.flush();
                 out.getFD().sync();
             }
@@ -126,14 +136,27 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
     private Credits.State load() {
         Credits.State s = new Credits.State();
         try {
-            if (!stateFile.exists()) return s;
+            if (!stateFile.exists()) {
+                Credits.State rebuilt = rebuildFromLedger("there was no snapshot");
+                return rebuilt == null ? s : rebuilt;
+            }
             StringBuilder sb = new StringBuilder();
             try (RandomAccessFile r = new RandomAccessFile(stateFile, "r")) {
                 byte[] b = new byte[(int) r.length()];
                 r.readFully(b);
                 sb.append(new String(b, StandardCharsets.UTF_8));
             }
-            JSONObject o = new JSONObject(sb.toString());
+            String all = sb.toString();
+            if (!all.endsWith("#end\n")) {
+                Credits.State rebuilt = rebuildFromLedger("the snapshot was cut off mid-write");
+                if (rebuilt != null) return rebuilt;
+            }
+            int cut = all.lastIndexOf('}');
+            if (cut < 0) {
+                Credits.State rebuilt = rebuildFromLedger("the snapshot had no object in it");
+                return rebuilt == null ? s : rebuilt;
+            }
+            JSONObject o = new JSONObject(all.substring(0, cut + 1));
             s.dayKey = o.optString("day", "");
             s.spentToday = o.optInt("spent", 0);
             s.reservedToday = o.optInt("reserved", 0);
@@ -144,10 +167,52 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
             s.allowance = o.optInt("allowance", 1000);
             s.paidEnabled = o.optBoolean("paidOn", false);
             s.capCents = o.optInt("cap", 500);
+            s.held = new ArrayList<>();
+            org.json.JSONArray held = o.optJSONArray("held");
+            if (held != null) {
+                for (int i = 0; i < held.length(); i++) {
+                    String h = held.optString(i, "");
+                    if (!h.isEmpty()) s.held.add(h);
+                }
+            }
         } catch (Throwable t) {
-            Journal.line("credits: the balance could not be read, starting a fresh one: " + t.getClass().getSimpleName());
+            Credits.State rebuilt = rebuildFromLedger("the snapshot could not be read ("
+                    + t.getClass().getSimpleName() + ")");
+            if (rebuilt != null) return rebuilt;
+            Journal.line("credits: the balance could not be read and the ledger was empty, so a fresh one was started");
         }
         return s;
+    }
+
+    /**
+     * The balance, recomputed from the append-only ledger.
+     *
+     * This is the only way a lost or torn snapshot is handled: never a guess, never a fresh allowance,
+     * and never a second copy of a transaction, because the replay takes each line once.
+     */
+    private Credits.State rebuildFromLedger(String why) {
+        try {
+            if (!ledgerFile.exists()) return null;
+            List<String> lines = new ArrayList<>();
+            try (RandomAccessFile r = new RandomAccessFile(ledgerFile, "r")) {
+                byte[] b = new byte[(int) r.length()];
+                r.readFully(b);
+                for (String l : new String(b, StandardCharsets.UTF_8).split("\n")) {
+                    if (!l.trim().isEmpty()) lines.add(l);
+                }
+            }
+            if (lines.isEmpty()) return null;
+            Credits.State st = Credits.replay(lines);
+            st.allowance = Prefs.creditAllowance();
+            st.paidEnabled = Prefs.paidEnabled();
+            st.capCents = Prefs.paidCapCents();
+            Journal.line("credits: " + why + ", so the balance was rebuilt from " + lines.size()
+                    + " ledger line(s): " + st.spentToday + " spent today");
+            return st;
+        } catch (Throwable t) {
+            Journal.line("credits: the ledger could not be replayed: " + t.getClass().getSimpleName());
+            return null;
+        }
     }
 
     /** The last few ledger lines, for the diagnostics screen. */

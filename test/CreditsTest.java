@@ -244,6 +244,220 @@ public class CreditsTest {
             check("the line says what is spent against the cap", line.contains("1.40 of 5.00 dollars"), line);
         }
 
+        // 13. The third state: unknown usage is pending, not a refund and not a confirmed charge.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            Credits k = new Credits(new Credits.State(), c, b);
+            k.reserve("t1", "gemini-3.5-flash-lite", "model call", 30, 0);
+            check("an unknown outcome settles at the estimate",
+                    k.settleUnknown("t1", "the provider did not report usage") == Credits.Result.OK);
+            check("it is charged, not handed back", k.spentToday() == 30, "spent " + k.spentToday());
+            check("it is marked pending", k.pendingCount() == 1, "pending " + k.pendingCount());
+            check("the ledger says pending", b.has("\"status\":\"pending\""));
+            check("the provider is named in the record", b.has("\"provider\":\"gemini\""));
+            check("resolving it applies the provider's number",
+                    k.resolve("t1", 12, 0, "provider") == Credits.Result.OK);
+            check("the balance follows the resolution", k.spentToday() == 12, "spent " + k.spentToday());
+            check("nothing is left pending", k.pendingCount() == 0);
+            check("a second resolution is refused",
+                    k.resolve("t1", 99, 0, "provider") == Credits.Result.ALREADY_SETTLED);
+            check("the second resolution moves nothing", k.spentToday() == 12, "spent " + k.spentToday());
+        }
+
+        // 14. Two threads settling one request id: exactly one wins.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            final Credits k = new Credits(new Credits.State(), c, b);
+            k.reserve("race", "m", "model call", 20, 0);
+            final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            final java.util.List<Credits.Result> results =
+                    java.util.Collections.synchronizedList(new ArrayList<>());
+            List<Thread> threads = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                Thread t = new Thread(() -> {
+                    try {
+                        go.await();
+                    } catch (InterruptedException ignored) {
+                    }
+                    results.add(k.settle("race", 20, 0, "provider"));
+                });
+                t.start();
+                threads.add(t);
+            }
+            go.countDown();
+            for (Thread t : threads) {
+                try {
+                    t.join(5000);
+                } catch (InterruptedException ignored) {
+                }
+            }
+            int ok = 0;
+            for (Credits.Result r : results) if (r == Credits.Result.OK) ok++;
+            check("two settlements racing for one id: exactly one is accepted", ok == 1, "accepted " + ok);
+            check("the charge happened once", k.spentToday() == 20, "spent " + k.spentToday());
+        }
+
+        // 15. Twenty threads competing for what is left: the balance is never overdrawn.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            final Credits k = new Credits(new Credits.State(), c, b);
+            k.setAllowance(100);
+            final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            final java.util.concurrent.atomic.AtomicInteger accepted = new java.util.concurrent.atomic.AtomicInteger();
+            List<Thread> threads = new ArrayList<>();
+            for (int i = 0; i < 20; i++) {
+                final int n = i;
+                Thread t = new Thread(() -> {
+                    try {
+                        go.await();
+                    } catch (InterruptedException ignored) {
+                    }
+                    if (k.reserve("c" + n, "m", "model call", 10, 0) == Credits.Result.OK) accepted.incrementAndGet();
+                });
+                t.start();
+                threads.add(t);
+            }
+            go.countDown();
+            for (Thread t : threads) {
+                try {
+                    t.join(5000);
+                } catch (InterruptedException ignored) {
+                }
+            }
+            check("exactly ten of twenty reservations fit in 100 credits", accepted.get() == 10,
+                    "accepted " + accepted.get());
+            check("the balance is not negative", k.leftToday() >= 0, "left " + k.leftToday());
+            check("the held total matches the ten that were accepted", k.leftToday() == 0, "left " + k.leftToday());
+            check("the ledger agrees with the balance",
+                    b.count("\"kind\":\"reserve\",") == 10,
+                    "accepted reserve lines " + b.count("\"kind\":\"reserve\","));
+        }
+
+        // 16. A settlement and a refund racing for the same id: one wins, nothing double counts.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            final Credits k = new Credits(new Credits.State(), c, b);
+            k.reserve("sr", "m", "model call", 25, 0);
+            final java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            final java.util.List<Credits.Result> results =
+                    java.util.Collections.synchronizedList(new ArrayList<>());
+            Thread a = new Thread(() -> {
+                try {
+                    go.await();
+                } catch (InterruptedException ignored) {
+                }
+                results.add(k.settle("sr", 25, 0, "provider"));
+            });
+            Thread r = new Thread(() -> {
+                try {
+                    go.await();
+                } catch (InterruptedException ignored) {
+                }
+                results.add(k.refund("sr", "cancelled"));
+            });
+            a.start();
+            r.start();
+            go.countDown();
+            try {
+                a.join(5000);
+                r.join(5000);
+            } catch (InterruptedException ignored) {
+            }
+            int ok = 0;
+            for (Credits.Result x : results) if (x == Credits.Result.OK) ok++;
+            check("settle against refund: exactly one is accepted", ok == 1, "accepted " + ok);
+            check("the balance reflects one outcome only", k.spentToday() == 25 || k.spentToday() == 0,
+                    "spent " + k.spentToday());
+        }
+
+        // 17. A shutdown mid-operation leaves a pending request, and recovery charges it once.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            Credits k = new Credits(new Credits.State(), c, b);
+            k.reserve("shutdown", "m", "model call", 15, 0);
+            // The process dies here. On the next start the same state and ledger are loaded again.
+            Credits after = new Credits(k.state(), c, b);
+            c.advance(11 * 60 * 1000);
+            check("the interrupted request is recovered on the next start", after.recover(10 * 60 * 1000) == 1);
+            check("it is charged once, at its estimate", after.spentToday() == 15, "spent " + after.spentToday());
+            check("recovering again does nothing", after.recover(10 * 60 * 1000) == 0);
+            check("the balance did not move twice", after.spentToday() == 15, "spent " + after.spentToday());
+        }
+
+        // 18. The ledger replays to the same balance, which is what a lost snapshot falls back to.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            Credits k = new Credits(new Credits.State(), c, b);
+            k.reserve("a", "m", "model call", 40, 0);
+            k.settle("a", 30, 0, "provider");
+            k.reserve("b", "m", "model call", 20, 0);
+            k.refund("b", "failed");
+            k.reserve("c", "m", "model call", 10, 0);
+            k.settleUnknown("c", "no usage reported");
+            Credits.State replayed = Credits.replay(b.lines);
+            check("the replay gets the same day", replayed.dayKey.equals(k.state().dayKey),
+                    replayed.dayKey + " vs " + k.state().dayKey);
+            check("the replay gets the same spend", replayed.spentToday == k.spentToday(),
+                    replayed.spentToday + " vs " + k.spentToday());
+            check("the replay gets the same paid spend", replayed.paidCents == k.state().paidCents);
+            check("a torn ledger line is skipped, not counted", Credits.replay(java.util.Arrays.asList(
+                    b.lines.get(0), "{\"kind\":\"settle\",\"credits\":")).spentToday == 0);
+        }
+
+        // 19. Settings cannot be set to nonsense, and losing them does not mint a day.
+        {
+            Clock c = new Clock(at(2026, 12, 29, 12, 0));
+            Book b = new Book();
+            Credits k = new Credits(new Credits.State(), c, b);
+            k.setAllowance(-500);
+            check("a negative allowance becomes zero", k.allowance() == 0, "allowance " + k.allowance());
+            k.setAllowance(50_000_000);
+            check("an absurd allowance is capped", k.allowance() == 100_000, "allowance " + k.allowance());
+            k.setCapCents(-1);
+            check("a negative cap becomes zero", k.paidLeftCents() == 0, "left " + k.paidLeftCents());
+            k.setCapCents(10_000_000);
+            k.setPaid(true);
+            check("an absurd cap is capped too", k.paidLeftCents() == 100_000, "left " + k.paidLeftCents());
+            k.setAllowance(100);
+            k.reserve("x", "m", "model call", 60, 0);
+            k.settle("x", 60, 0, "provider");
+            // The preferences are cleared, so the allowance comes back at its default.
+            k.applySettings(1000, false, 500);
+            check("clearing preferences does not hand back the day's spend", k.spentToday() == 60,
+                    "spent " + k.spentToday());
+            check("clearing preferences does not open a new day", k.leftToday() == 940, "left " + k.leftToday());
+        }
+
+        // 20. Time: the Cairo day, across DST, across a reboot, and across a changed clock.
+        {
+            // Cairo leaves daylight saving on the last Thursday of October, at midnight.
+            Clock c = new Clock(at(2026, 10, 29, 23, 30));
+            Book b = new Book();
+            Credits k = new Credits(new Credits.State(), c, b);
+            k.reserve("d1", "m", "model call", 100, 0);
+            k.settle("d1", 100, 0, "provider");
+            c.set(at(2026, 10, 30, 0, 30));
+            check("the day turns over across the DST change", k.leftToday() == 1000, "left " + k.leftToday());
+            check("the closed day is written down once", b.count("day_closed") == 1);
+            // A phone opened for the first time just after midnight.
+            Clock late = new Clock(at(2026, 10, 31, 0, 5));
+            Credits fresh = new Credits(new Credits.State(), late, new Book());
+            check("a first read after midnight is that day", fresh.leftToday() == 1000, "left " + fresh.leftToday());
+            check("and it is the Cairo date", fresh.state().dayKey.equals("2026-10-31"), fresh.state().dayKey);
+            // A reboot, then the clock is changed backwards: no second allowance.
+            fresh.reserve("d2", "m", "model call", 400, 0);
+            fresh.settle("d2", 400, 0, "provider");
+            late.set(at(2026, 10, 30, 20, 0));
+            check("after a reboot and a backwards clock, nothing is given back", fresh.leftToday() == 600,
+                    "left " + fresh.leftToday());
+        }
+
         System.out.println();
         System.out.println(passed + " passed, " + failed + " failed");
         if (failed > 0) System.exit(1);

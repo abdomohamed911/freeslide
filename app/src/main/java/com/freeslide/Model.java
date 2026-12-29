@@ -48,6 +48,10 @@ public final class Model {
         long retryAfterMs;
         /** Tokens the provider says the request used, or 0 when it did not say. */
         int tokens;
+        /** True once the request was actually written to the provider: after that, it may have been billed. */
+        boolean sent;
+        /** True when the provider's answer proves nothing was billable (a validation or auth refusal). */
+        boolean zeroUsage;
     }
 
     /** Every request gets an id of its own, so a retry can never be mistaken for the same request. */
@@ -344,13 +348,18 @@ public final class Model {
                     return res;
                 }
                 Attempt a = once(model, msgs, cb, true);
-                if (a.ok || a.partial) {
-                    // The provider's own count when it gave one, the estimate when it did not, and the
-                    // ledger keeps which of the two it was.
-                    int actual = a.tokens > 0 ? Credits.creditsForTokens(a.tokens) : estimate;
-                    CreditStore.get().settle(reqId, actual, 0, a.tokens > 0 ? "provider" : "estimated");
-                } else {
-                    CreditStore.get().refund(reqId, a.reason == null ? "the call failed" : a.reason);
+                // Three states, never two. A refusal before the provider did any work is a confirmed
+                // zero and is refunded. A number from the provider is the truth and is settled at it.
+                // Anything else, including a timeout after the request went out, is unknown: it is
+                // settled at its estimate and left pending, because handing back money the provider may
+                // have taken is as wrong as inventing a charge.
+                if (a.tokens > 0) {
+                    CreditStore.get().settle(reqId, Credits.creditsForTokens(a.tokens), 0, "provider");
+                } else if (a.zeroUsage || !a.sent) {
+                    CreditStore.get().refund(reqId, a.reason == null ? "the call never ran" : a.reason);
+                } else if (a.ok || a.partial || a.sent) {
+                    CreditStore.get().settleUnknown(reqId, a.reason == null
+                            ? "the provider did not report usage" : a.reason);
                 }
                 // Count the call, and count a 429 as the number that hit the wall.
                 Quota.spend(model, a.reason != null && a.reason.contains("429"));
@@ -491,12 +500,19 @@ public final class Model {
             os.write(payload);
             os.flush();
             os.close();
+            // From here the provider has the request. A timeout after this point is not proof that
+            // nothing was charged, so it must not be refunded as if it were.
+            a.sent = true;
 
             int code = conn.getResponseCode();
             if (code < 200 || code > 299) {
                 a.text = got.toString();
                 a.reason = "HTTP " + code + tail(errorText(conn), 220);
                 a.retryAfterMs = retryAfterMs(conn);
+                // 400, 401, 403, 404, 405, 413, 422 and 429 are refusals before any work: the provider
+                // says it did not process the request, so nothing was billed. 408 and the 5xx family are
+                // not proof either way and stay unknown.
+                a.zeroUsage = (code >= 400 && code < 500 && code != 408);
                 if (code == 401) {
                     a.badKey = true;
                 } else if (code == 429 || code == 500 || code == 502 || code == 503 || code == 504 || code == 408) {

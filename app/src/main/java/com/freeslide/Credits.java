@@ -50,6 +50,14 @@ public final class Credits {
         public int allowance = 1000;
         public boolean paidEnabled = false;
         public int capCents = 500;
+        /**
+         * Requests reserved but not yet settled, encoded as id|model|operation|credits|cents|at.
+         *
+         * They have to survive a restart, or a request that was running when the app was killed would
+         * be forgotten instead of being settled at its estimate, which is the one thing the recovery
+         * rule exists to prevent.
+         */
+        public java.util.List<String> held = new java.util.ArrayList<>();
     }
 
     /** What a reservation was asked for. */
@@ -82,12 +90,49 @@ public final class Credits {
     private final Ledger ledger;
     private final LinkedHashMap<String, Reservation> open = new LinkedHashMap<>();
     private final LinkedHashSet<String> done = new LinkedHashSet<>();
+    /** What each settled request was charged, so a pending one can be corrected later. */
+    private final LinkedHashMap<String, Integer> settledCredits = new LinkedHashMap<>();
+    private final LinkedHashMap<String, Integer> settledCents = new LinkedHashMap<>();
+    /** Requests settled at their estimate because the provider never said what it used. */
+    private final LinkedHashSet<String> pending = new LinkedHashSet<>();
+    private long txSeq = 0;
     private String note = "";
 
     public Credits(State state, Clock clock, Ledger ledger) {
         this.s = state == null ? new State() : state;
         this.clock = clock;
         this.ledger = ledger;
+        if (this.s.held == null) this.s.held = new java.util.ArrayList<>();
+        for (String enc : new java.util.ArrayList<>(this.s.held)) {
+            Reservation r = decode(enc);
+            if (r != null) open.put(r.id, r);
+        }
+    }
+
+    private static String encode(Reservation r) {
+        return r.id + "|" + r.model + "|" + r.operation + "|" + r.credits + "|" + r.cents + "|" + r.atMs;
+    }
+
+    private static Reservation decode(String enc) {
+        if (enc == null) return null;
+        String[] p = enc.split("\\|", -1);
+        if (p.length < 6) return null;
+        try {
+            return new Reservation(p[0], p[1], p[2], Integer.parseInt(p[3]), Integer.parseInt(p[4]),
+                    Long.parseLong(p[5]));
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** Keeps the saved list and the live map in step. */
+    private void hold(Reservation r) {
+        s.held.removeIf(enc -> enc != null && enc.startsWith(r.id + "|"));
+        s.held.add(encode(r));
+    }
+
+    private void release(String id) {
+        s.held.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
     }
 
     // ------------------------------------------------------------------ the day and the month
@@ -199,8 +244,10 @@ public final class Credits {
                 return Result.OVER_CAP;
             }
         }
-        open.put(id, new Reservation(id, model == null ? "" : model, operation == null ? "" : operation,
-                ask, centsAsk, clock.nowMs()));
+        Reservation made = new Reservation(id, model == null ? "" : model, operation == null ? "" : operation,
+                ask, centsAsk, clock.nowMs());
+        open.put(id, made);
+        hold(made);
         s.reservedToday += ask;
         s.paidReservedCents += centsAsk;
         ledger.append(line("reserve", id, model, ask, centsAsk, "estimate",
@@ -224,6 +271,7 @@ public final class Credits {
             return Result.ALREADY_SETTLED;
         }
         Reservation r = open.remove(id);
+        release(id);
         if (r == null) {
             note = "a settlement arrived for " + id + ", which was never reserved";
             ledger.append(line("settle_refused", id, "", actualCredits, actualCents, "local", note));
@@ -244,11 +292,72 @@ public final class Credits {
             it.remove();
         }
         String why = source == null || source.isEmpty() ? "estimated" : source;
+        settledCredits.put(id, actual);
+        settledCents.put(id, cents);
+        if ("unconfirmed".equals(why)) pending.add(id);
+        String status = "unconfirmed".equals(why) ? "pending" : ("provider".equals(why) ? "confirmed" : "estimated");
         ledger.append(line("settle", id, r.model, actual, cents, why,
                 (actual == r.credits ? "as reserved" : (actual > r.credits ? "over the estimate by " + (actual - r.credits)
-                        : "under the estimate by " + (r.credits - actual)))));
+                        : "under the estimate by " + (r.credits - actual))), 0, status, id));
         note = "settled " + actual + " credits (" + why + ")";
         return Result.OK;
+    }
+
+    /**
+     * The provider never said what it used, so the request is settled at its estimate and left pending.
+     *
+     * This is the third state: not a refund, because a timeout is not proof that nothing was charged,
+     * and not a confirmed charge, because no number came back. It stays in the ledger as pending until
+     * something resolves it, and it is never presented as billing.
+     */
+    public synchronized Result settleUnknown(String id, String why) {
+        if (id == null || id.trim().isEmpty()) return Result.BAD_ID;
+        tick();
+        Reservation r = open.get(id);
+        if (r == null) {
+            if (pending.contains(id) || done.contains(id)) return Result.ALREADY_SETTLED;
+            return Result.NO_RESERVATION;
+        }
+        Result res = settle(id, r.credits, r.cents, "unconfirmed");
+        if (res == Result.OK) {
+            note = "settled at the estimate and left pending: " + (why == null ? "the provider said nothing" : why);
+            ledger.append(line("pending", id, r.model, r.credits, r.cents, "unconfirmed", note, 0, "pending", id));
+        }
+        return res;
+    }
+
+    /**
+     * A pending request is resolved later, when the provider's number turns up.
+     *
+     * The difference is applied once. A second resolution of the same id is refused, so a replay cannot
+     * move the balance twice.
+     */
+    public synchronized Result resolve(String id, int actualCredits, int actualCents, String source) {
+        if (id == null || id.trim().isEmpty()) return Result.BAD_ID;
+        tick();
+        if (!pending.contains(id)) {
+            note = "nothing is pending for " + id + ", so there was nothing to resolve";
+            ledger.append(line("resolve_refused", id, "", actualCredits, actualCents, "local", note));
+            return done.contains(id) ? Result.ALREADY_SETTLED : Result.NO_RESERVATION;
+        }
+        int was = settledCredits.containsKey(id) ? settledCredits.get(id) : 0;
+        int wasCents = settledCents.containsKey(id) ? settledCents.get(id) : 0;
+        int delta = Math.max(0, actualCredits) - was;
+        int deltaCents = Math.max(0, actualCents) - wasCents;
+        s.spentToday += delta;
+        s.paidCents += deltaCents;
+        settledCredits.put(id, Math.max(0, actualCredits));
+        settledCents.put(id, Math.max(0, actualCents));
+        pending.remove(id);
+        ledger.append(line("resolve", id, "", delta, deltaCents, source == null ? "provider" : source,
+                "was " + was + ", now " + Math.max(0, actualCredits), 0, "confirmed", id));
+        note = "resolved " + id + " at " + Math.max(0, actualCredits) + " credits";
+        return Result.OK;
+    }
+
+    /** Ids still waiting for a provider number. */
+    public synchronized int pendingCount() {
+        return pending.size();
     }
 
     /** Nothing ran, or nothing came back: give the reservation back in full. */
@@ -257,13 +366,15 @@ public final class Credits {
         tick();
         if (done.contains(id)) return Result.ALREADY_SETTLED;
         Reservation r = open.remove(id);
+        release(id);
         if (r == null) return Result.NO_RESERVATION;
         s.reservedToday -= r.credits;
         if (s.reservedToday < 0) s.reservedToday = 0;
         s.paidReservedCents -= r.cents;
         if (s.paidReservedCents < 0) s.paidReservedCents = 0;
         done.add(id);
-        ledger.append(line("refund", id, r.model, 0, 0, "none", reason == null ? "nothing ran" : reason));
+        ledger.append(line("refund", id, r.model, 0, 0, "none",
+                reason == null ? "nothing ran" : reason, 0, "refunded", id));
         note = "refunded " + r.credits + " credits";
         return Result.OK;
     }
@@ -287,16 +398,16 @@ public final class Credits {
             if (r == null) continue;
             settle(id, r.credits, r.cents, "unconfirmed");
             note = "recovered an unfinished request (" + id + ") at its estimate, marked unconfirmed";
-            ledger.append(line("recovered", id, r.model, r.credits, r.cents, "unconfirmed", note));
+            ledger.append(line("recovered", id, r.model, r.credits, r.cents, "unconfirmed", note, 0, "pending", id));
         }
         return stale.size();
     }
 
     /** Settings the owner chose, applied at load without writing a line for it. */
     public synchronized void applySettings(int allowanceCredits, boolean paidOn, int capCents) {
-        s.allowance = Math.max(0, allowanceCredits);
+        s.allowance = clampAllowance(allowanceCredits);
         s.paidEnabled = paidOn;
-        s.capCents = Math.max(0, capCents);
+        s.capCents = clampCap(capCents);
     }
 
     /**
@@ -330,8 +441,18 @@ public final class Credits {
         return s.allowance;
     }
 
+    /** A day's allowance, clamped to something a person could mean: never negative, never absurd. */
+    public static int clampAllowance(int credits) {
+        return Math.max(0, Math.min(100_000, credits));
+    }
+
+    /** A monthly cap in cents, clamped the same way. */
+    public static int clampCap(int cents) {
+        return Math.max(0, Math.min(100_000, cents));
+    }
+
     public synchronized void setAllowance(int credits) {
-        s.allowance = Math.max(0, credits);
+        s.allowance = clampAllowance(credits);
         ledger.append(line("allowance_changed", "", "", s.allowance, 0, "local", "the daily allowance is now " + s.allowance));
     }
 
@@ -345,7 +466,7 @@ public final class Credits {
     }
 
     public synchronized void setCapCents(int cents) {
-        s.capCents = Math.max(0, cents);
+        s.capCents = clampCap(cents);
         ledger.append(line("cap_changed", "", "", 0, s.capCents, "local", "the monthly cap is now " + s.capCents + " cents"));
     }
 
@@ -387,23 +508,169 @@ public final class Credits {
         return !s.dayKey.isEmpty();
     }
 
+    // ------------------------------------------------------------------ rebuilding from the ledger
+
+    /**
+     * A balance rebuilt from the ledger alone.
+     *
+     * The snapshot is an optimisation: if it is missing, unreadable or torn, the ledger is replayed
+     * instead. The replay is deterministic and takes each line once, so it cannot duplicate a
+     * transaction, and a corrupt snapshot therefore cannot create or destroy credits.
+     */
+    public static State replay(java.util.List<String> lines) {
+        State s = new State();
+        java.util.LinkedHashMap<String, Integer> held = new java.util.LinkedHashMap<>();
+        String day = "";
+        int spent = 0;
+        int paid = 0;
+        long last = 0;
+        if (lines != null) {
+            for (String l : lines) {
+                if (l == null || !l.startsWith("{")) continue;
+                String d = field(l, "day");
+                if (d != null && !d.isEmpty() && !d.equals(day)) {
+                    // A new Cairo day: the day's spend starts again. A day_closed line still carries the
+                    // closing day, so it does not reset anything on its own.
+                    day = d;
+                    spent = 0;
+                }
+                String kind = field(l, "kind");
+                int credits = number(l, "credits");
+                int cents = number(l, "cents");
+                String id = field(l, "id");
+                long at = number(l, "at");
+                if (at > last) last = at;
+                if (kind == null) continue;
+                if (kind.equals("reserve")) {
+                    if (id != null) {
+                        held.put(id, credits);
+                        s.held.add(id + "|" + nz(field(l, "model")) + "|" + "" + "|" + credits + "|"
+                                + cents + "|" + at);
+                    }
+                } else if (kind.equals("settle") || kind.equals("recovered")) {
+                    spent += credits;
+                    paid += cents;
+                    if (id != null) {
+                        held.remove(id);
+                        s.held.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                    }
+                } else if (kind.equals("resolve")) {
+                    spent += credits;
+                    paid += cents;
+                } else if (kind.equals("refund")) {
+                    if (id != null) {
+                        held.remove(id);
+                        s.held.removeIf(enc -> enc != null && enc.startsWith(id + "|"));
+                    }
+                } else if (kind.equals("month_closed")) {
+                    paid = 0;
+                }
+            }
+        }
+        s.dayKey = day;
+        s.spentToday = Math.max(0, spent);
+        s.paidCents = Math.max(0, paid);
+        int reserved = 0;
+        for (Integer v : held.values()) reserved += v == null ? 0 : v;
+        s.reservedToday = reserved;
+        s.monthKey = last > 0 ? monthKeyFor(last) : "";
+        s.lastSeenMs = last;
+        return s;
+    }
+
+    private static String nz(String v) {
+        return v == null ? "" : v;
+    }
+
+    /** The string value of a field in one of our own ledger lines. */
+    static String field(String json, String name) {
+        String key = "\"" + name + "\":\"";
+        int i = json.indexOf(key);
+        if (i < 0) return null;
+        int from = i + key.length();
+        StringBuilder sb = new StringBuilder();
+        for (int j = from; j < json.length(); j++) {
+            char c = json.charAt(j);
+            if (c == '\\' && j + 1 < json.length()) {
+                sb.append(json.charAt(++j));
+                continue;
+            }
+            if (c == '"') break;
+            sb.append(c);
+        }
+        return sb.toString();
+    }
+
+    /** The numeric value of a field in one of our own ledger lines, 0 when it is not there. */
+    static int number(String json, String name) {
+        String key = "\"" + name + "\":";
+        int i = json.indexOf(key);
+        if (i < 0) return 0;
+        int j = i + key.length();
+        StringBuilder sb = new StringBuilder();
+        while (j < json.length()) {
+            char c = json.charAt(j);
+            if (c == '-' || (c >= '0' && c <= '9')) {
+                sb.append(c);
+                j++;
+            } else {
+                break;
+            }
+        }
+        try {
+            return Integer.parseInt(sb.toString());
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     // ------------------------------------------------------------------ the ledger line
 
     private String line(String kind, String id, String model, int credits, int cents, String source, String why) {
+        return line(kind, id, model, credits, cents, source, why, 0, "", id);
+    }
+
+    /**
+     * One ledger record.
+     *
+     * The fields are the ones an audit needs: a transaction id of its own, the request id, the kind,
+     * the amount in credits and cents, the time, the Cairo day key, the model and provider, the
+     * reservation it belongs to, its status, and the token count when the provider gave one. Never the
+     * prompt text and never a key.
+     */
+    private String line(String kind, String id, String model, int credits, int cents, String source,
+                        String why, int tokens, String status, String reservation) {
         StringBuilder sb = new StringBuilder("{");
-        sb.append("\"kind\":\"").append(kind).append("\"");
+        sb.append("\"tx\":\"").append(kind).append('-').append(clock.nowMs()).append('-').append(++txSeq).append("\"");
+        sb.append(",\"kind\":\"").append(kind).append("\"");
         sb.append(",\"at\":").append(clock.nowMs());
         sb.append(",\"day\":\"").append(s.dayKey).append("\"");
         if (id != null && !id.isEmpty()) sb.append(",\"id\":\"").append(escape(id)).append("\"");
+        if (reservation != null && !reservation.isEmpty()) {
+            sb.append(",\"reservation\":\"").append(escape(reservation)).append("\"");
+        }
         if (model != null && !model.isEmpty()) sb.append(",\"model\":\"").append(escape(model)).append("\"");
+        sb.append(",\"provider\":\"").append(escape(providerOf(model))).append("\"");
         sb.append(",\"credits\":").append(credits);
         sb.append(",\"cents\":").append(cents);
+        if (tokens > 0) sb.append(",\"tokens\":").append(tokens);
         if (source != null && !source.isEmpty()) sb.append(",\"source\":\"").append(source).append("\"");
+        if (status != null && !status.isEmpty()) sb.append(",\"status\":\"").append(status).append("\"");
         if (why != null && !why.isEmpty()) sb.append(",\"why\":\"").append(escape(why)).append("\"");
         // Computed from the fields, not through leftToday(): that would tick, and tick writes a line,
         // which is how this method recursed until the stack ran out.
         sb.append(",\"left\":").append(Math.max(0, s.allowance - s.spentToday - s.reservedToday));
         return sb.append("}").toString();
+    }
+
+    /** Which provider a model name belongs to, for the audit trail only. */
+    static String providerOf(String model) {
+        if (model == null) return "";
+        String m = model.toLowerCase(Locale.US);
+        if (m.startsWith("gemini")) return "gemini";
+        if (m.contains("/")) return "openrouter";
+        if (m.contains("gpt") || m.contains("o1") || m.contains("o3")) return "openai";
+        return "";
     }
 
     private static String escape(String s) {
