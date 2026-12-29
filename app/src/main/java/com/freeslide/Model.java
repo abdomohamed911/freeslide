@@ -36,6 +36,8 @@ public final class Model {
         public long ms;
         /** True when nothing ran because the day's allowance is spent: the text says so in one line. */
         public boolean quotaSpent;
+        /** True when nothing ran because every model was paid and paid requests are off. */
+        public boolean paidOff;
     }
 
     private static class Attempt {
@@ -52,6 +54,22 @@ public final class Model {
         boolean sent;
         /** True when the provider's answer proves nothing was billable (a validation or auth refusal). */
         boolean zeroUsage;
+    }
+
+    /**
+     * Whether this model may run right now.
+     *
+     * A free model on the Developer API always may. Anything else may only when paid requests are on.
+     * This is what makes the fallback a fallback rather than a refusal: a paid model at the front of
+     * the chain is skipped, not fatal.
+     */
+    public static boolean eligible(String model) {
+        return Routing.eligible(model, Prefs.paidEnabled(), Prefs.baseUrl());
+    }
+
+    /** The first model in the list that may run, or "" when none may. */
+    public static String firstEligible(List<String> wanted) {
+        return Routing.firstEligible(wanted, Prefs.paidEnabled(), Prefs.baseUrl());
     }
 
     /** Every request gets an id of its own, so a retry can never be mistaken for the same request. */
@@ -85,12 +103,17 @@ public final class Model {
                         + "'plan:' followed by two or three short moves separated by |. Plain words, no markdown.", null));
         msgs.add(new Msg("user", "TASK: " + goal, null));
         List<String> chain = Prefs.chain();
-        String model = chain.isEmpty() ? Prefs.model() : chain.get(0);
+        String model = firstEligible(chain);
+        if (model.isEmpty()) model = firstEligible(java.util.Collections.singletonList(Prefs.model()));
         Cb quiet = new Cb() {
             public void onDelta(String s) { }
             public void onNote(String s) { }
             public boolean stopped() { return false; }
         };
+        if (model.isEmpty()) {
+            Journal.line("model: the plan was skipped because every model in the chain is paid and paid requests are off");
+            return "";
+        }
         Attempt a = oneShot(model, msgs, quiet, false, "plan");
         if (a.ok && a.text != null && !a.text.trim().isEmpty()) return a.text.trim();
         return "";
@@ -108,7 +131,7 @@ public final class Model {
         Attempt a = new Attempt();
         String reqId = nextRequestId();
         int estimate = Credits.estimateFor(msgs, 400);
-        int cents = Prices.centsFor(model, estimate * 1000);
+        int cents = Prices.centsFor(model, estimate * 1000, Prefs.baseUrl());
         Credits ledger = CreditStore.get();
         if (ledger == null) {
             a.reason = "the credit ledger is not available, so nothing was sent to the model";
@@ -121,7 +144,7 @@ public final class Model {
         }
         a = once(model, msgs, cb, stream);
         if (a.tokens > 0) {
-            ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Prices.centsFor(model, a.tokens), "provider");
+            ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Prices.centsFor(model, a.tokens, Prefs.baseUrl()), "provider");
         } else if (a.zeroUsage || !a.sent) {
             ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
         } else {
@@ -194,12 +217,18 @@ public final class Model {
                 + "Do not repeat or continue anything from it:\n" + recent + "\n\n")
                 + "THE OWNER'S MESSAGE NOW:\n" + text, null));
         List<String> chain = Prefs.chain();
-        String model = chain.isEmpty() ? Prefs.model() : chain.get(0);
+        String model = firstEligible(chain);
+        if (model.isEmpty()) model = firstEligible(java.util.Collections.singletonList(Prefs.model()));
         Cb quiet = new Cb() {
             public void onDelta(String s) { }
             public void onNote(String s) { }
             public boolean stopped() { return false; }
         };
+        if (model.isEmpty()) {
+            out.kind = "talk";
+            out.reply = "Every model in the chain is a paid one and paid requests are off. Turn paid on in settings, or add a free model.";
+            return out;
+        }
         Attempt a = oneShot(model, msgs, quiet, false, "triage");
         String raw = a.ok && a.text != null ? a.text : "";
         int i = raw.indexOf('{');
@@ -335,14 +364,33 @@ public final class Model {
         // Route by what has room left today, not by a fixed order. When nothing has room, say so in one
         // plain line: failing in the middle of a task is worse than never starting it.
         List<String> chain = new ArrayList<>();
-        for (String m : wanted) if (Quota.hasRoom(m)) chain.add(m);
+        List<String> skippedPaid = new ArrayList<>();
+        for (String m : wanted) {
+            if (!eligible(m)) {
+                skippedPaid.add(m);
+                continue;
+            }
+            if (Quota.hasRoom(m)) chain.add(m);
+        }
         if (chain.isEmpty()) {
-            res.error = Quota.spentLine(wanted);
-            res.fatal = true;
-            res.quotaSpent = true;
+            // Two different reasons, two different sentences. A paid model that was skipped is not the
+            // same as an allowance that is spent, and neither should end the request without saying so.
+            if (Routing.allPaid(wanted, Prefs.paidEnabled(), Prefs.baseUrl())) {
+                res.error = Routing.reason(Prefs.baseUrl());
+                res.fatal = true;
+                res.paidOff = true;
+            } else {
+                res.error = Quota.spentLine(wanted);
+                res.fatal = true;
+                res.quotaSpent = true;
+            }
             res.text = res.error;
-            Journal.line("quota: " + res.error);
+            Journal.line("model: " + res.error);
             return res;
+        }
+        if (!skippedPaid.isEmpty()) {
+            Journal.line("model: skipped " + skippedPaid.size() + " paid model(s) because paid requests are off, using "
+                    + chain.get(0));
         }
         // Say it in the log when the fast model is out of allowance and a slower one takes over. On the
         // phone this looks exactly like the app getting slower, and the log should name the reason.
@@ -374,7 +422,7 @@ public final class Model {
                 int estimate = Credits.estimateFor(msgs, 400);
                 // A paid model is never a zero-cent request: it reserves its estimated cents, and if
                 // paid requests are off the ledger refuses it outright.
-                int cents = Prices.centsFor(model, estimate * 1000);
+                int cents = Prices.centsFor(model, estimate * 1000, Prefs.baseUrl());
                 Credits ledger = CreditStore.get();
                 if (ledger == null) {
                     // No ledger means no proof of what was spent. The request is refused rather than
@@ -402,7 +450,7 @@ public final class Model {
                 // settled at its estimate and left pending, because handing back money the provider may
                 // have taken is as wrong as inventing a charge.
                 if (a.tokens > 0) {
-                    ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Prices.centsFor(model, a.tokens), "provider");
+                    ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Prices.centsFor(model, a.tokens, Prefs.baseUrl()), "provider");
                 } else if (a.zeroUsage || !a.sent) {
                     ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
                 } else {

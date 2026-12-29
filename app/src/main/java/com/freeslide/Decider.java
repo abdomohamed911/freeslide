@@ -115,7 +115,7 @@ public final class Decider {
         // decider stays quiet and the run carries on without it.
         String reqId = "d" + step + "-" + Long.toString(System.currentTimeMillis(), 36);
         int estimate = 1;
-        int cents = Prices.centsFor(model, 1000);
+        int cents = Prices.centsFor(model, 1000, Prefs.baseUrl());
         Credits ledger = CreditStore.get();
         if (ledger == null) throw new IllegalStateException("no credit ledger");
         if (ledger.reserve(reqId, model, "second opinion", estimate, cents) != Credits.Result.OK) {
@@ -150,7 +150,7 @@ public final class Decider {
             r.close();
             int tokens = Usage.tokensFrom(sb.toString());
             if (tokens > 0) {
-                ledger.settle(reqId, Credits.creditsForTokens(tokens), Prices.centsFor(model, tokens), "provider");
+                ledger.settle(reqId, Credits.creditsForTokens(tokens), Prices.centsFor(model, tokens, Prefs.baseUrl()), "provider");
             } else {
                 ledger.settleUnknown(reqId, "the second opinion reported no usage");
             }

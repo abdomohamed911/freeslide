@@ -26,7 +26,7 @@ public final class Prefs {
     private static SharedPreferences sp;
 
     public static final String DEF_BASE = "https://generativelanguage.googleapis.com/v1beta/openai";
-    public static final String DEF_MODEL = "gemini-3.5-flash-lite";
+    public static final String DEF_MODEL = Defaults.MODEL;
     public static final String DEF_RELAY = "https://freeslide-relay.onrender.com";
 
     /**
@@ -34,20 +34,14 @@ public final class Prefs {
      * in conversation; this is the strongest Flash on the free tier, and it has its own daily allowance,
      * so a question does not eat the run loop's quota. The run loop keeps the fast model.
      */
-    public static final String ANSWER_MODEL = "gemini-3.8-flash";
+    public static final String ANSWER_MODEL = Defaults.ANSWER_MODEL;
 
     /**
      * Tried in order when a model answers with an error that another model can survive
      * (busy, gone, not on the plan). These are the ids Google lists today for the Gemini
      * API; the app only uses them when the endpoint is Google's.
      */
-    public static final String[] GEMINI_CHAIN = {
-            "gemini-3.5-flash-lite",
-            "gemini-3.1-flash-lite",
-            "gemini-3.6-flash",
-            "gemini-helium",
-            "gemini-4-hydrogen"
-    };
+    public static final String[] GEMINI_CHAIN = Defaults.CHAIN;
 
     /** A model that just refused or timed out sits at the back of the queue for an hour. */
     private static final long BAD_MS = 60 * 60 * 1000L;

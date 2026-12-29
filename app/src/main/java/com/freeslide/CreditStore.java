@@ -26,6 +26,8 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
     private static CreditStore I;
     private static Credits credits;
     private static boolean broken = false;
+    /** True when the balance in hand came from replaying the ledger rather than the snapshot. */
+    private boolean rebuiltFromLedger = false;
 
     private final File dir;
     private final File ledgerFile;
@@ -43,7 +45,15 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
     public static synchronized Credits init(Context c) {
         if (credits != null) return credits;
         I = new CreditStore(c);
+        boolean ledgerThere = I.ledgerFile.exists();
+        boolean snapshotThere = I.stateFile.exists();
         Credits.State st = I.load();
+        if (!CreditGate.canRun(true, ledgerThere, snapshotThere, st != null, st != null && !I.rebuiltFromLedger)) {
+            // Nothing readable and files that should have been: refuse rather than start fresh.
+            broken = true;
+            Journal.line("credits: the ledger and the snapshot could not be read, so no request will run");
+            return null;
+        }
         if (st == null) {
             // The files are there and neither the snapshot nor the ledger could be read. There is no
             // honest balance to run on, so there is no balance at all until the files are readable.
@@ -232,6 +242,7 @@ public final class CreditStore implements Credits.Ledger, Credits.Clock {
             }
             if (lines.isEmpty()) return null;
             Credits.State st = Credits.replay(lines);
+            rebuiltFromLedger = true;
             st.allowance = Prefs.creditAllowance();
             st.paidEnabled = Prefs.paidEnabled();
             st.capCents = Prefs.paidCapCents();
