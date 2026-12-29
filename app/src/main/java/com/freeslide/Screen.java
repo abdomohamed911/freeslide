@@ -644,64 +644,49 @@ public class Screen extends AccessibilityService {
      */
     public synchronized String clearSetupScreen() {
         try {
-            // Look at the screen as it is now, not as it was when the task read it: an app that has just
-            // opened has a new screen, and the element list from before does not contain its buttons.
+            // Look at the screen as it is now: an app that has just opened has a new screen, and the
+            // list from before does not contain its buttons.
             try {
                 dump();
             } catch (Throwable ignored) {
             }
-            String pkg = foreground();
-            boolean browser = pkg != null && (pkg.contains("chrome") || pkg.contains("browser")
-                    || pkg.contains("firefox") || pkg.contains("sbrowser") || pkg.contains("brave"));
-            boolean firstRun = false;
-            String[] markers = {"welcome to", "terms of service", "accept and continue", "accept & continue",
-                    "by continuing", "before you start", "let's get started", "get started", "sign in to chrome"};
-            for (String l : labels) {
-                String low = l.toLowerCase(java.util.Locale.US);
-                for (String m : markers) if (low.contains(m)) { firstRun = true; break; }
-                if (firstRun) break;
-            }
-            String[] buttons = {"accept & continue", "accept and continue", "continue", "got it", "next",
-                    "agree", "start", "not now", "skip", "done", "ok", "allow", "let's go", "yes, i'm in"};
-            boolean anyButton = false;
-            for (String want : buttons) {
-                for (int i = 0; i < labels.size(); i++) {
-                    if (labels.get(i).toLowerCase(java.util.Locale.US).contains(want)) { anyButton = true; break; }
-                }
-                if (anyButton) break;
-            }
-            // A browser with a Continue on screen is a first-run screen whether or not its words are in
-            // the list above: Chrome and Firefox both change that text between versions.
-            if (!firstRun && !(browser && anyButton)) return "";
-            for (String want : buttons) {
-                for (int i = 0; i < labels.size(); i++) {
-                    String low = labels.get(i).toLowerCase(java.util.Locale.US);
-                    if (low.contains(want)) {
-                        AccessibilityNodeInfo n = nodes.get(i);
-                        if (n != null && isClickable(n)) {
-                            String r = press(i + 1, false);
-                            Journal.line("a first-run screen was in the way (" + pkg + "), pressed \"" + want
-                                    + "\" on element #" + (i + 1) + ": " + r);
-                            return "a first-run screen was in the way, so \"" + want + "\" was pressed: " + r;
-                        }
-                    }
+            // No phrase matching and no app list. Chrome and Firefox both change that wording between
+            // versions, and a screen with one obvious way forward is the same screen whatever it says.
+            String[] words = {"continue", "accept", "agree", "got it", "next", "allow", "not now", "skip",
+                    "done", "start", "ok", "let's go", "i agree", "yes, i'm in", "turn on", "no thanks",
+                    "متابعة", "موافق", "أوافق", "التالي", "تخطي", "حسنا"};
+            int best = -1;
+            int bestArea = -1;
+            for (int i = 0; i < labels.size(); i++) {
+                String low = labels.get(i).toLowerCase(java.util.Locale.US);
+                boolean hit = false;
+                for (String w : words) if (low.contains(w)) { hit = true; break; }
+                if (!hit) continue;
+                AccessibilityNodeInfo n = nodes.get(i);
+                if (n == null) continue;
+                Rect r = box(n);
+                if (r == null || r.width() <= 0 || r.height() <= 0) continue;
+                int area = r.width() * r.height();
+                // The most prominent one: a full width button at the bottom beats a small link.
+                if (area > bestArea) {
+                    bestArea = area;
+                    best = i;
                 }
             }
-            if (firstRun) {
-                Journal.line("a first-run screen is in the way (" + pkg + ") and no obvious button was found");
-                return "a first-run screen is in the way (" + pkg + ") and I could not find the button to get past it";
-            }
+            if (best < 0) return "";
+            String text = labels.get(best);
+            String shown = text.length() > 60 ? text.substring(0, 60) + "…" : text;
+            String r = press(best + 1, false);
+            Rect b = box(nodes.get(best));
+            Journal.line("first-run: pressed \"" + shown + "\" at "
+                    + (b == null ? "?" : b.centerX() + "," + b.centerY()) + ": " + r);
+            return "a setup or consent screen was in the way, so \"" + shown + "\" was pressed: " + r;
         } catch (Throwable t) {
             Journal.line("the setup screen check failed: " + Crash.firstLine(t));
         }
         return "";
     }
 
-    /**
-     * The screen for the voice session: the same numbered elements, cut by count rather than by
-     * characters, with a line saying how many were left out. The old cut at 1,800 characters could end
-     * in the middle of the list, so the model was shown numbers it could no longer see.
-     */
     public synchronized String dumpForVoice(int maxElements) {
         int n = Math.min(nodes.size(), Math.max(1, maxElements));
         StringBuilder sb = new StringBuilder();
@@ -714,6 +699,25 @@ public class Screen extends AccessibilityService {
             sb.append("(").append(nodes.size() - n).append(" more elements below; scroll or read again to see them)\n");
         }
         return sb.toString();
+    }
+
+    /** The element whose text or description matches this best, or 0. Used by "tap <name>". */
+    public synchronized int elementByName(String name) {
+        try {
+            String want = name.toLowerCase(java.util.Locale.US).trim();
+            if (want.isEmpty()) return 0;
+            int starts = 0, contains = 0;
+            for (int i = 0; i < labels.size(); i++) {
+                String low = labels.get(i).toLowerCase(java.util.Locale.US);
+                if (low.contains(want)) {
+                    if (contains == 0) contains = i + 1;
+                    if (low.contains("\"" + want + "\"") && starts == 0) starts = i + 1;
+                }
+            }
+            return starts > 0 ? starts : contains;
+        } catch (Throwable t) {
+            return 0;
+        }
     }
 
     /** The class name of element #id, or null. Used to tell a button from a container. */

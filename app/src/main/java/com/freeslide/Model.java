@@ -297,6 +297,18 @@ public final class Model {
             Journal.line("quota: " + res.error);
             return res;
         }
+        // Say it in the log when the fast model is out of allowance and a slower one takes over. On the
+        // phone this looks exactly like the app getting slower, and the log should name the reason.
+        if (!chain.isEmpty() && !wanted.isEmpty() && !chain.get(0).equals(wanted.get(0))) {
+            StringBuilder skipped = new StringBuilder();
+            for (String m : wanted) {
+                if (m.equals(chain.get(0))) break;
+                if (skipped.length() > 0) skipped.append(", ");
+                skipped.append(m);
+            }
+            Journal.line("model: " + skipped + " had no allowance left today, so " + chain.get(0)
+                    + " is doing the work, which is slower per step");
+        }
         if (useBackup) {
             useBackup = false;
             if (chain.size() > 1) chain = new ArrayList<>(chain.subList(1, chain.size()));

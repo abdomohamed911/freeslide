@@ -311,6 +311,13 @@ public final class Actions {
                 return svc.enter();
             case "tap": {
                 int[] p = nums(arg);
+                // "tap search" names an element instead of a point. It is the same request as press, and
+                // it used to fail with "tap needs x y" and waste the step.
+                if (p.length < 2 && !arg.trim().isEmpty()) {
+                    int byName = svc.elementByName(arg.trim());
+                    if (byName > 0) return svc.press(byName, false) + " (tap by name \"" + arg.trim() + "\")";
+                    return "no element on this screen is called \"" + arg.trim() + "\"; read the screen and name it by number";
+                }
                 if (p.length < 2 || p[0] == Integer.MIN_VALUE || p[1] == Integer.MIN_VALUE)
                     return "error: tap needs x y";
                 // A point that lands on a listed element is pressed as that element, unless the element
