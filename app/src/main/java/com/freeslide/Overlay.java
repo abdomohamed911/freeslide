@@ -242,6 +242,8 @@ public final class Overlay {
                 case android.view.MotionEvent.ACTION_CANCEL:
                     lastX = p.x;
                     lastY = p.y;
+                    Prefs.setBarY(p.y);
+                    Journal.line("overlay: put at " + p.x + "," + p.y);
                     return true;
             }
             return false;
@@ -260,7 +262,8 @@ public final class Overlay {
                 PixelFormat.TRANSLUCENT);
         lp.gravity = Gravity.TOP | Gravity.START;
         lp.x = lastX >= 0 ? lastX : dp(ctx, 12);
-        lp.y = lastY >= 0 ? lastY : dp(ctx, 40);
+        // Where the owner last left it, so the bar does not jump back to the top every time.
+        lp.y = lastY >= 0 ? lastY : (Prefs.barY() >= 0 ? Prefs.barY() : dp(ctx, 40));
         try {
             wm.addView(box, lp);
         } catch (Throwable t) {

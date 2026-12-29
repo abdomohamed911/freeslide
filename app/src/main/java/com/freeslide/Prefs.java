@@ -329,6 +329,24 @@ public final class Prefs {
         p().edit().putBoolean("api_lan", v).apply();
     }
 
+    /** Where the owner last put the bar, or -1 when they never moved it. */
+    public static int barY() {
+        return p().getInt("bar_y", -1);
+    }
+
+    public static void setBarY(int y) {
+        p().edit().putInt("bar_y", y).apply();
+    }
+
+    /** The clean view: the bar and the pointer out of the way for a moment. */
+    public static boolean clean() {
+        return p().getBoolean("clean", false);
+    }
+
+    public static void setClean(boolean on) {
+        p().edit().putBoolean("clean", on).apply();
+    }
+
     public static int apiPort() {
         return p().getInt("api_port", 8765);
     }
