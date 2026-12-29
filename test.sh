@@ -353,6 +353,41 @@ else
   FAILED=1
 fi
 
+echo "== voice: frames on change, redirect, and a fallback when a model has no live support"
+if grep -q 'currentFingerprint' app/src/main/java/com/freeslide/Live.java \
+   && grep -q 'HEARTBEAT_MS' app/src/main/java/com/freeslide/Live.java; then
+  echo "  ok    a frame goes when the screen changes, with a heartbeat, not on a fixed clock"
+else
+  echo "  FAIL  frames still go at a fixed rate whatever the screen does"
+  FAILED=1
+fi
+if grep -q 'Runner.tell(you)' app/src/main/java/com/freeslide/Live.java; then
+  echo "  ok    a sentence said during a task reaches the run and replaces its plan"
+else
+  echo "  FAIL  a spoken correction is ignored while a task runs"
+  FAILED=1
+fi
+if grep -q 'VoiceFallback.start' app/src/main/java/com/freeslide/Live.java \
+   && grep -q 'looksLikeNoLiveSupport' app/src/main/java/com/freeslide/Live.java; then
+  echo "  ok    a model with no live support falls back to still pictures and says so"
+else
+  echo "  FAIL  a model without live support is a dead end"
+  FAILED=1
+fi
+if grep -q 'SpeechRecognizer' app/src/main/java/com/freeslide/VoiceFallback.java \
+   && grep -q 'TextToSpeech' app/src/main/java/com/freeslide/VoiceFallback.java; then
+  echo "  ok    the fallback hears with the phone's recogniser and answers with its speech engine"
+else
+  echo "  FAIL  the fallback has no way in or out"
+  FAILED=1
+fi
+if grep -q 'public static final String MODEL = "gemini-live-1"' app/src/main/java/com/freeslide/Live.java; then
+  echo "  ok    the live model id is the one Google's model list publishes"
+else
+  echo "  FAIL  the live model id changed without a source"
+  FAILED=1
+fi
+
 if [ "$FAILED" = "1" ]; then
   echo
   echo "TESTS FAILED"

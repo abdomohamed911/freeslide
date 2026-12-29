@@ -225,6 +225,17 @@ public final class Live {
                     // offer, in plain words, and he decides. A reconnect loop would burn his quota.
                     Journal.line("live: the session dropped (" + why + "); press Live to start a new one");
                     problem = why == null || why.isEmpty() ? "The session ended." : why;
+                    // A model that does not accept a live session is not a dead end: voice falls back to
+                    // still pictures, and the app says so instead of asking him to try again.
+                    if (looksLikeNoLiveSupport(why) && VoiceFallback.possible(ctx)) {
+                        Journal.line("live: this model did not accept a live session, so voice is falling back "
+                                + "to still pictures");
+                        SessionMachine.apply(SessionMachine.Event.FAILED,
+                                "This model has no live support, so voice is using still pictures instead.");
+                        VoiceFallback.start(ctx);
+                        stop();
+                        return;
+                    }
                     SessionMachine.apply(SessionMachine.Event.FAILED, "The session ended: " + problem);
                     Journal.line("live: session ended (" + why + ")");
                     final String end = "voice dropped, press Live to start again";
@@ -518,6 +529,9 @@ public final class Live {
 
     private static volatile boolean toldAboutUnknown = false;
 
+    /** How often a frame goes even when nothing changed, so the model is never looking at an old picture. */
+    private static final long HEARTBEAT_MS = 5000;
+
     private static String shorten(String s) {
         return s.length() <= 60 ? s : s.substring(0, 60) + "...";
     }
@@ -546,6 +560,12 @@ public final class Live {
             SessionActivity.dismiss();
             stop();
             return;
+        }
+        // Said while a task is running, a sentence is a correction: it goes to the run, which drops the
+        // rest of the old plan and takes the new instruction.
+        if (!you.isEmpty() && Runner.running) {
+            Runner.tell(you);
+            Journal.line("live: the owner redirected the running task by voice");
         }
         heard.setLength(0);
         spoken.setLength(0);
@@ -620,6 +640,15 @@ public final class Live {
             Journal.line("live tool: " + cmd + " -> " + (result == null ? "" : result));
             sendToolResponse(id, name, Outcome.tagged(result) + (screen.isEmpty() ? "" : "\n\n" + screen));
         }
+    }
+
+    /** True when the socket's own words say the model does not do live sessions. */
+    static boolean looksLikeNoLiveSupport(String why) {
+        if (why == null) return false;
+        String w = why.toLowerCase(java.util.Locale.ROOT);
+        return w.contains("not found") || w.contains("not supported") || w.contains("unsupported")
+                || w.contains("unknown model") || w.contains("does not support") || w.contains("invalid model")
+                || w.contains("model not");
     }
 
     /** One function response, on its own, so one slow or broken call cannot swallow the others. */
@@ -837,12 +866,28 @@ public final class Live {
         playThread = t;
     }
 
-    /** A picture of the screen about once a second: what the model is looking at while it listens. */
+    /**
+     * A picture when the screen changes, and a heartbeat every few seconds so the model is never looking
+     * at something ancient. Sending a frame a second whether or not anything happened spent the session's
+     * bandwidth and the owner's credits on identical pictures.
+     */
     private static void startFrames() {
         Thread t = new Thread(() -> {
+            String sentPrint = "";
+            long sentAt = 0;
             while (active) {
                 Screen s = Screen.I;
                 if (s != null && ready) {
+                    String print = s.currentFingerprint();
+                    long now = System.currentTimeMillis();
+                    boolean changed = !print.equals(sentPrint);
+                    boolean heartbeat = now - sentAt >= HEARTBEAT_MS;
+                    if (!changed && !heartbeat) {
+                        Screen.sleep(250);
+                        continue;
+                    }
+                    sentPrint = print;
+                    sentAt = now;
                     byte[] jpg = s.screenshotJpeg(480, 45, false);
                     if (jpg != null && jpg.length > 0 && !Outbound.allowImage(s.dumpForVoice(40))) {
                         // The frame would carry a card number or a code off the phone; it is not sent.
@@ -862,7 +907,7 @@ public final class Live {
                         }
                     }
                 }
-                Screen.sleep(1000);
+                Screen.sleep(250);
             }
         }, "live-frames");
         t.setDaemon(true);
