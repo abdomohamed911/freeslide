@@ -134,6 +134,16 @@ public final class Actions {
                 || cmd.equals("enter");
         if (!acts) return null;
         Guard.Decision d = Guard.check(label, pkg);
+        // The app's own policy runs even when the gate's words say nothing: a press in a chat app is a
+        // send whatever the button is called, and the owner's yes is what makes it happen.
+        Policy.Act act = Policy.of(cmd, pkg, label);
+        if (Policy.mustAsk(act) && !approvedCategories.contains(Policy.category(act))) {
+            if (!Prefs.askRisky()) {
+                return "hard:" + Policy.why(act, label) + ", and the ask switch is off";
+            }
+            return "confirm:" + Policy.category(act) + " (" + trim(Policy.why(act, label), 60)
+                    + "). Allow it for this session?";
+        }
         if (d.verdict == Guard.Verdict.OK) return null;
         if (approvedCategories.contains(d.category)) return null;
         if (!Prefs.askRisky()) {
