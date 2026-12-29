@@ -52,6 +52,7 @@ public final class Prefs {
         // where the credit store gets a context that does not depend on the session service running.
         Journal.init(c.getApplicationContext());
         CreditStore.initApp(c.getApplicationContext());
+        CheckpointStore.initApp(c.getApplicationContext());
     }
 
     /** The same store, for the parts of the app that keep their own counters. */

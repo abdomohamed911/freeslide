@@ -313,6 +313,8 @@ public final class Actions {
         String beforePrint = acting ? svc.currentFingerprint() : null;
 
         a.move(Action.State.EXECUTING, System.currentTimeMillis());
+        // The note on disk says an action is in flight, so a crash here is recoverable without guessing.
+        saveCheckpoint(line, Safety.of(cmd, svc.foreground(), id > 0 ? svc.label(id) : "", text).group.name());
         String result = run(svc, cmd, text, id, arg);
 
         if (acting && !result.startsWith("error") && !result.startsWith("blocked") && !result.startsWith("denied")) {
@@ -375,8 +377,24 @@ public final class Actions {
         a.setOutcome(outcome);
         a.move(state, System.currentTimeMillis());
         Journal.line("action " + a.line());
+        // Nothing is in flight any more, so the note says so.
+        saveCheckpoint("", "");
     }
 
+    /**
+     * Write the note a restart would need: the goal, the plan, the last action that was confirmed, and
+     * the one in flight. No screenshot, no screen text.
+     */
+    static void saveCheckpoint(String pending, String group) {
+        try {
+            Action done = last;
+            String lastLine = done == null || !done.finished() ? "" : done.line();
+            CheckpointStore.write(new Checkpoint.Saved(Checkpoint.VERSION, chatId, goal, Journal.plan,
+                    lastLine, pending, group, step, System.currentTimeMillis()));
+        } catch (Throwable t) {
+            Journal.line("checkpoint: it could not be written: " + Crash.firstLine(t));
+        }
+    }
 
     private static String shown(String cmd, String text) {
         if (cmd.equals("type")) return "type [" + text.length() + " chars]";

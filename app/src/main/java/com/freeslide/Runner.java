@@ -467,6 +467,27 @@ public final class Runner implements Runnable {
         }
         msgs.add(new Msg("user", "TASK: " + goal
                 + (agreedPlan.isEmpty() ? "" : "\n\nTHE PLAN THE OWNER ALREADY AGREED TO:\n" + agreedPlan), null));
+        // A note from a run that stopped without finishing. It is read before anything is touched, and
+        // the model is told to look at the screen before it does anything at all.
+        Checkpoint.Saved saved = CheckpointStore.read();
+        boolean resumed = saved != null && !saved.stale(System.currentTimeMillis())
+                && (saved.chatId.isEmpty() || saved.chatId.equals(chatId));
+        if (resumed) {
+            StringBuilder rb = new StringBuilder("A PREVIOUS RUN OF THIS TASK STOPPED WITHOUT FINISHING.\n")
+                    .append(saved.summary()).append("\n\n");
+            if (saved.unknownRisky()) {
+                rb.append("The action above was in flight when that run stopped, so whether it happened is ")
+                        .append("unknown. Do not run it again by yourself: look at the screen first, and if it ")
+                        .append("still needs doing, issue it once and the app will ask the owner before it runs.\n");
+                Actions.unknownPending = saved.pending.trim();
+            } else {
+                rb.append("Look at the screen before doing anything, and never repeat an action whose result ")
+                        .append("you cannot see.\n");
+            }
+            msgs.add(new Msg("user", rb.toString(), null));
+            Journal.line("checkpoint: picked up a run that stopped at step " + saved.step
+                    + (saved.hasPending() ? " with " + saved.pending + " in flight" : ""));
+        }
         List<Lessons.Lesson> lessons = Lessons.relevant(goal, 3);
         if (!lessons.isEmpty()) {
             StringBuilder lb = new StringBuilder();
@@ -553,6 +574,7 @@ public final class Runner implements Runnable {
                 msgs.add(new Msg("user", clean, picture));
                 shot = null;
                 Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Prefs.maxSteps());
+                Actions.saveCheckpoint("", "");
                 Overlay.showStatus(ctx(), Prefs.maxSteps() > 0 ? "step " + step + " of " + Prefs.maxSteps() : "step " + step);
 
                 final long tStep = System.currentTimeMillis();
@@ -752,6 +774,8 @@ public final class Runner implements Runnable {
             Model.cancel();
             Overlay.hide();
             Journal.setState(end, outcome);
+            // The task is over, one way or the other, so the note that would restart it is not left behind.
+            CheckpointStore.clear();
             // The run's actions by verdict, in one line, so a run can be checked without reading prose.
             String tally = Journal.outcomeLine();
             if (!tally.isEmpty()) Journal.line("outcomes: " + tally);
@@ -796,6 +820,10 @@ public final class Runner implements Runnable {
 
     /** The last observation the model was given, so a step that changes nothing can say so. */
     private long lastObsId = -1;
+    /** The dialog last named, so the same one is not written into the journal every step. */
+    private String lastDialog = "";
+    /** The app in front last step, so a change of app is named. */
+    private String lastApp = "";
 
     private String observation(long t0) {
         Screen s = Screen.I;
@@ -842,6 +870,24 @@ public final class Runner implements Runnable {
             }
         }
 
+        // A dialog is not the task. It is named once, here, so the next step is a decision about it.
+        if (s != null && obs != null) {
+            String dialog = Dialogs.note(obs.foregroundPackage, obs.list);
+            if (!dialog.isEmpty()) {
+                sb.append("note: ").append(dialog).append('\n');
+                if (!dialog.equals(lastDialog)) {
+                    Journal.line("dialog: " + dialog);
+                    lastDialog = dialog;
+                }
+            } else {
+                lastDialog = "";
+            }
+            if (!lastApp.isEmpty() && !lastApp.equals(obs.foregroundPackage)) {
+                sb.append("note: the app in front changed from ").append(lastApp).append(" to ")
+                        .append(obs.foregroundPackage).append('\n');
+            }
+            lastApp = obs.foregroundPackage;
+        }
         if (s != null) {
             String split = s.splitNote();
             if (!split.isEmpty()) sb.append("note: ").append(split).append('\n');
