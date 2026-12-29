@@ -917,20 +917,32 @@ public class Screen extends AccessibilityService {
             GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, Math.max(1, ms));
             GestureDescription gd = new GestureDescription.Builder().addStroke(stroke).build();
             final CountDownLatch latch = new CountDownLatch(1);
+            final java.util.concurrent.atomic.AtomicBoolean completed =
+                    new java.util.concurrent.atomic.AtomicBoolean(false);
             boolean sent = dispatchGesture(gd, new GestureResultCallback() {
                 @Override
                 public void onCompleted(GestureDescription gestureDescription) {
+                    completed.set(true);
                     latch.countDown();
                 }
 
                 @Override
                 public void onCancelled(GestureDescription gestureDescription) {
+                    // Cancelled is not completed. It used to count down the same latch and the caller
+                    // returned true either way, so a cancelled gesture was reported as a success.
+                    completed.set(false);
                     latch.countDown();
                 }
             }, main);
             if (!sent) return false;
-            latch.await(3, TimeUnit.SECONDS);
-            return true;
+            boolean answered = latch.await(Math.max(500, ms + 3000), TimeUnit.MILLISECONDS);
+            if (!answered) {
+                Journal.line("gesture: no answer from the phone within " + (ms + 3000)
+                        + " ms, so it is treated as failed");
+                return false;
+            }
+            if (!completed.get()) Journal.line("gesture: the phone cancelled it, so it is a failure");
+            return completed.get();
         } catch (Throwable t) {
             return false;
         }

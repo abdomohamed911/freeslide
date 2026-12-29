@@ -59,8 +59,8 @@ public final class Windows {
                 return w.pkg;
             }
         }
-        String last = lastPkg == null ? "" : lastPkg.trim();
-        if (last.isEmpty() || Front.own(last, ownPkg)) return "";
-        return last;
+        // His clarification, which replaces the last-app fallback in the sketch: when no window answers,
+        // the answer is unknown. Acting on the last app seen is acting on a guess.
+        return "";
     }
 }

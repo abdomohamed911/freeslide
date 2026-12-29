@@ -296,6 +296,18 @@ public class SetupActivity extends Activity {
         // Everything the ledger can say about itself, in one block he can copy and send on. It is here
         // because "not readable" on its own is not a diagnosis: it does not say which file, which step
         // or which path, and without that the only thing left to do is guess.
+        // How long the cursor takes to reach a control. It changes that delay and nothing else: the
+        // gesture path, the safety gate and the verification are the same at every speed.
+        row("Action speed",
+                Speeds.line(Prefs.actionSpeed()),
+                Speeds.label(Speeds.next(Prefs.actionSpeed())),
+                () -> {
+                    Prefs.setActionSpeed(Speeds.next(Prefs.actionSpeed()));
+                    Journal.line("settings: action speed is now " + Speeds.label(Prefs.actionSpeed()));
+                    build();
+                },
+                true);
+
         row("Credit ledger diagnostic",
                 CreditStore.diagnose(),
                 "Copy",

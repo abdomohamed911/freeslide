@@ -371,6 +371,19 @@ public final class Prefs {
         p().edit().putInt("paid_cap_cents", Math.max(0, cents)).apply();
     }
 
+    /** How long the cursor takes to reach a control: Deliberate, Balanced (the default) or Fast. */
+    public static int actionSpeed() {
+        return p().getInt("action_speed", Speeds.BALANCED);
+    }
+
+    public static void setActionSpeed(int speed) {
+        p().edit().putInt("action_speed", speed).apply();
+    }
+
+    public static int approachMs() {
+        return Speeds.approachMs(actionSpeed());
+    }
+
     public static boolean askRisky() {
         return p().getBoolean("ask_risky", true);
     }

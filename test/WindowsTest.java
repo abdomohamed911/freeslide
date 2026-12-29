@@ -41,14 +41,14 @@ public class WindowsTest {
 
         List<Windows.Win> inactive = Arrays.asList(
                 new Windows.Win(Windows.TYPE_APPLICATION, false, false, "com.example.old"));
-        check("an inactive app window is not the app in front",
-                Windows.pick(inactive, OWN, "com.android.chrome").equals("com.android.chrome"),
+        check("an inactive app window is not the app in front, and the last app is not a guess",
+                Windows.pick(inactive, OWN, "com.android.chrome").isEmpty(),
                 Windows.pick(inactive, OWN, "com.android.chrome"));
 
         check("with nothing to go on and our own last app, the answer is unknown",
                 Windows.pick(new ArrayList<>(), OWN, OWN).isEmpty(), Windows.pick(new ArrayList<>(), OWN, OWN));
-        check("with nothing to go on and a real last app, that app is the answer",
-                Windows.pick(new ArrayList<>(), OWN, "com.android.chrome").equals("com.android.chrome"),
+        check("with nothing to go on, even a real last app is not the answer",
+                Windows.pick(new ArrayList<>(), OWN, "com.android.chrome").isEmpty(),
                 Windows.pick(new ArrayList<>(), OWN, "com.android.chrome"));
         check("an empty window list and no last app is unknown",
                 Windows.pick(null, OWN, "").isEmpty(), "not empty");
