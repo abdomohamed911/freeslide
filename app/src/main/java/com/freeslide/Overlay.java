@@ -286,6 +286,12 @@ public final class Overlay {
             } catch (Throwable ignored) {
             }
         });
+        // The clean view: the bar itself out of the way, while the card that asks a question still
+        // shows, because a question nobody can see is worse than no question.
+        if (Prefs.clean()) {
+            row.setVisibility(View.GONE);
+            tk.setVisibility(View.GONE);
+        }
         root = box;
         status = st;
         ticker = tk;
@@ -310,6 +316,55 @@ public final class Overlay {
             } catch (Throwable ignored) {
             }
         }, ms);
+    }
+
+    private static Pointer dot;
+    private static android.view.WindowManager dotWm;
+
+    /**
+     * Shows a ring at a point on the screen for a moment, so the owner can see where a touch is going
+     * before it lands. It is not touchable and it never blocks anything: touches pass straight through.
+     */
+    public static void showPointer(final Context ctx, final int x, final int y) {
+        if (ctx == null) return;
+        MAIN.post(() -> {
+            try {
+                if (dot == null) {
+                    dot = new Pointer(ctx);
+                    dotWm = (android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
+                    int size = (int) (28 * ctx.getResources().getDisplayMetrics().density);
+                    android.view.WindowManager.LayoutParams p = new android.view.WindowManager.LayoutParams(
+                            size, size,
+                            android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                            android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                    | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                    | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                            android.graphics.PixelFormat.TRANSLUCENT);
+                    p.gravity = Gravity.TOP | Gravity.START;
+                    p.x = x - size / 2;
+                    p.y = y - size / 2;
+                    dotWm.addView(dot, p);
+                } else {
+                    android.view.WindowManager.LayoutParams p =
+                            (android.view.WindowManager.LayoutParams) dot.getLayoutParams();
+                    p.x = x - dot.getWidth() / 2;
+                    p.y = y - dot.getHeight() / 2;
+                    dotWm.updateViewLayout(dot, p);
+                    dot.setVisibility(View.VISIBLE);
+                }
+                Journal.line("overlay: pointer at " + x + "," + y);
+                MAIN.postDelayed(Overlay::hidePointer, 900);
+            } catch (Throwable t) {
+                Journal.line("overlay: no pointer (" + t.getClass().getSimpleName() + ")");
+            }
+        });
+    }
+
+    private static void hidePointer() {
+        try {
+            if (dot != null) dot.setVisibility(View.GONE);
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void showStatus(Context ctx, String text) {
