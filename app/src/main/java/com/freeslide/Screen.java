@@ -516,6 +516,9 @@ public class Screen extends AccessibilityService {
             Observation obs = new Observation(readings.current(), android.os.SystemClock.uptimeMillis(),
                     rot, w, h, pkg, nodes.size());
             lastObs = obs;
+            // The observation is written down once per reading, so a run can be checked for the id the
+            // model was given instead of trusting that it was told one.
+            Journal.line("screen: " + obs.line(obs.capturedAtMs) + (pkg.isEmpty() ? "" : ""));
             return obs;
         } catch (Throwable t) {
             return null;
