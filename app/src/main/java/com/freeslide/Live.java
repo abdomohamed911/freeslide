@@ -532,6 +532,9 @@ public final class Live {
     /** How often a frame goes even when nothing changed, so the model is never looking at an old picture. */
     private static final long HEARTBEAT_MS = 5000;
 
+    /** One frame per second at most: that is the rate the live API accepts. */
+    private static final long MIN_FRAME_MS = 1000;
+
     private static String shorten(String s) {
         return s.length() <= 60 ? s : s.substring(0, 60) + "...";
     }
@@ -882,7 +885,11 @@ public final class Live {
                     long now = System.currentTimeMillis();
                     boolean changed = !print.equals(sentPrint);
                     boolean heartbeat = now - sentAt >= HEARTBEAT_MS;
-                    if (!changed && !heartbeat) {
+                    // The live API takes individual images at one frame per second at most, and drops
+                    // anything faster without saying so (Gemini Live API, send audio and video streams,
+                    // 2026-12-23). So a screen that changes faster than that is sampled, not streamed.
+                    boolean tooSoon = now - sentAt < MIN_FRAME_MS;
+                    if (tooSoon || (!changed && !heartbeat)) {
                         Screen.sleep(250);
                         continue;
                     }

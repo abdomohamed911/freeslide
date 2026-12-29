@@ -762,6 +762,18 @@ public class Screen extends AccessibilityService {
         return nodes.size();
     }
 
+    /** The middle of an element, for a cursor that has to travel to it. */
+    public int[] centerOf(int id) {
+        try {
+            AccessibilityNodeInfo n = node(id);
+            Rect r = n == null ? null : box(n);
+            if (r == null) return null;
+            return new int[]{r.centerX(), r.centerY()};
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
     public synchronized String label(int id) {
         if (id < 1 || id > labels.size()) return "";
         return labels.get(id - 1);
@@ -908,12 +920,7 @@ public class Screen extends AccessibilityService {
         try {
             // A ring where the touch is going, before it lands, so the owner can see it coming. It is
             // not touchable and never blocks the gesture.
-            try {
-                android.graphics.RectF b = new android.graphics.RectF();
-                path.computeBounds(b, true);
-                Overlay.showPointer(this, (int) b.centerX(), (int) b.centerY(), "tap here");
-            } catch (Throwable ignored) {
-            }
+
             GestureDescription.StrokeDescription stroke = new GestureDescription.StrokeDescription(path, 0, Math.max(1, ms));
             GestureDescription gd = new GestureDescription.Builder().addStroke(stroke).build();
             final CountDownLatch latch = new CountDownLatch(1);
@@ -949,9 +956,26 @@ public class Screen extends AccessibilityService {
     }
 
     public boolean tap(float x, float y) {
+        return gesture(pathOf(Paths.tap(x, y)), 60);
+    }
+
+    /** The Path a gesture dispatches, built from the same points the cursor animates over. */
+    private static Path pathOf(java.util.List<Paths.Pt> points) {
         Path p = new Path();
-        p.moveTo(x, y);
-        return gesture(p, 60);
+        if (points == null || points.isEmpty()) return p;
+        Paths.Pt first = points.get(0);
+        float[] m = Paths.map(first.x, first.y, 0);
+        p.moveTo(m[0], m[1]);
+        for (int i = 1; i < points.size(); i++) {
+            Paths.Pt q = points.get(i);
+            float[] mm = Paths.map(q.x, q.y, 0);
+            p.lineTo(mm[0], mm[1]);
+        }
+        if (points.size() == 1) {
+            Paths.Pt q = points.get(0);
+            p.lineTo(q.x + 1, q.y);
+        }
+        return p;
     }
 
     public boolean longPress(float x, float y) {

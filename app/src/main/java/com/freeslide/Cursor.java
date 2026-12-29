@@ -1,0 +1,285 @@
+package com.freeslide;
+
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PathMeasure;
+import android.graphics.PixelFormat;
+import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.View;
+import android.view.WindowManager;
+
+import java.util.List;
+
+/**
+ * One cursor layer over the whole screen: where the app is about to act, and what it is doing.
+ *
+ * It is a single full-screen window that never takes a touch and never takes focus, laid out in screen
+ * coordinates with the insets removed, so the numbers it draws with are the numbers the gesture uses. The
+ * arrow travels along the same path the gesture will dispatch, drawn from {@link Paths}, so the animation
+ * cannot point somewhere the touch does not go.
+ *
+ * It only draws. It never dispatches anything, and it stops animating the moment nothing is happening, so
+ * it costs nothing while the phone is idle.
+ */
+public final class Cursor {
+
+    public static final int PLANNED = 0;
+    public static final int EXECUTING = 1;
+    public static final int VERIFIED = 2;
+    public static final int FAILED = 3;
+    public static final int CANCELLED = 4;
+
+    private static volatile Cursor I;
+
+    private final WindowManager wm;
+    private final CursorView view;
+    private final Handler main = new Handler(Looper.getMainLooper());
+
+    private volatile boolean cancelled = false;
+    private volatile boolean visible = false;
+
+    private Cursor(Context ctx) {
+        Context app = ctx.getApplicationContext();
+        wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
+        view = new CursorView(app);
+    }
+
+    /** One layer, made once. */
+    public static Cursor get(Context ctx) {
+        Cursor c = I;
+        if (c != null) return c;
+        synchronized (Cursor.class) {
+            if (I == null && ctx != null) I = new Cursor(ctx);
+            return I;
+        }
+    }
+
+    private WindowManager.LayoutParams params() {
+        WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                        | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                        | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                PixelFormat.TRANSLUCENT);
+        try {
+            lp.setFitInsetsTypes(0);
+        } catch (Throwable ignored) {
+        }
+        return lp;
+    }
+
+    private void show() {
+        if (visible) return;
+        try {
+            wm.addView(view, params());
+            visible = true;
+        } catch (Throwable t) {
+            Journal.line("cursor: the layer could not be added: " + Crash.firstLine(t));
+        }
+    }
+
+    /** Show where it is going, travelling along the same path the gesture will take. */
+    public void approach(List<Paths.Pt> points, String label, long ms) {
+        cancelled = false;
+        show();
+        view.setPath(points, label, ms);
+    }
+
+    /** The action landed: a ripple at the point, and the arrow settles. */
+    public void verified() {
+        view.setState(VERIFIED);
+    }
+
+    public void failed(String why) {
+        view.setState(FAILED);
+        view.note(why);
+    }
+
+    /** Stop the animation at once. Called by Stop, Pause, a takeover and a new instruction. */
+    public void cancel() {
+        cancelled = true;
+        view.setState(CANCELLED);
+        view.stopAnimation();
+    }
+
+    public boolean cancelled() {
+        return cancelled;
+    }
+
+    /** Nothing is happening: stop drawing and take the layer away. */
+    public void idle() {
+        view.stopAnimation();
+        if (!visible) return;
+        try {
+            wm.removeView(view);
+        } catch (Throwable ignored) {
+        }
+        visible = false;
+    }
+
+    /** The drawing itself. */
+    private static final class CursorView extends View {
+        private final Paint arrow = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint trail = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint ripple = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final PathMeasure measure = new PathMeasure();
+        private final Handler main = new Handler(Looper.getMainLooper());
+
+        private float[] pos = new float[2];
+        private float[] tan = new float[2];
+        private String label = "";
+        private String note = "";
+        private int state = PLANNED;
+        private long ms = 220;
+        private float at = 1f;
+        private boolean running = false;
+        private final Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                if (!running) return;
+                invalidate();
+                if (state == PLANNED || state == EXECUTING) main.postDelayed(this, 16);
+            }
+        };
+
+        CursorView(Context ctx) {
+            super(ctx);
+            setWillNotDraw(false);
+            arrow.setStyle(Paint.Style.FILL);
+            trail.setStyle(Paint.Style.STROKE);
+            trail.setStrokeWidth(6f);
+            ripple.setStyle(Paint.Style.STROKE);
+            ripple.setStrokeWidth(4f);
+            text.setStyle(Paint.Style.FILL);
+            text.setTextSize(30f);
+        }
+
+        void setPath(List<Paths.Pt> points, String what, long travelMs) {
+            label = what == null ? "" : what;
+            note = "";
+            state = PLANNED;
+            ms = Math.max(1, travelMs);
+            path.reset();
+            if (points != null) {
+                for (int i = 0; i < points.size(); i++) {
+                    Paths.Pt p = points.get(i);
+                    if (i == 0) path.moveTo(p.x, p.y);
+                    else path.lineTo(p.x, p.y);
+                }
+                if (points.size() == 1) {
+                    Paths.Pt p = points.get(0);
+                    path.lineTo(p.x + 1, p.y);
+                }
+            }
+            measure.setPath(path, false);
+            at = 0f;
+            running = true;
+            main.post(tick);
+            invalidate();
+        }
+
+        void setState(int s) {
+            state = s;
+            invalidate();
+        }
+
+        void note(String why) {
+            note = why == null ? "" : why;
+            invalidate();
+        }
+
+        void stopAnimation() {
+            running = false;
+            main.removeCallbacks(tick);
+            invalidate();
+        }
+
+        private int colour() {
+            switch (state) {
+                case EXECUTING:
+                    return Color.parseColor("#7DD3FC");
+                case VERIFIED:
+                    return Color.parseColor("#34D399");
+                case FAILED:
+                    return Color.parseColor("#F87171");
+                case CANCELLED:
+                    return Color.parseColor("#9CA3AF");
+                default:
+                    return Color.parseColor("#FBBF24");
+            }
+        }
+
+        @Override
+        protected void onDraw(Canvas c) {
+            super.onDraw(c);
+            int col = colour();
+            arrow.setColor(col);
+            trail.setColor(col);
+            ripple.setColor(col);
+            text.setColor(col);
+
+            float len = measure.getLength();
+            if (len > 0) {
+                measure.getPosTan(len * Math.min(1f, at), pos, tan);
+            } else {
+                pos[0] = getWidth() / 2f;
+                pos[1] = getHeight() / 2f;
+            }
+
+            // The trail: where it has been and where it is going, in the same space as the gesture.
+            if (len > 0) {
+                Path done = new Path();
+                measure.getSegment(0, len * Math.min(1f, at), done, true);
+                c.drawPath(done, trail);
+            }
+
+            // The arrow, pointing the way it is travelling.
+            c.save();
+            c.translate(pos[0], pos[1]);
+            if (tan[0] != 0 || tan[1] != 0) {
+                c.rotate((float) Math.toDegrees(Math.atan2(tan[1], tan[0])));
+            }
+            Path a = new Path();
+            a.moveTo(0, 0);
+            a.lineTo(-34, 12);
+            a.lineTo(-26, 0);
+            a.lineTo(-34, -12);
+            a.close();
+            c.drawPath(a, arrow);
+            c.restore();
+
+            if (state == VERIFIED) {
+                c.drawCircle(pos[0], pos[1], 40f, ripple);
+            }
+            if (!label.isEmpty()) {
+                c.drawText(label, pos[0] + 24, pos[1] - 24, text);
+            }
+            if (!note.isEmpty()) {
+                c.drawText(note, pos[0] + 24, pos[1] + 40, text);
+            }
+
+            // Advance the travel while planned; stop when it has arrived so an idle screen costs nothing.
+            if (running && (state == PLANNED || state == EXECUTING)) {
+                at += 16f / Math.max(1f, ms);
+                if (at >= 1f) {
+                    at = 1f;
+                    if (state == PLANNED) {
+                        state = EXECUTING;
+                    } else {
+                        running = false;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -32,6 +32,21 @@ public final class Report {
     }
 
     /** True when the line says nothing beyond "it is done". */
+    /** The words to look for on the screen: the quoted part of the goal, or what follows "search for". */
+    static String queryOf(String goal) {
+        if (goal == null) return "";
+        String g = goal.trim();
+        int q1 = g.indexOf('"');
+        int q2 = g.lastIndexOf('"');
+        if (q1 >= 0 && q2 > q1) return g.substring(q1 + 1, q2).trim();
+        String low = g.toLowerCase(java.util.Locale.ROOT);
+        for (String lead : new String[]{"search for ", "search ", "look up ", "google ", "find "}) {
+            int at = low.indexOf(lead);
+            if (at >= 0) return g.substring(at + lead.length()).trim();
+        }
+        return g;
+    }
+
     public static boolean bare(String closing) {
         if (closing == null) return true;
         String t = closing.trim().toLowerCase(Locale.US).replaceAll("[.!،؟?]+$", "").trim();
@@ -78,6 +93,11 @@ public final class Report {
      * The screen text is the numbered element list as it is right now.
      */
     public static String check(String closing, String goal, String screenText) {
+        // A search is finished when the results are on the screen. Typing the words and pressing enter is
+        // an input, and a page that is still loading is not a result.
+        if (Search.isSearch(goal) && !Search.confirmedInText(queryOf(goal), screenText)) {
+            return Search.notConfirmed(queryOf(goal));
+        }
         if (bare(closing)) {
             return "Your done line says nothing about the phone. Look at the screen above and write done again with what is "
                     + "there now, in one sentence: the value you read, or the thing that changed. If the screen does not show "

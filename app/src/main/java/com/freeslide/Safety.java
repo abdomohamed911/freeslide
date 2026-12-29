@@ -143,6 +143,14 @@ public final class Safety {
             return FREE_TYPING;
         }
 
+        // A notification's action button is not a way to clear a banner: pressing Download, Open or
+        // Install from the shade acts on someone else's notification. Swipe it away or wait instead.
+        if ((p.contains("systemui") || p.contains("notification")) && notificationAction(low)) {
+            return new Verdict(Group.NEVER, "a notification button",
+                    "this is a button inside a notification: it is never pressed. Swipe the notification "
+                    + "away or wait for it");
+        }
+
         // 3. The three refusals. Money first, because it is the one thing that cannot be undone by
         //    reading the screen again.
         Guard.Decision d = Guard.check(l, pkg);
@@ -244,6 +252,16 @@ public final class Safety {
     private static boolean sharing(String pkg, String low) {
         for (String s : SHARING) if (pkg.contains(s)) return true;
         return low.equals("share") || low.startsWith("share ") || low.contains("مشاركه");
+    }
+
+    /** The buttons a notification carries, which clear it by acting on something else. */
+    private static boolean notificationAction(String low) {
+        String[] words = {"download", "open", "install", "update", "reply", "mark as read", "unsubscribe",
+                "turn off", "buy", "pay", "تحميل", "تثبيت", "فتح", "تحديث"};
+        for (String w : words) {
+            if (low.equals(w) || low.startsWith(w + " ") || low.endsWith(" " + w)) return true;
+        }
+        return false;
     }
 
     private static boolean sensitive(String pkg) {

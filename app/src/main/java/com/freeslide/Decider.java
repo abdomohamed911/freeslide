@@ -91,10 +91,14 @@ public final class Decider {
                 // the class and hid the reason. They are said plainly, once, and they do not disable
                 // the check for ten minutes.
                 String why = t.getMessage() == null ? "" : t.getMessage();
-                boolean known = why.equals("no credit ledger") || why.equals("no credits for the second opinion");
+                boolean known = SecondOpinion.known(why);
                 Journal.line("the quick check did not run: " + t.getClass().getSimpleName()
                         + (why.isEmpty() ? "" : ": " + why));
-                Journal.line(Crash.stack(t));
+                if (known) {
+                    Journal.line(SecondOpinion.line(why));
+                } else {
+                    Journal.line(Crash.stack(t));
+                }
                 if (known) {
                     offUntil = System.currentTimeMillis() + 60_000L;
                     return;

@@ -324,6 +324,15 @@ public final class Actions {
         String beforePrint = acting ? svc.currentFingerprint() : null;
 
         a.move(Action.State.EXECUTING, System.currentTimeMillis());
+        // The cursor shows where it is going before anything is touched, along the same points the gesture
+        // will dispatch. A refused or unapproved action never gets here, so it gets no animation.
+        if (!approach(svc, cmd, text, id, a)) {
+            String r = "cancelled: the plan changed or the screen moved while the cursor was on its way, so "
+                    + "nothing was touched";
+            Journal.line("cursor: " + r);
+            end(a, r, "CANCELLED", Action.State.CANCELLED);
+            return r;
+        }
         // The note on disk says an action is in flight, so a crash here is recoverable without guessing.
         saveCheckpoint(line, Safety.of(cmd, svc.foreground(), id > 0 ? svc.label(id) : "", text).group.name());
         String result = run(svc, cmd, text, id, arg);
@@ -371,6 +380,18 @@ public final class Actions {
         }
         // One verdict in front of every result, so the model and the journal read the same thing and
         // the outcome can be counted instead of inferred from prose.
+        // The cursor says what happened: a ripple when the phone confirmed it, red when it did not.
+        try {
+            Cursor cursor = Cursor.get(ctx());
+            if (cursor != null) {
+                boolean good = result.startsWith("pressed") || result.startsWith("typed")
+                        || result.startsWith("swiped") || result.startsWith("dragged")
+                        || result.startsWith("scrolled") || result.startsWith("opened")
+                        || result.startsWith("waited") || result.startsWith("held");
+                if (good) cursor.verified(); else cursor.failed(trim(result, 40));
+            }
+        } catch (Throwable ignored) {
+        }
         if (a.expired(System.currentTimeMillis())) {
             result = result + " (timed out: it did not finish within " + (a.timeoutMs / 1000) + "s)";
         }
@@ -380,6 +401,71 @@ public final class Actions {
         Journal.outcome(cmd, kind.name());
         end(a, kind + ": " + result, kind.name(), Action.fromOutcome(kind));
         return kind + ": " + result;
+    }
+
+    /**
+     * Show the target, then wait the approach time in slices that can be interrupted.
+     *
+     * The wait is on the worker that runs the action, never on the main thread, and it checks the epoch,
+     * the screen and Stop every 25 ms, so Stop and Pause are not delayed by an animation.
+     */
+    private static boolean approach(Screen svc, String cmd, String text, int id, Action a) {
+        try {
+            Cursor cursor = Cursor.get(ctx());
+            if (cursor == null) return true;
+            String what = id > 0 ? svc.label(id) : text;
+            java.util.List<Paths.Pt> points = pointsFor(cmd, text, id, svc);
+            if (points == null) {
+                // Back and Home have no place on the screen: a label, no path, no animation of a target.
+                if (cmd.equals("key")) {
+                    cursor.approach(new java.util.ArrayList<>(), Paths.labelFor(cmd, text), 1);
+                }
+                return true;
+            }
+            String printBefore = svc.currentFingerprint();
+            long epoch = Epoch.now();
+            cursor.approach(points, Paths.labelFor(cmd, what), Prefs.approachMs());
+            long until = System.currentTimeMillis() + Prefs.approachMs();
+            while (System.currentTimeMillis() < until) {
+                if (Runner.stopped() || Runner.paused() || Epoch.stale(epoch)) {
+                    cursor.cancel();
+                    return false;
+                }
+                if (!printBefore.equals(svc.currentFingerprint())) {
+                    cursor.cancel();
+                    Journal.line("cursor: the screen moved while the cursor was on its way");
+                    return false;
+                }
+                Thread.sleep(25);
+            }
+            return true;
+        } catch (Throwable t) {
+            Journal.line("cursor: the approach failed with " + Crash.firstLine(t));
+            return true;
+        }
+    }
+
+    /** The points the gesture will take, or null when the action has no place on the screen. */
+    private static java.util.List<Paths.Pt> pointsFor(String cmd, String text, int id, Screen svc) {
+        if (cmd.equals("tap") || cmd.equals("swipe") || cmd.equals("drag")) {
+            int[] p = nums(text);
+            if (cmd.equals("tap") && p.length >= 2) return Paths.tap(p[0], p[1]);
+            if (p.length >= 4) return Paths.line(p[0], p[1], p[2], p[3]);
+            return null;
+        }
+        if ((cmd.equals("press") || cmd.equals("long")) && id > 0) {
+            int[] c = svc.centerOf(id);
+            if (c != null && c.length >= 2) return Paths.tap(c[0], c[1]);
+        }
+        return null;
+    }
+
+    private static android.content.Context ctx() {
+        try {
+            return SessionService.ctx();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** Ends the record and writes the one line that says what happened to it. */
@@ -514,6 +600,26 @@ public final class Actions {
                             + "data, not controls";
                 }
                 return opened;
+            }
+            case "show": {
+                // Show me: point at the control and say what it is. Nothing is touched.
+                int target = 0;
+                try {
+                    target = Integer.parseInt(text.trim());
+                } catch (Throwable ignored) {
+                }
+                if (target <= 0 && !text.trim().isEmpty()) target = svc.elementByName(text.trim());
+                if (target <= 0) return "error: show needs an element number or a name";
+                int[] c = svc.centerOf(target);
+                String what = svc.label(target);
+                try {
+                    Cursor cur = Cursor.get(ctx());
+                    if (cur != null && c != null) cur.approach(Paths.tap(c[0], c[1]),
+                            Paths.labelFor("show", what), Prefs.approachMs());
+                } catch (Throwable ignored) {
+                }
+                return "showing #" + target + " " + (what == null ? "" : "\"" + trim(what, 60) + "\"")
+                        + ": that is the control, and nothing was pressed";
             }
             case "apps":
                 return svc.apps(text);

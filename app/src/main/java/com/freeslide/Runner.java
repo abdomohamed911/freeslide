@@ -277,8 +277,10 @@ public final class Runner implements Runnable {
         synchronized (INBOX) {
             INBOX.add(text.trim());
         }
-        // A new instruction replaces the plan: everything the old one had queued is dropped, not run.
+        // A new instruction replaces the plan: everything the old one had queued is dropped, not run,
+        // and the cursor stops where it is.
         Epoch.bump();
+        cancelCursor();
         // Said while it works: that is a correction, and it is worth keeping.
         Runner r = current;
         if (r != null && r.goal != null && !r.goal.isEmpty()) {
@@ -436,6 +438,8 @@ public final class Runner implements Runnable {
     public static void requestPause() {
         Runner r = current;
         if (r != null) r.pauseAsked = true;
+        Epoch.bump();
+        cancelCursor();
     }
 
     public static void requestResume() {
@@ -451,11 +455,29 @@ public final class Runner implements Runnable {
         return paused;
     }
 
+    /** True while a run is being stopped, so a wait can give up immediately. */
+    public static boolean stopped() {
+        Runner r = current;
+        return r == null || r.stop;
+    }
+
     public static void stop() {
         Runner r = current;
         if (r != null) r.stop = true;
+        // The plan is over: the cursor stops and anything built before this moment is stale.
+        Epoch.bump();
+        cancelCursor();
         Model.cancel();
         Overlay.cancelAsk();
+    }
+
+    /** Stop the cursor drawing, wherever it is, without touching anything else. */
+    static void cancelCursor() {
+        try {
+            Cursor c = Cursor.get(SessionService.ctx());
+            if (c != null) c.cancel();
+        } catch (Throwable ignored) {
+        }
     }
 
     public static void resume() {
@@ -584,6 +606,8 @@ public final class Runner implements Runnable {
                         Screen.eventCount() - Actions.lastEventCount,
                         System.currentTimeMillis() - Actions.lastAtMs, paused)) {
                     Journal.line("takeover: " + Takeover.line());
+                    Epoch.bump();
+                    cancelCursor();
                     Overlay.showLine(ctx(), Takeover.line());
                     paused = true;
                     Overlay.showStatus(ctx(), "paused: you took over");
