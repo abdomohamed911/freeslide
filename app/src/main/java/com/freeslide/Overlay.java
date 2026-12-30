@@ -62,7 +62,7 @@ public final class Overlay {
 
     private static int res(int colorRes) {
         Context c = appCtx;
-        return c == null ? Color.WHITE : c.getColor(colorRes);
+        return c == null ? res(R.color.on_accent) : c.getColor(colorRes);
     }
 
     private static int withAlpha(int colour, int alpha) {
@@ -89,7 +89,7 @@ public final class Overlay {
         replyRow.setVisibility(View.GONE);
         reply = new EditText(ctx);
         reply.setHint("Tell it something");
-        reply.setTextColor(Color.WHITE);
+        reply.setTextColor(res(R.color.on_accent));
         reply.setTextSize(13f);
         reply.setSingleLine(true);
         send = new Button(ctx);
@@ -130,7 +130,7 @@ public final class Overlay {
 
         TextView st = new TextView(ctx);
         st.setText("idle");
-        st.setTextColor(Color.WHITE);
+        st.setTextColor(res(R.color.on_accent));
         st.setTextSize(13f);
         st.setSingleLine(true);
         st.setEllipsize(android.text.TextUtils.TruncateAt.END);

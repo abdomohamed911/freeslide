@@ -19,4 +19,6 @@
     <color name="ic_launcher_background">@color/bg</color>
     <!-- The scrim behind a sheet or the drawer: black at 70%, in both themes. -->
     <color name="scrim">#B3000000</color>
+    <!-- Text on an accent, danger or good fill: white in both themes. -->
+    <color name="on_accent">#FFFFFF</color>
 </resources>

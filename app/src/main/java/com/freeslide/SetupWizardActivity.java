@@ -105,7 +105,7 @@ public final class SetupWizardActivity extends Activity {
         Button b = new Button(this);
         b.setText(text);
         b.setTextSize(15f);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(getColor(R.color.on_accent));
         b.setBackgroundColor(getColor(colorRes));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);

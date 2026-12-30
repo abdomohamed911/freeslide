@@ -70,6 +70,7 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         SessionMachine.listen(this);
         if (Live.active) startedAt = System.currentTimeMillis();
         tick.post(ticker);
+        tick.post(orbTick);
     }
 
     @Override
@@ -90,12 +91,39 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         super.onDestroy();
     }
 
+    private OrbView orb;
+    private TextView orbCaption;
+    private final Runnable orbTick = new Runnable() {
+        @Override
+        public void run() {
+            SessionMachine.Snapshot snap = SessionMachine.current();
+            String state = snap == null || snap.state == null ? "ERROR" : snap.state.name();
+            if (orb != null) orb.setLook(Orb.look(state));
+            if (orbCaption != null) orbCaption.setText(VoiceText.caption(state));
+            if (pause != null) pause.setText(VoiceText.pauseLabel(state));
+            tick.postDelayed(this, 100);
+        }
+    };
+
     private View build() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(getColor(R.color.bg));
         int pad = dp(18);
         root.setPadding(pad, dp(28), pad, pad);
+
+        // The orb, then the state's own words under it: no paraphrase of what the call is doing.
+        orb = new OrbView(this);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(240));
+        orb.setLayoutParams(op);
+        root.addView(orb);
+        orbCaption = new TextView(this);
+        orbCaption.setTextSize(13f);
+        orbCaption.setGravity(Gravity.CENTER);
+        orbCaption.setTextColor(getColor(R.color.text_dim));
+        orbCaption.setText(VoiceText.caption("SETUP"));
+        root.addView(orbCaption);
 
         LinearLayout top = new LinearLayout(this);
         top.setOrientation(LinearLayout.HORIZONTAL);
@@ -196,7 +224,7 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         Button b = new Button(this);
         b.setText(text);
         b.setTextSize(13f);
-        b.setTextColor(Color.WHITE);
+        b.setTextColor(getColor(R.color.on_accent));
         b.setBackgroundColor(getColor(colorRes));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMargins(dp(3), 0, dp(3), 0);

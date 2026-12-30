@@ -41,6 +41,10 @@ public class ColourGuardTest {
             java.util.regex.Pattern.compile("#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?\\b");
     static final java.util.regex.Pattern JAVA_COLOUR =
             java.util.regex.Pattern.compile("Color\\.(rgb|argb|parseColor)\\s*\\(");
+    /** The named colours count too: Color.WHITE is as hardcoded as a hex string. Color.TRANSPARENT
+     * is deliberately not on this list: it is the absence of a colour, not a value from the palette. */
+    static final java.util.regex.Pattern JAVA_NAMED =
+            java.util.regex.Pattern.compile("Color\\.(WHITE|BLACK|GRAY|LTGRAY|DKGRAY|RED|GREEN|BLUE|CYAN|MAGENTA|YELLOW)\\b");
 
     static List<Path> files() throws Exception {
         List<Path> out = new ArrayList<>();
@@ -75,7 +79,8 @@ public class ColourGuardTest {
         for (Path p : files) {
             String path = p.toString();
             String text = new String(Files.readAllBytes(p), StandardCharsets.UTF_8);
-            boolean has = LITERAL.matcher(text).find() || JAVA_COLOUR.matcher(text).find();
+            boolean has = LITERAL.matcher(text).find() || JAVA_COLOUR.matcher(text).find()
+                    || JAVA_NAMED.matcher(text).find();
             if (!has) continue;
             if (allowed(path)) {
                 seen.add(path);
@@ -96,6 +101,7 @@ public class ColourGuardTest {
         // The checker can actually see a literal, so a pass means something.
         ok(LITERAL.matcher("android:textColor=\"#FF00FF\"").find(), "the literal pattern matches a colour");
         ok(JAVA_COLOUR.matcher("Color.parseColor(\"#fff\")").find(), "the Java pattern matches parseColor");
+        ok(JAVA_NAMED.matcher("setTextColor(Color.WHITE)").find(), "the named pattern matches Color.WHITE");
         ok(!LITERAL.matcher("@color/accent").find(), "a token reference is not a literal");
 
         System.out.println("ColourGuardTest ok: " + checks + " checks, " + files.size() + " files scanned, "
