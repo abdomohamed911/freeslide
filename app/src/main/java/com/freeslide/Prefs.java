@@ -118,6 +118,17 @@ public final class Prefs {
         return v == null ? DEF_MODEL : v.trim();
     }
 
+    /** The voice the owner picked, or empty when none was picked: empty means the model's default. */
+    public static String liveVoice() {
+        String v = p().getString("liveVoice", "");
+        return v == null ? "" : v.trim();
+    }
+
+    /** Saved only when the picker commits a page; a cancelled drag never reaches this. */
+    public static void setLiveVoice(String v) {
+        p().edit().putString("liveVoice", v == null ? "" : v.trim()).apply();
+    }
+
     public static void setModel(String v) {
         p().edit().putString("model", v.trim()).apply();
     }

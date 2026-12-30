@@ -418,6 +418,11 @@ public final class Live {
             mods.put("AUDIO");
             gen.put("responseModalities", mods);
             setup.put("generationConfig", gen);
+            String voice = Voices.setupJson(Prefs.liveVoice());
+            if (!voice.isEmpty()) {
+                setup.put("speechConfig", new JSONObject(voice));
+                Journal.line("live: the setup asks for the voice " + Prefs.liveVoice());
+            }
             JSONObject si = new JSONObject();
             JSONArray parts = new JSONArray();
             parts.put(new JSONObject().put("text", SYSTEM));

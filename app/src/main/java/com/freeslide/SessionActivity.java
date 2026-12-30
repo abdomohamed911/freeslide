@@ -187,6 +187,12 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         errorBox.addView(fixView);
         root.addView(errorBox);
 
+        // The picker is one tap from here, and it is a real screen with real names.
+        Button voiceBtn = button("Voice", R.color.surface_2);
+        voiceBtn.setContentDescription("Choose a voice");
+        voiceBtn.setOnClickListener(v -> startActivity(new android.content.Intent(this, VoicePickerActivity.class)));
+        root.addView(voiceBtn);
+
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setPadding(0, dp(12), 0, 0);
