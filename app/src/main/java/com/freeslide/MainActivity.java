@@ -384,6 +384,8 @@ public class MainActivity extends Activity {
      * behind both, so the padding has to come from the insets, not from the window.
      */
     static void applyInsets(final View root) {
+        // One implementation for every screen: the shared helper does the work.
+        Insets.apply(root);
         if (root == null) return;
         // From Android 15 the app is drawn behind the bars whether it asks or not. Below that the
         // window already fits them, and adding the insets again would leave a gap.

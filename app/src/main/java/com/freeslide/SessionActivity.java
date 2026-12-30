@@ -66,7 +66,9 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
             startService(new Intent(this, SessionService.class));
         } catch (Throwable ignored) {
         }
-        setContentView(build());
+        View v = build();
+        setContentView(v);
+        Insets.apply(v);
         SessionMachine.listen(this);
         if (Live.active) startedAt = System.currentTimeMillis();
         tick.post(ticker);

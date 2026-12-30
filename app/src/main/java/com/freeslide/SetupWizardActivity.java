@@ -43,7 +43,9 @@ public final class SetupWizardActivity extends Activity {
                 Journal.line("onboarding: could not open (" + Crash.firstLine(t) + "), so setup goes on");
             }
         }
-        setContentView(build());
+        View v = build();
+        setContentView(v);
+        Insets.apply(v);
         show(page);
     }
 

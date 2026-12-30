@@ -519,6 +519,30 @@ else
   echo "  FAIL  our own screen could be observed or sent"
   FAILED=1
 fi
+# Accessibility, as far as it can be checked without a screen: every screen makes room for the bars,
+# every text size is a scale-independent sp, and no full-screen container is pinned to a dp width.
+MISSING_INSETS=""
+for f in app/src/main/java/com/freeslide/*Activity.java; do
+  grep -q 'Insets.apply' "$f" || MISSING_INSETS="$MISSING_INSETS $(basename "$f")"
+done
+if [ -z "$MISSING_INSETS" ]; then
+  echo "  ok    every screen applies the window insets"
+else
+  echo "  FAIL  these screens do not apply the insets:$MISSING_INSETS"
+  FAILED=1
+fi
+if grep -rn 'android:textSize="[0-9.]*px"' app/src/main/res/layout 2>/dev/null | grep -q .; then
+  echo "  FAIL  a text size is in px, so it ignores the owner's font scale"
+  FAILED=1
+else
+  echo "  ok    every text size is in sp, so the font scale is honoured"
+fi
+if grep -rn 'android:layout_width="match_parent"' -A2 app/src/main/res/layout 2>/dev/null | grep -q 'layout_width="[0-9]\+dp"'; then
+  echo "  FAIL  a full-screen container is pinned to a dp width, so a 320 dp screen would clip it"
+  FAILED=1
+else
+  echo "  ok    no full-screen container is pinned to a dp width"
+fi
 if grep -q 'notificationAction' app/src/main/java/com/freeslide/Safety.java; then
   echo "  ok    a notification's own button is never pressed"
 else
