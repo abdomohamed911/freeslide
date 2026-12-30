@@ -160,6 +160,14 @@ public class MainActivity extends Activity {
         mic.setContentDescription("Speak your goal");
         live.setContentDescription("Start a live call");
         findViewById(R.id.menu).setContentDescription("Open the menu");
+        View recap = findViewById(R.id.menuRecap);
+        if (recap != null) {
+            recap.setContentDescription("Recap of what this phone has done");
+            recap.setOnClickListener(v -> {
+                openDrawer(false);
+                startActivityForResult(new Intent(this, RecapActivity.class), 7001);
+            });
+        }
         findViewById(R.id.newChat).setContentDescription("New chat");
         updateInputs();
         mic.setOnClickListener(v -> talk());
@@ -247,6 +255,19 @@ public class MainActivity extends Activity {
         } else {
             drawer.animate().translationX(-drawer.getWidth() - 40).setDuration(Motion.MOVE).start();
             scrim.setVisibility(View.GONE);
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == 7001 && result == RESULT_OK && data != null) {
+            String s = data.getStringExtra("suggestion");
+            if (s != null && !s.trim().isEmpty()) {
+                goal.setText(s);
+                goal.setSelection(s.length());
+                updateInputs();
+            }
         }
     }
 
@@ -756,13 +777,7 @@ public class MainActivity extends Activity {
         chatLines = sig.toString();
         chatList.removeAllViews();
         if (msgs.isEmpty()) {
-            TextView t = new TextView(this);
-            t.setText("Say what you want it to do. It answers here, does it, and says what happened.");
-            t.setTextColor(getColor(R.color.dim));
-            t.setTextSize(14f);
-            int p = dp(6);
-            t.setPadding(p, p, p, p);
-            chatList.addView(t);
+            chatList.addView(emptyState());
             return;
         }
         for (Chats.Msg m : msgs) chatList.addView(bubble(m));
@@ -787,6 +802,63 @@ public class MainActivity extends Activity {
         chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
+    /**
+     * What an empty chat shows: the orb, one line, and up to three cards. The cards are goals he has
+     * really typed before; when there are none, there are no cards, and nothing is invented.
+     */
+    private View emptyState() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        int p = dp(16);
+        box.setPadding(p, dp(32), p, p);
+
+        OrbView orb = new OrbView(this);
+        LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(dp(72), dp(72));
+        op.gravity = Gravity.CENTER_HORIZONTAL;
+        orb.setLayoutParams(op);
+        orb.setLook(Orb.look("SETUP"));
+        orb.setContentDescription("Freeslide");
+        box.addView(orb);
+
+        TextView line = new TextView(this);
+        line.setText("What should I do on your phone?");
+        line.setTextSize(17f);
+        line.setTextColor(getColor(R.color.text));
+        line.setGravity(Gravity.CENTER);
+        line.setPadding(0, dp(16), 0, dp(16));
+        box.addView(line);
+
+        List<String> past = new ArrayList<>();
+        for (Chats.Chat c : Chats.all()) {
+            for (Chats.Msg m : c.msgs) if ("you".equals(m.who)) past.add(m.text);
+        }
+        java.util.Collections.reverse(past);
+        List<String> cards = Suggestions.from(past, goal.getText() == null ? "" : goal.getText().toString());
+        for (final String s : cards) {
+            TextView card = new TextView(this);
+            card.setText(s);
+            card.setTextSize(15f);
+            card.setTextColor(getColor(R.color.text));
+            card.setBackgroundResource(R.drawable.bg_card);
+            int cp = dp(14);
+            card.setPadding(cp, cp, cp, cp);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(8);
+            card.setLayoutParams(lp);
+            card.setContentDescription("Suggestion: " + s);
+            // It fills the box and never sends: sending is his decision.
+            card.setOnClickListener(v -> {
+                goal.setText(s);
+                goal.setSelection(s.length());
+                updateInputs();
+            });
+            box.addView(card);
+        }
+        return box;
+    }
+
     private TextView bubble(Chats.Msg m) {
         boolean you = "you".equals(m.who);
         boolean step = "step".equals(m.who);
@@ -804,11 +876,65 @@ public class MainActivity extends Activity {
         lp.gravity = you ? Gravity.END : Gravity.START;
         lp.topMargin = dp(7);
         t.setLayoutParams(lp);
+        // Copy and select, by long press and by an accessibility action, so the same thing is reachable
+        // without a long press.
+        final String body = m.text == null ? "" : m.text;
+        t.setOnLongClickListener(v -> {
+            messageMenu(body);
+            return true;
+        });
+        t.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public boolean performAccessibilityAction(View host, int action, android.os.Bundle args) {
+                if (action == android.view.accessibility.AccessibilityNodeInfo.ACTION_COPY) {
+                    copy(body);
+                    return true;
+                }
+                return super.performAccessibilityAction(host, action, args);
+            }
+        });
         String low = m.text == null ? "" : m.text.toLowerCase(Locale.US);
         if (!you && (low.startsWith("i stopped") || low.startsWith("stopped") || low.startsWith("done"))) {
             t.setOnClickListener(v -> startActivity(new Intent(this, LogsActivity.class)));
         }
         return t;
+    }
+
+    /** What a message offers: copy it, or open it where its text can be selected. */
+    private void messageMenu(final String body) {
+        new AlertDialog.Builder(this)
+                .setItems(new String[]{"Copy", "Select text"}, (d, which) -> {
+                    if (which == 0) copy(body);
+                    else selectText(body);
+                })
+                .show();
+    }
+
+    private void copy(String body) {
+        try {
+            android.content.ClipboardManager cm =
+                    (android.content.ClipboardManager) getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+            if (cm != null) cm.setPrimaryClip(android.content.ClipData.newPlainText("Freeslide", body));
+            android.widget.Toast.makeText(this, "Copied", android.widget.Toast.LENGTH_SHORT).show();
+        } catch (Throwable t) {
+            Journal.line("copy: the clipboard refused it (" + Crash.firstLine(t) + ")");
+        }
+    }
+
+    private void selectText(String body) {
+        android.widget.EditText e = new android.widget.EditText(this);
+        e.setText(body);
+        e.setSelection(0, body.length());
+        e.setTextIsSelectable(true);
+        e.setTextColor(getColor(R.color.text));
+        e.setBackgroundColor(getColor(R.color.surface));
+        int p = dp(12);
+        e.setPadding(p, p, p, p);
+        new AlertDialog.Builder(this)
+                .setTitle("Select text")
+                .setView(e)
+                .setPositiveButton("Done", null)
+                .show();
     }
 
     /** The chats, newest first, in the drawer. Tap to open, long-press to rename or delete. */
