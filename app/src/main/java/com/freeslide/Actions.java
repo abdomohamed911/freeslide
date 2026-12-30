@@ -131,6 +131,16 @@ public final class Actions {
         return t;
     }
 
+    /** The words after the first n numbers, which is the reason a command gives for itself. */
+    private static String afterNumbers(String s, int n) {
+        if (s == null) return "";
+        String rest = s.trim();
+        for (int i = 0; i < n; i++) {
+            rest = rest.replaceFirst("^\\s*-?\\d+", "");
+        }
+        return rest.trim();
+    }
+
     private static int[] nums(String s) {
         String[] parts = s.trim().split("[\\s,]+");
         int[] out = new int[parts.length];
@@ -565,7 +575,18 @@ public final class Actions {
                     return "that point is element #" + hit + " " + trim(who, 60) + ", so I pressed #" + hit
                             + " instead of tapping: " + r;
                 }
-                return svc.tap(p[0], p[1]) ? "tapped a point that is no element on screen" : "tap did not go through";
+                // Coordinates are the last resort: a point that is no element needs a stated reason, and
+                // the reason is recorded with the tap so it can be read back afterwards.
+                String why = afterNumbers(arg, 2);
+                if (!Vision.coordinatesJustified(why)) {
+                    return "hard: that point is no element on this screen, so tapping bare coordinates is the "
+                            + "last resort; press the element by number, or say why the coordinates are the "
+                            + "only way after the two numbers";
+                }
+                Journal.line("tap at coordinates " + p[0] + "," + p[1] + " because " + why.trim());
+                return svc.tap(p[0], p[1])
+                        ? "tapped a point that is no element on screen (" + trim(why, 60) + ")"
+                        : "tap did not go through";
             }
             case "swipe": {
                 int[] p = nums(arg);
