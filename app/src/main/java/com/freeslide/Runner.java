@@ -422,6 +422,9 @@ public final class Runner implements Runnable {
     /** The last run that finished, so the same finished task is not started again by accident. */
     public static volatile String lastDoneChat = "";
     public static volatile String lastDoneGoal = "";
+    /** The record of this run: what was asked, how far it got, what proved it, and why it ended. */
+    public static volatile Task task = null;
+
     public static volatile String lastDoneOutcome = "";
     public static volatile long lastDoneAt = 0;
 
@@ -503,6 +506,7 @@ public final class Runner implements Runnable {
         Actions.taskId = chatId + "|" + goal;
         Actions.chatId = chatId;
         Actions.goal = goal;
+        task = new Task("run-" + System.currentTimeMillis() + "|" + chatId, goal);
         Journal.clear();
         Journal.maxStep = Prefs.maxSteps();
         Journal.setState(Journal.State.RUNNING, "starting");
@@ -870,12 +874,28 @@ public final class Runner implements Runnable {
             current = null;
             Model.cancel();
             Overlay.hide();
+            // The reading, the nodes and any touch in flight are let go when the run ends.
+            Screen s = Screen.I;
+            if (s != null) s.release();
             Journal.setState(end, outcome);
             // The task is over, one way or the other, so the note that would restart it is not left behind.
             CheckpointStore.clear();
             // The run's actions by verdict, in one line, so a run can be checked without reading prose.
             String tally = Journal.outcomeLine();
             if (!tally.isEmpty()) Journal.line("outcomes: " + tally);
+            // The record is closed with evidence or with a reason, never with a bare word.
+            Task t = task;
+            if (t != null) {
+                String proof = tally.isEmpty() ? outcome : outcome + " | " + tally;
+                if (end == Journal.State.DONE) {
+                    if (!t.done(proof)) t.fail(Failure.Category.VERIFICATION, "finished without evidence: " + outcome);
+                } else if (end == Journal.State.FAILED) {
+                    t.fail(Failure.of(outcome), outcome);
+                } else {
+                    t.stop(outcome);
+                }
+                Journal.line(t.line());
+            }
             Journal.line("finished: " + outcome);
             Journal.said(chatId, report(end, outcome));
             if (end == Journal.State.DONE) {

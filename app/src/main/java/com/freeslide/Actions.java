@@ -531,7 +531,12 @@ public final class Actions {
                         return "hard:more than one control on this screen says \"" + arg.trim()
                                 + "\", so the name does not pick one; give the element number instead";
                     }
-                    return "no element on this screen is called \"" + arg.trim() + "\"; read the screen and name it by number";
+                    // A name that is not exact is a proposal, and a proposal has to land on one real
+                    // element. Vision does that, and an ambiguous proposal picks nothing.
+                    int proposed = Vision.byName(arg.trim(), svc.observation());
+                    if (proposed > 0) return svc.press(proposed, false)
+                            + " (tap by name \"" + arg.trim() + "\", matched to element #" + proposed + ")";
+                    return Vision.notConfirmed(arg.trim());
                 }
                 if (p.length < 2 || p[0] == Integer.MIN_VALUE || p[1] == Integer.MIN_VALUE)
                     return "error: tap needs x y";

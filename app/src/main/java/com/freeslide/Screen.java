@@ -526,6 +526,21 @@ public class Screen extends AccessibilityService {
     /** The last reading as one object, or null before the first read. */
     private volatile Observation lastObs;
 
+    /**
+     * Let go of everything a reading holds. Called when a run ends, so the nodes, the cached reading and
+     * any touch still in flight are not left behind holding the phone's accessibility state.
+     */
+    public synchronized void release() {
+        Gestures.invalidateAll();
+        for (AccessibilityNodeInfo n : nodes) {
+            try {
+                if (n != null) n.recycle();
+            } catch (Throwable ignored) {
+            }
+        }
+        nodes.clear();
+    }
+
     public Observation observation() {
         return lastObs;
     }
