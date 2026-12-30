@@ -26,6 +26,7 @@ public class MemoryActivity extends Activity {
         Prefs.init(this);
         Lessons.init(this);
         setContentView(R.layout.activity_memory);
+        Insets.apply(findViewById(R.id.root));
         MainActivity.applyInsets(findViewById(R.id.root));
         list = findViewById(R.id.list);
         findViewById(R.id.back).setOnClickListener(v -> finish());

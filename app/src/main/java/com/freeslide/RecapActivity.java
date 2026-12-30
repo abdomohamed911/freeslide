@@ -31,6 +31,7 @@ public final class RecapActivity extends Activity {
         super.onCreate(b);
         Prefs.init(this);
         setContentView(build());
+        Insets.apply(findViewById(android.R.id.content));
     }
 
     private View build() {

@@ -40,6 +40,7 @@ public final class VoicePickerActivity extends Activity {
         committed = Voices.indexOf(Prefs.liveVoice());
         previewed = committed;
         setContentView(build());
+        Insets.apply(findViewById(android.R.id.content));
         render();
     }
 

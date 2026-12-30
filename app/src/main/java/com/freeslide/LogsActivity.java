@@ -27,6 +27,7 @@ public class LogsActivity extends Activity {
         Prefs.init(this);
         Chats.init(this);
         setContentView(R.layout.activity_logs);
+        Insets.apply(findViewById(R.id.root));
         MainActivity.applyInsets(findViewById(R.id.root));
         status = findViewById(R.id.status);
         plan = findViewById(R.id.plan);

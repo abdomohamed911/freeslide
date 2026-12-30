@@ -41,6 +41,7 @@ public final class OnboardingActivity extends Activity {
             return;
         }
         setContentView(build());
+        Insets.apply(findViewById(android.R.id.content));
         show();
     }
 

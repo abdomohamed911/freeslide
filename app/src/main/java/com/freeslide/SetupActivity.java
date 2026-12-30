@@ -106,6 +106,7 @@ public class SetupActivity extends Activity {
         super.onCreate(savedInstanceState);
         Prefs.init(this);
         setContentView(R.layout.activity_setup);
+        Insets.apply(findViewById(R.id.root));
         // Two rows that belong in the settings groups and had no home: the voice, and About.
         try {
             LinearLayout rows = findViewById(R.id.rows);
