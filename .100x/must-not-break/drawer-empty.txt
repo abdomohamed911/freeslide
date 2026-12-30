@@ -1,0 +1,19 @@
+Failure: on a fresh install the drawer's chat list is a blank area under "Chats", which reads as a list
+that failed to load, or a row appears for a chat that does not exist. The owner cannot tell an empty
+drawer from a broken one, and the first thing he sees in the app is the difference.
+Expected result: with no chats the drawer shows exactly one line saying there are no chats yet, and no
+rows; with one chat or more it shows the rows and no line. MainActivity must draw the line, not only
+define it.
+Check: test/DrawerTest.java
+
+--- failing run: DrawerList written, MainActivity not yet wired, bash test.sh, exit 1 ---
+-- DrawerTest
+Exception in thread "main" java.lang.AssertionError: MainActivity asks DrawerList for the empty line, so the line is drawn and not only defined
+	at DrawerTest.ok(DrawerTest.java:23)
+	at DrawerTest.main(DrawerTest.java:39)
+TESTS FAILED
+
+--- passing run: renderChats wired to DrawerList, bash test.sh, exit 0 ---
+-- DrawerTest
+  ok    the drawer's chat list: one line at zero chats, no line above zero, and MainActivity draws it
+        9 checks

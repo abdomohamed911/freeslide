@@ -1247,7 +1247,21 @@ public class MainActivity extends Activity {
     /** The chats, newest first, in the drawer. Tap to open, long-press to rename or delete. */
     private void renderChats() {
         drawerChats.removeAllViews();
-        for (final Chats.Chat c : Chats.all()) {
+        final List<Chats.Chat> chats = Chats.all();
+        // A fresh install has no chats. An empty area under "Chats" reads as a list that failed to
+        // load, so it says what it is instead: one line, and no row that was never created.
+        if (!DrawerList.hasRows(chats.size())) {
+            TextView none = new TextView(this);
+            none.setText(DrawerList.emptyLine(chats.size()));
+            none.setTextColor(getColor(R.color.dim));
+            none.setTextSize(13f);
+            none.setLineSpacing(dp(2), 1f);
+            int np = dp(12);
+            none.setPadding(np, np, np, np);
+            drawerChats.addView(none);
+            return;
+        }
+        for (final Chats.Chat c : chats) {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setBackgroundResource(R.drawable.bg_bubble);

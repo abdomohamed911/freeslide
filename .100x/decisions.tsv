@@ -1,0 +1,6 @@
+2026-12-31	Keep the state and evidence files in the 100x layout (.100x/STATE.md, .100x/must-not-break/<kind>.txt, .100x/decisions.tsv) rather than under docs/	so a future 100x run reads what this run wrote without being told where to look
+2026-12-31	Do not use the 100x run loop, judge or screenshots	they assume a web app that can be started and photographed; this is a native Android app with no server and no browser
+2026-12-31	The drawer's empty chat list gets one line from DrawerList.emptyLine, not a drawn row	a blank area reads as a failed load, and an invented row would be worse
+2026-12-31	Keep the visual accessibility sweep as NOT RUN until there is a screen	no device and no screenshot round this session, and a guess is not evidence
+2026-12-31	Leave the onboarding illustrations out rather than draw a mascot	he asked for original art only, and there is none yet
+2026-12-31	1.44.6 was superseded by 1.44.7 within two minutes rather than deleting the release	the jump button was white on a light chip; the record stays honest either way, and deleting is his call

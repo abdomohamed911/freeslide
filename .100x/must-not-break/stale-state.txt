@@ -1,0 +1,18 @@
+Failure: the state file goes stale, so the next run reads a stage that is no longer true, redoes work
+that is already shipped, or trusts a build that is red. Everything else in the repo is only as good as
+the next run's starting point, so this is the failure that would cost him most in this area.
+Expected result: the harness fails when .100x/STATE.md loses its stage, its next step or its risks, or
+when it is older than the last commit that changed the app.
+Check: test/StateDocTest.java
+
+--- failing run: .100x/STATE.md with its time set back to 1 December, bash test.sh, exit 1 ---
+-- StateDocTest
+Exception in thread "main" java.lang.AssertionError: .100x/STATE.md is newer than the last commit that changed the app (state 1796108400 vs commit 1798665823); a stale state file is a run working from a stage that has moved on
+	at StateDocTest.ok(StateDocTest.java:23)
+	at StateDocTest.main(StateDocTest.java:52)
+TESTS FAILED
+
+--- passing run: the same check on the current tree, bash test.sh, exit 0 ---
+-- StateDocTest
+  ok    .100x/STATE.md: stage, next step, 12 risk lines, at version 1.44.7, newer than the last app commit
+        9 checks
