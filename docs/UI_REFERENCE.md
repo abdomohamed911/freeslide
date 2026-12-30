@@ -110,3 +110,63 @@ late, and that the reference keyboard stays up under its sheet.
 Chosen: every colour (from FreeSlide's own tokens), every duration (from the motion table in the tokens
 section, not from the clips), the type sizes, the wording, the haptic, the threshold distances, and which
 reference features FreeSlide leaves out because its engine has nothing behind them.
+
+---
+
+## The five clips that were skipped first, now inspected
+
+His 9:51 PM addendum puts all fourteen recordings in scope, so these five were pulled, sampled at 4 fps
+and looked at like the rest. The notes below are what the frames show.
+
+### 1818151741 · 1836 · outro cards swipe · 6.40 s
+
+**Observed.** A warm gradient page: a "Thanks for chatting this year" heading, a paragraph, three stat
+lines, then a horizontal row of cards. Each card has a small title, one line of body and its own pill
+button ("Start chatting"). Swiping moves the row; a card at the edge is partly off screen, so the next
+one peeks. The row does not snap to a page in the frames; it slides.
+
+**Chosen for FreeSlide.** The end of Recap: horizontal cards of real suggested actions (try a task,
+start voice, use Show Me), each filling the input and never running it. Original artwork, our tokens,
+and the peek kept so the row reads as scrollable.
+
+### 1940858377 · 1753 · stats flip · 2.49 s
+
+**Observed.** "Your 2025 chat stats" on the same gradient: round cream cards carrying numbers (14K,
+502, 1,322, 16.1K, 1%, 0.1%, Oct 30) settle into a grid, each appearing with a scale and fade rather
+than a hard cut. The clip is short, so the stagger is fast.
+
+**Chosen for FreeSlide.** Six round cards, each with an original mark and one real number from this
+phone's own history: runs, tasks done, tasks stopped, blocked actions, days used, credits spent. Fewer
+cards when fewer numbers exist; an empty state when there are none; nothing invented.
+
+### 1378157725 · 1752 · scribble reveal · 4.99 s
+
+**Observed.** A frosted, misty layer over a card, with the line "What does 2025 hold for you? Wipe away
+the mist of mystery and find out the message" underneath. Wiping with a finger clears the mist where it
+passes and a message appears in coloured text.
+
+**Chosen for FreeSlide.** The same idea on one real fact about this phone (for example the app the
+agent has worked in most). The mist clears under the finger, and a Reveal button does the same thing for
+anyone who cannot scribble, with the fact announced once.
+
+### 1300099451 · 0905 · festive voice picker · 13.55 s
+
+**Observed.** A white screen with a black circle in the middle that becomes four vertical black pills,
+changing height as the voice sample plays. Under it: the voice's name ("Santa"), a one-line subtitle,
+a row of dots, and a dark "Start new chat" button; Cancel sits at the top left the whole time.
+
+**Chosen for FreeSlide.** Our picker already has the name, the description, the dots and a bottom
+button. The intro shape is worth taking: our orb's four pills (the same shape the orb already draws
+when the model speaks) as the resting state of the picker, with Cancel in the top left. No festive name,
+voice or artwork goes in.
+
+### 1406669000 · 0908 · export fill · 6.68 s
+
+**Observed.** A "Share Clip" screen: Cancel top left, a card with the orb and "Made with ChatGPT", a
+playback bar, and a Share button that becomes "Exporting…" with a progress fill running along it, then
+the share sheet. The fill follows the export, not a fixed timer.
+
+**Chosen for FreeSlide.** "Share recap" and "Share log" buttons whose label becomes "Exporting…" and
+whose fill follows the real work of building the file, then the system share sheet, with a cancel and a
+failure state. Sensitive data is scrubbed before the file is built: no goal text, no key, no message
+content, only counts and outcomes.
