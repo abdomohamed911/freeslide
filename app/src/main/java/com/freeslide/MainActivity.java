@@ -81,7 +81,13 @@ public class MainActivity extends Activity {
         setupWarn = findViewById(R.id.setupWarn);
         setupCard = findViewById(R.id.setupCard);
 
-        drawer.post(() -> drawer.setTranslationX(-drawer.getWidth() - 40));
+        drawer.post(() -> {
+            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.84f);
+            android.view.ViewGroup.LayoutParams lp = drawer.getLayoutParams();
+            lp.width = w;
+            drawer.setLayoutParams(lp);
+            drawer.setTranslationX(-w - 40);
+        });
         findViewById(R.id.menu).setOnClickListener(v -> openDrawer(true));
         scrim.setOnClickListener(v -> openDrawer(false));
         findViewById(R.id.newChat).setOnClickListener(v -> {
@@ -136,6 +142,26 @@ public class MainActivity extends Activity {
             }
         });
         stop.setOnClickListener(v -> SessionService.stop(this));
+        // The pill follows the real state: nothing typed offers the microphone and the live call, text
+        // offers send, and a running task always keeps Stop reachable beside them.
+        goal.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+            }
+
+            public void afterTextChanged(android.text.Editable e) {
+                updateInputs();
+            }
+        });
+        send.setContentDescription("Send the goal");
+        stop.setContentDescription("Stop the task");
+        mic.setContentDescription("Speak your goal");
+        live.setContentDescription("Start a live call");
+        findViewById(R.id.menu).setContentDescription("Open the menu");
+        findViewById(R.id.newChat).setContentDescription("New chat");
+        updateInputs();
         mic.setOnClickListener(v -> talk());
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
         setupBtn.setOnClickListener(v -> {
@@ -217,9 +243,9 @@ public class MainActivity extends Activity {
         if (open) {
             renderChats();
             scrim.setVisibility(View.VISIBLE);
-            drawer.animate().translationX(0f).setDuration(180).start();
+            drawer.animate().translationX(0f).setDuration(Motion.MOVE).start();
         } else {
-            drawer.animate().translationX(-drawer.getWidth() - 40).setDuration(160).start();
+            drawer.animate().translationX(-drawer.getWidth() - 40).setDuration(Motion.MOVE).start();
             scrim.setVisibility(View.GONE);
         }
     }
@@ -630,6 +656,14 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** Which control the pill offers, from what is typed. Stop is never hidden by this. */
+    private void updateInputs() {
+        boolean typed = goal.getText() != null && goal.getText().toString().trim().length() > 0;
+        send.setVisibility(typed ? View.VISIBLE : View.GONE);
+        mic.setVisibility(typed ? View.GONE : View.VISIBLE);
+        live.setVisibility(typed ? View.GONE : View.VISIBLE);
+    }
+
     private void render() {
         Journal.State s = Journal.state;
         chip.setText(label(s));
@@ -660,6 +694,7 @@ public class MainActivity extends Activity {
         boolean busy = s == Journal.State.RUNNING || s == Journal.State.WAITING;
         stop.setEnabled(busy || s == Journal.State.PAUSED);
         stop.setVisibility(busy || s == Journal.State.PAUSED ? View.VISIBLE : View.GONE);
+        updateInputs();
 
         int sc = Setup.state(this);
         boolean on = sc != Setup.OFF;
@@ -731,6 +766,24 @@ public class MainActivity extends Activity {
             return;
         }
         for (Chats.Msg m : msgs) chatList.addView(bubble(m));
+        // The dots say one thing only: the owner has spoken, the run is still going, and no text has
+        // come back yet. Nothing else is ever shown in their place.
+        Chats.Msg last = msgs.get(msgs.size() - 1);
+        if (ChatFlow.awaitingReply(Journal.state == null ? "" : Journal.state.name(), last.who)) {
+            TextView dots = new TextView(this);
+            dots.setText("•••");
+            dots.setTextSize(17f);
+            dots.setTextColor(getColor(R.color.text_dim));
+            dots.setContentDescription("Working");
+            int p = dp(6);
+            dots.setPadding(p, p, p, p);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.START;
+            lp.topMargin = dp(7);
+            dots.setLayoutParams(lp);
+            chatList.addView(dots);
+        }
         chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
