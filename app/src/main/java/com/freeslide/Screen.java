@@ -170,6 +170,38 @@ public class Screen extends AccessibilityService {
      * report its own screen while the screen was Chrome. The windows say which app is really in front;
      * when none does, the answer is empty, which means observe again rather than act on a guess.
      */
+    /** True while the lock screen is up: nothing is opened or pressed then, not even home. */
+    public boolean locked() {
+        try {
+            android.app.KeyguardManager km =
+                    (android.app.KeyguardManager) getSystemService(android.content.Context.KEYGUARD_SERVICE);
+            return km != null && km.isKeyguardLocked();
+        } catch (Throwable t) {
+            Journal.line("locked: could not be read (" + Crash.firstLine(t) + "), so it is treated as locked");
+            return true;
+        }
+    }
+
+    /** The three states, for the gate: another app, this app, or one that cannot be told. */
+    public Windows.Where where() {
+        java.util.List<Windows.Win> list = new java.util.ArrayList<>();
+        try {
+            for (AccessibilityWindowInfo w : getWindows()) {
+                if (w == null) continue;
+                AccessibilityNodeInfo root = null;
+                try {
+                    root = w.getRoot();
+                } catch (Throwable ignored) {
+                }
+                CharSequence p = root == null ? null : root.getPackageName();
+                list.add(new Windows.Win(w.getType(), w.isActive(), w.isFocused(),
+                        p == null ? "" : p.toString()));
+            }
+        } catch (Throwable ignored) {
+        }
+        return Windows.where(list, ownPackage());
+    }
+
     public String foreground() {
         String own = ownPackage();
         java.util.List<Windows.Win> list = new java.util.ArrayList<>();
@@ -1606,6 +1638,13 @@ public class Screen extends AccessibilityService {
      * model already has in the list, on the pixels, so a picture and the list cannot disagree.
      */
     public byte[] screenshotJpeg(int maxWidth, int quality, boolean marks) {
+        // This app's own screen holds the owner's chat, not the task, so its picture is never taken and
+        // never sent. The same rule covers a screen the phone will not name.
+        Windows.Where front = where();
+        if (!Gate.maySendScreen(front.kind)) {
+            Journal.line("screenshot: not taken, the screen in front is " + front);
+            return null;
+        }
         final List<int[]> boxes = new ArrayList<>();
         if (marks) {
             synchronized (this) {

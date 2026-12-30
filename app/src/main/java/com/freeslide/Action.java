@@ -13,7 +13,7 @@ package com.freeslide;
  */
 public final class Action {
 
-    public enum State { CREATED, WAITING_APPROVAL, APPROVED, EXECUTING, COMPLETED, FAILED, CANCELLED }
+    public enum State { CREATED, WAITING_APPROVAL, APPROVED, EXECUTING, COMPLETED, FAILED, CANCELLED, BLOCKED }
 
     public final String id;
     public final String taskId;
@@ -58,13 +58,14 @@ public final class Action {
         switch (from) {
             case CREATED:
                 return to == State.WAITING_APPROVAL || to == State.APPROVED || to == State.EXECUTING
-                        || to == State.CANCELLED;
+                        || to == State.CANCELLED || to == State.BLOCKED;
             case WAITING_APPROVAL:
-                return to == State.APPROVED || to == State.CANCELLED;
+                return to == State.APPROVED || to == State.CANCELLED || to == State.BLOCKED;
             case APPROVED:
-                return to == State.EXECUTING || to == State.CANCELLED;
+                return to == State.EXECUTING || to == State.CANCELLED || to == State.BLOCKED;
             case EXECUTING:
-                return to == State.COMPLETED || to == State.FAILED || to == State.CANCELLED;
+                return to == State.COMPLETED || to == State.FAILED || to == State.CANCELLED
+                        || to == State.BLOCKED;
             default:
                 return false;
         }
@@ -75,7 +76,9 @@ public final class Action {
         if (!legal(state, to)) return false;
         state = to;
         if (to == State.EXECUTING) executingAtMs = nowMs;
-        if (to == State.COMPLETED || to == State.FAILED || to == State.CANCELLED) finishedAtMs = nowMs;
+        if (to == State.COMPLETED || to == State.FAILED || to == State.CANCELLED || to == State.BLOCKED) {
+            finishedAtMs = nowMs;
+        }
         return true;
     }
 
@@ -84,7 +87,8 @@ public final class Action {
     }
 
     public synchronized boolean finished() {
-        return state == State.COMPLETED || state == State.FAILED || state == State.CANCELLED;
+        return state == State.COMPLETED || state == State.FAILED || state == State.CANCELLED
+                || state == State.BLOCKED;
     }
 
     /** True when it is still running past the time it was allowed. */

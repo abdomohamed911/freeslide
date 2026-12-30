@@ -38,7 +38,50 @@ public final class Windows {
         }
     }
 
+    /** What the app in front is: another app, this app, or something that cannot be told. */
+    public enum Kind { OTHER, OWN, UNKNOWN }
+
+    /** The answer, with the package when there is one. */
+    public static final class Where {
+        public final Kind kind;
+        public final String pkg;
+
+        public Where(Kind kind, String pkg) {
+            this.kind = kind;
+            this.pkg = pkg == null ? "" : pkg.trim();
+        }
+
+        @Override
+        public String toString() {
+            return kind + (pkg.isEmpty() ? "" : ":" + pkg);
+        }
+    }
+
     private Windows() {
+    }
+
+    /**
+     * The same decision as pick(), but it says which of the three it is.
+     *
+     * This is the state the gate needs: "another app" can be acted on, "this app" and "cannot tell" can
+     * only be left, and confusing the last two with "another app" is what made a run press nothing.
+     */
+    public static Where where(List<Win> windows, String ownPkg) {
+        boolean sawOwn = false;
+        if (windows != null) {
+            for (Win w : windows) {
+                if (w == null) continue;
+                if (w.type != TYPE_APPLICATION) continue;
+                if (!w.active && !w.focused) continue;
+                if (w.pkg.isEmpty()) continue;
+                if (Front.own(w.pkg, ownPkg)) {
+                    sawOwn = true;
+                    continue;
+                }
+                return new Where(Kind.OTHER, w.pkg);
+            }
+        }
+        return new Where(sawOwn ? Kind.OWN : Kind.UNKNOWN, "");
     }
 
     /**

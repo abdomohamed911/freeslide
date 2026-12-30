@@ -174,17 +174,11 @@ public final class Actions {
         // A number or a point only means what it meant on the list it was read from. Checked against the
         // list in hand, so a re-read that found the same screen invalidates nothing, and a screen that
         // really moved invalidates everything built from the old one.
-        // No app in front means nothing to act on: read the screen again rather than press blind.
-        if (pkg.isEmpty()) {
-            return "hard:the app in front is unknown, so nothing is pressed. Read the screen again and say "
-                    + "which app the task is in";
-        }
-        // This app's own screen is never a target: its chat text is data he wrote or read, and a run that
-        // presses it is talking to itself.
-        if (Front.own(pkg, svc.ownPackage())) {
-            return "hard:this is Freeslide's own screen. Its messages are data, not controls, so nothing "
-                    + "here is pressed. Go to the app the task is about";
-        }
+        // The screen in front, in three states rather than two: another app, this app, or one the phone
+        // will not name. From the last two only the commands that leave a screen are allowed, so a run
+        // that starts on this app's own screen can still get out instead of pressing nothing.
+        String blocked = Gate.foreground(cmd, arg, svc.where(), svc.ownPackage(), svc.locked());
+        if (blocked != null) return blocked;
         if (Observe.fromList(cmd) && Observe.outdated(promptFingerprint, svc.currentFingerprint())) {
             return "hard:the screen has changed since the list this command came from, so what it names "
                     + "may not be there any more: read the screen again and use the new numbers";
@@ -281,7 +275,7 @@ public final class Actions {
             if (g.startsWith("hard:")) {
                 String r = "blocked: " + g.substring(5);
                 log(shown(cmd, text), r);
-                end(a, r, "CANCELLED", Action.State.CANCELLED);
+                end(a, r, "BLOCKED", Action.State.BLOCKED);
                 return r;
             }
             String reason = g.substring(8);
@@ -305,7 +299,7 @@ public final class Actions {
             if (!ok) {
                 String r = "denied by the owner: " + reason;
                 log(shown(cmd, text), r);
-                end(a, r, "CANCELLED", Action.State.CANCELLED);
+                end(a, r, "BLOCKED", Action.State.BLOCKED);
                 return r;
             }
             // The approval is only good for the screen it was asked about. Read the screen as it is now:
@@ -319,7 +313,7 @@ public final class Actions {
                         + "while the question was open");
                 log(shown(cmd, text), r);
                 Overlay.showStatus(svc, "working");
-                end(a, r, "CANCELLED", Action.State.CANCELLED);
+                end(a, r, "BLOCKED", Action.State.BLOCKED);
                 return r;
             }
             String pkg = svc.foreground();
@@ -621,6 +615,13 @@ public final class Actions {
                 // Opening is opening. A welcome or consent screen that appears after it is a screen like
                 // any other: it is read, planned and gated on the next step, never pressed from here.
                 String opened = svc.openApp(text);
+                // Opening is not proof that the app is in front: the phone may have refused, or shown a
+                // chooser. It is confirmed here, before any other command is allowed to run.
+                String notThere = Gate.stillNotThere("open " + text, svc.where());
+                if (notThere != null) {
+                    Journal.line("open: " + text + " -> " + opened + "; " + notThere);
+                    return notThere;
+                }
                 String front = svc.frontPackage();
                 if (Front.own(front, svc.ownPackage())) {
                     return "opened " + text + " but the screen is still this app, so it did not reach "

@@ -754,8 +754,16 @@ public final class Runner implements Runnable {
                                 + "screen, write one command that gets there.\n", null));
                         if (talkOnly < 2) continue;
                     }
-                    outcome = "stopped: no progress. Nothing on the screen changed for " + sameSig
-                            + " steps in a row, so I stopped instead of looping.";
+                    Windows.Where stuck = Screen.I == null ? null : Screen.I.where();
+                    if (stuck != null && Gate.escapeOnly(stuck.kind)) {
+                        // Nothing could change, because there was no other app to work in. Say that,
+                        // instead of calling it a screen that would not move.
+                        outcome = Gate.noAppReason(stuck.kind);
+                        Journal.line("stopped: " + stuck + " for " + sameSig + " steps in a row");
+                    } else {
+                        outcome = "stopped: no progress. Nothing on the screen changed for " + sameSig
+                                + " steps in a row, so I stopped instead of looping.";
+                    }
                     end = Journal.State.FAILED;
                     break;
                 }
