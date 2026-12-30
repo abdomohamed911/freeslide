@@ -106,6 +106,39 @@ public class SetupActivity extends Activity {
         super.onCreate(savedInstanceState);
         Prefs.init(this);
         setContentView(R.layout.activity_setup);
+        // Two rows that belong in the settings groups and had no home: the voice, and About.
+        try {
+            LinearLayout rows = findViewById(R.id.rows);
+            if (rows != null) {
+                android.widget.TextView voiceHead = new android.widget.TextView(this);
+                voiceHead.setText("VOICE");
+                voiceHead.setTextSize(13f);
+                voiceHead.setTextColor(getColor(R.color.accent));
+                voiceHead.setPadding(0, dp(20), 0, dp(4));
+                rows.addView(voiceHead);
+                Button voice = new Button(this);
+                voice.setText("Choose a voice");
+                voice.setContentDescription("Choose the voice the live call uses");
+                voice.setOnClickListener(v -> startActivity(
+                        new android.content.Intent(this, VoicePickerActivity.class)));
+                rows.addView(voice);
+
+                android.widget.TextView aboutHead = new android.widget.TextView(this);
+                aboutHead.setText("ABOUT");
+                aboutHead.setTextSize(13f);
+                aboutHead.setTextColor(getColor(R.color.accent));
+                aboutHead.setPadding(0, dp(20), 0, dp(4));
+                rows.addView(aboutHead);
+                android.widget.TextView about = new android.widget.TextView(this);
+                about.setText("Freeslide " + Version.line());
+                about.setTextSize(15f);
+                about.setTextColor(getColor(R.color.text));
+                about.setContentDescription("Freeslide version " + Version.line());
+                rows.addView(about);
+            }
+        } catch (Throwable t) {
+            Journal.line("settings: the voice and about rows could not be added (" + Crash.firstLine(t) + ")");
+        }
         MainActivity.applyInsets(findViewById(R.id.root));
         rows = findViewById(R.id.rows);
         selfTest();

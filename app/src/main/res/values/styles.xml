@@ -56,4 +56,13 @@
         <item name="android:background">@drawable/bg_btn_danger</item>
         <item name="android:textColor">@color/bad</item>
     </style>
+    <!-- A section heading on a settings screen. -->
+    <style name="Heading">
+        <item name="android:textSize">13sp</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:letterSpacing">0.06</item>
+        <item name="android:paddingTop">20dp</item>
+        <item name="android:paddingBottom">4dp</item>
+        <item name="android:textAllCaps">true</item>
+    </style>
 </resources>
