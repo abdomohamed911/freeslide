@@ -78,6 +78,7 @@ public class MainActivity extends Activity {
         live.setOnClickListener(v -> SessionActivity.open(this));
         setupBtn = findViewById(R.id.setupBtn);
         chip = findViewById(R.id.chip);
+        chatTitle.setOnClickListener(v -> showModelSheet());
         setupWarn = findViewById(R.id.setupWarn);
         setupCard = findViewById(R.id.setupCard);
 
@@ -90,6 +91,65 @@ public class MainActivity extends Activity {
         });
         findViewById(R.id.menu).setOnClickListener(v -> openDrawer(true));
         scrim.setOnClickListener(v -> openDrawer(false));
+        // The drag-up: it arms only when the chat is at the bottom, draws a ring as it is pulled, and
+        // starts a new chat past the threshold. While a task runs it does nothing, and the top bar and
+        // the drawer still start one.
+        final NewChatPull pull = new NewChatPull();
+        final PullRing ring = new PullRing(this);
+        android.widget.FrameLayout.LayoutParams ringLp =
+                new android.widget.FrameLayout.LayoutParams(dp(56), dp(56));
+        ringLp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        ringLp.bottomMargin = dp(120);
+        ring.setLayoutParams(ringLp);
+        ring.setVisibility(View.GONE);
+        ((android.view.ViewGroup) findViewById(R.id.root)).addView(ring);
+        chatScroll.setOnTouchListener(new View.OnTouchListener() {
+            float downY = 0f;
+            float downRawY = 0f;
+
+            @Override
+            public boolean onTouch(View v, android.view.MotionEvent e) {
+                boolean atBottom = !chatScroll.canScrollVertically(1);
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        downRawY = e.getRawY();
+                        downY = e.getRawY();
+                        boolean busyNow = Journal.state == Journal.State.RUNNING
+                                || Journal.state == Journal.State.WAITING;
+                        pull.disabled(busyNow);
+                        pull.down(atBottom);
+                        ring.setVisibility(pull.armed() ? View.VISIBLE : View.GONE);
+                        return false;
+                    case android.view.MotionEvent.ACTION_MOVE: {
+                        float dy = e.getRawY() - downY;
+                        boolean crossed = pull.move(dy / getResources().getDisplayMetrics().density, 1);
+                        if (pull.showing()) {
+                            ring.setVisibility(View.VISIBLE);
+                            ring.set(pull.progress(), pull.past());
+                        } else {
+                            ring.setVisibility(View.GONE);
+                        }
+                        if (crossed) {
+                            ring.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK);
+                        }
+                        return false;
+                    }
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL: {
+                        boolean commit = e.getActionMasked() == android.view.MotionEvent.ACTION_UP && pull.released();
+                        ring.setVisibility(View.GONE);
+                        if (commit) {
+                            Chats.newChat();
+                            render();
+                        }
+                        return false;
+                    }
+                    default:
+                        return false;
+                }
+            }
+        });
+
         findViewById(R.id.newChat).setOnClickListener(v -> {
             Chats.newChat();
             openDrawer(false);
@@ -898,6 +958,92 @@ public class MainActivity extends Activity {
             t.setOnClickListener(v -> startActivity(new Intent(this, LogsActivity.class)));
         }
         return t;
+    }
+
+    /**
+     * The sheet behind the title: the models this phone is set up for, with the price rule's own note,
+     * and the action speed under them with its three stops.
+     */
+    private void showModelSheet() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p = dp(16);
+        box.setPadding(p, p, p, p);
+        box.setBackgroundColor(getColor(R.color.surface));
+
+        TextView header = new TextView(this);
+        header.setText(ModelSheet.header());
+        header.setTextSize(13f);
+        header.setTextColor(getColor(R.color.text_dim));
+        box.addView(header);
+
+        for (final ModelSheet.Row row : ModelSheet.rows(Prefs.chain(), Prefs.model())) {
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.VERTICAL);
+            line.setBackgroundResource(R.drawable.bg_row);
+            int lp = dp(12);
+            line.setPadding(lp, lp, lp, lp);
+            TextView name = new TextView(this);
+            name.setText((row.current ? "● " : "○ ") + row.model);
+            name.setTextSize(15f);
+            name.setTextColor(row.current ? getColor(R.color.accent) : getColor(R.color.text));
+            TextView note = new TextView(this);
+            note.setText(row.note);
+            note.setTextSize(12f);
+            note.setTextColor(getColor(R.color.text_dim));
+            line.addView(name);
+            line.addView(note);
+            line.setContentDescription(row.model + ", " + row.note + (row.current ? ", in use" : ""));
+            line.setOnClickListener(v -> {
+                Prefs.setModel(row.model);
+                Journal.line("model: the owner chose " + row.model);
+                render();
+            });
+            LinearLayout.LayoutParams lpl = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lpl.topMargin = dp(6);
+            line.setLayoutParams(lpl);
+            box.addView(line);
+        }
+
+        TextView speedTitle = new TextView(this);
+        speedTitle.setText("Action speed");
+        speedTitle.setTextSize(15f);
+        speedTitle.setTextColor(getColor(R.color.text));
+        speedTitle.setPadding(0, dp(18), 0, dp(6));
+        box.addView(speedTitle);
+
+        final SpeedSnap snap = new SpeedSnap(Prefs.actionSpeed());
+        SpeedSlider slider = new SpeedSlider(this, snap, index -> {
+            Prefs.setActionSpeed(index);
+            Journal.line("speed: the owner chose " + SpeedSnap.NAMES[index]);
+        });
+        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(dp(80), dp(200));
+        slp.gravity = Gravity.CENTER_HORIZONTAL;
+        slider.setLayoutParams(slp);
+        box.addView(slider);
+
+        // The alternative for anyone who cannot drag: three real choices.
+        for (int i = 0; i < SpeedSnap.STOPS.length; i++) {
+            final int index = i;
+            android.widget.RadioButton rb = new android.widget.RadioButton(this);
+            rb.setText(SpeedSnap.NAMES[i] + " · " + SpeedSnap.STOPS[i] + " ms");
+            rb.setChecked(i == snap.committedIndex());
+            rb.setTextColor(getColor(R.color.text));
+            rb.setOnClickListener(v -> {
+                int chosen = snap.choose(index);
+                Prefs.setActionSpeed(chosen);
+                Journal.line("speed: the owner chose " + SpeedSnap.NAMES[chosen]);
+            });
+            box.addView(rb);
+        }
+        TextView caption = new TextView(this);
+        caption.setText(SpeedSnap.caption());
+        caption.setTextSize(12f);
+        caption.setTextColor(getColor(R.color.text_dim));
+        box.addView(caption);
+
+        new AlertDialog.Builder(this).setView(box).setPositiveButton("Done", null).show();
     }
 
     /** What a message offers: copy it, or open it where its text can be selected. */
