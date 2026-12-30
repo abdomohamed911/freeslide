@@ -39,6 +39,7 @@ public class MainActivity extends Activity {
     private Button send, stop, mic, setupBtn, live;
     private TextView chip, setupWarn, chatTitle;
     private LinearLayout setupCard, chatList, drawerChats, taskCard;
+    private TextView jumpLatest;
     private android.widget.ScrollView chatScroll;
     private View drawer, scrim;
     private String chatLines = "";
@@ -80,6 +81,7 @@ public class MainActivity extends Activity {
         chip = findViewById(R.id.chip);
         chatTitle.setOnClickListener(v -> showModelSheet());
         setupWarn = findViewById(R.id.setupWarn);
+        ensureJumpButton();
         setupCard = findViewById(R.id.setupCard);
         // The task card lives just above the setup card, in the same column as the input.
         taskCard = new LinearLayout(this);
@@ -930,6 +932,27 @@ public class MainActivity extends Activity {
     }
 
     /** The chat is the product: what he said, what it is doing, what happened. */
+    /** A way back to the newest line when the owner has scrolled up. */
+    private void ensureJumpButton() {
+        if (jumpLatest != null) return;
+        jumpLatest = new TextView(this);
+        jumpLatest.setText("Jump to latest");
+        jumpLatest.setTextSize(13f);
+        jumpLatest.setTextColor(getColor(R.color.on_accent));
+        jumpLatest.setBackgroundResource(R.drawable.bg_chip);
+        int p = dp(10);
+        jumpLatest.setPadding(p, p, p, p);
+        jumpLatest.setVisibility(View.GONE);
+        jumpLatest.setContentDescription("Jump to the newest message");
+        jumpLatest.setOnClickListener(v -> chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN)));
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        lp.bottomMargin = dp(96);
+        jumpLatest.setLayoutParams(lp);
+        ((android.view.ViewGroup) findViewById(R.id.root)).addView(jumpLatest);
+    }
+
     private void renderChat() {
         List<Chats.Msg> msgs = Journal.chat(120);
         StringBuilder sig = new StringBuilder();
@@ -960,7 +983,11 @@ public class MainActivity extends Activity {
             dots.setLayoutParams(lp);
             chatList.addView(dots);
         }
-        chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+        // Auto-scroll only when the owner is already at the bottom; otherwise leave the view where it is
+        // and offer a way back to the newest line.
+        boolean atBottom = !chatScroll.canScrollVertically(1);
+        if (atBottom) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+        if (jumpLatest != null) jumpLatest.setVisibility(atBottom ? View.GONE : View.VISIBLE);
     }
 
     /**

@@ -70,6 +70,31 @@ public final class Overlay {
         return (colour & ((1 << 24) - 1)) | ((alpha & 255) << 24);
     }
 
+    /**
+     * A small pill for one bar action: the token's own colour, tinted at low alpha so the control reads
+     * as a button rather than as another word in the row. No colour literal is used; the alpha is
+     * arithmetic on the token, the same way the bar's own background is built.
+     */
+    private static Button pill(Context ctx, String text, int colourRes) {
+        Button b = new Button(ctx);
+        b.setText(text);
+        b.setTextSize(11f);
+        b.setAllCaps(false);
+        b.setMinWidth(0);
+        b.setMinHeight(0);
+        b.setMinimumWidth(0);
+        b.setMinimumHeight(0);
+        b.setStateListAnimator(null);
+        int h = dp(ctx, 10), v = dp(ctx, 2);
+        b.setPadding(h, v, h, v);
+        b.setTextColor(res(colourRes));
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(ctx, 11));
+        d.setColor(withAlpha(res(colourRes), 0x1A));
+        b.setBackground(d);
+        return b;
+    }
+
     private static long lastFailAt = 0;
     private static boolean failLogged = false;
 
@@ -91,11 +116,10 @@ public final class Overlay {
         reply = new EditText(ctx);
         reply.setHint("Tell it something");
         reply.setTextColor(res(R.color.on_accent));
+        reply.setHintTextColor(res(R.color.text_dim));
         reply.setTextSize(13f);
         reply.setSingleLine(true);
-        send = new Button(ctx);
-        send.setText("Send");
-        send.setTextSize(12f);
+        send = pill(ctx, "Send", R.color.accent);
         send.setOnClickListener(v -> {
             String t = reply.getText().toString().trim();
             if (t.isEmpty()) return;
@@ -112,11 +136,11 @@ public final class Overlay {
             }
         });
         box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(28, 20, 28, 20);
+        box.setPadding(dp(ctx, 14), dp(ctx, 9), dp(ctx, 14), dp(ctx, 9));
         GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(34f);
+        bg.setCornerRadius(dp(ctx, 18));
         bg.setColor(withAlpha(res(R.color.surface), 0xF2));
-        bg.setStroke(2, withAlpha(res(R.color.accent), 0x3A));
+        bg.setStroke(dp(ctx, 1), withAlpha(res(R.color.line), 0xFF));
         box.setBackground(bg);
 
         LinearLayout row = new LinearLayout(ctx);
@@ -126,8 +150,13 @@ public final class Overlay {
         TextView brand = new TextView(ctx);
         brand.setText("Freeslide");
         brand.setTextColor(res(R.color.accent));
-        brand.setTextSize(12f);
-        brand.setPadding(0, 0, 18, 0);
+        brand.setTextSize(11f);
+        brand.setLetterSpacing(0.02f);
+        GradientDrawable brandBg = new GradientDrawable();
+        brandBg.setCornerRadius(dp(ctx, 10));
+        brandBg.setColor(withAlpha(res(R.color.accent), 0x1A));
+        brand.setBackground(brandBg);
+        brand.setPadding(dp(ctx, 8), dp(ctx, 3), dp(ctx, 8), dp(ctx, 3));
 
         TextView st = new TextView(ctx);
         st.setText("idle");
@@ -137,11 +166,7 @@ public final class Overlay {
         st.setEllipsize(android.text.TextUtils.TruncateAt.END);
         st.setMaxWidth(dp(ctx, 150));
 
-        Button pause = new Button(ctx);
-        pause.setText("PAUSE");
-        pause.setTextSize(10f);
-        pause.setTextColor(res(R.color.warn));
-        pause.setBackgroundColor(Color.TRANSPARENT);
+        Button pause = pill(ctx, "PAUSE", R.color.warn);
         pause.setOnClickListener(v -> {
             if (Runner.paused()) {
                 Runner.requestResume();
@@ -154,21 +179,23 @@ public final class Overlay {
             }
         });
 
-        Button stop = new Button(ctx);
-        stop.setText("STOP");
-        stop.setTextSize(10f);
-        stop.setTextColor(res(R.color.danger));
-        stop.setBackgroundColor(Color.TRANSPARENT);
+        Button stop = pill(ctx, "STOP", R.color.danger);
         stop.setOnClickListener(v -> SessionService.stopFromOverlay(ctx));
 
         // Always dismissible. A bar that cannot be taken away covers the chat and the buttons under
         // it, and the owner has no way back without it.
         Button close = new Button(ctx);
         close.setText("\u00d7");
-        close.setTextSize(13f);
+        close.setTextSize(15f);
+        close.setAllCaps(false);
+        close.setMinWidth(0);
+        close.setMinHeight(0);
+        close.setMinimumWidth(0);
+        close.setMinimumHeight(0);
         close.setTextColor(res(R.color.text_dim));
         close.setBackgroundColor(Color.TRANSPARENT);
-        close.setPadding(6, 0, 6, 0);
+        close.setContentDescription("Close the bar");
+        close.setPadding(dp(ctx, 8), 0, dp(ctx, 4), 0);
         close.setOnClickListener(v -> {
             Journal.line("overlay: closed by hand");
             hide();
@@ -185,9 +212,15 @@ public final class Overlay {
         Button fold = new Button(ctx);
         fold.setText("\u25cf");
         fold.setTextSize(11f);
+        fold.setAllCaps(false);
+        fold.setMinWidth(0);
+        fold.setMinHeight(0);
+        fold.setMinimumWidth(0);
+        fold.setMinimumHeight(0);
         fold.setTextColor(res(R.color.text_dim));
         fold.setBackgroundColor(Color.TRANSPARENT);
-        fold.setPadding(6, 0, 6, 0);
+        fold.setContentDescription("Hide the bar, leaving a dot");
+        fold.setPadding(dp(ctx, 6), 0, dp(ctx, 6), 0);
         fold.setOnClickListener(v -> {
             boolean on = !Prefs.clean();
             Prefs.setClean(on);
@@ -216,14 +249,10 @@ public final class Overlay {
 
         LinearLayout btns = new LinearLayout(ctx);
         btns.setOrientation(LinearLayout.HORIZONTAL);
-        Button yes = new Button(ctx);
-        yes.setText("Allow once");
+        Button yes = pill(ctx, "Allow once", R.color.accent);
         yes.setContentDescription("Allow this action once");
-        yes.setTextSize(12f);
-        Button no = new Button(ctx);
-        no.setText("Deny");
+        Button no = pill(ctx, "Deny", R.color.danger);
         no.setContentDescription("Deny this action");
-        no.setTextSize(12f);
         btns.addView(yes, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
         btns.addView(no, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
@@ -232,9 +261,7 @@ public final class Overlay {
         ask.addView(at);
         ask.addView(btns);
 
-        Button talk = new Button(ctx);
-        talk.setText("Reply");
-        talk.setTextSize(11f);
+        Button talk = pill(ctx, "Reply", R.color.accent);
         talk.setOnClickListener(v -> {
             replyRow.setVisibility(View.VISIBLE);
             size(box, dp(ctx, 300));
@@ -343,7 +370,13 @@ public final class Overlay {
             Button dot = new Button(ctx);
             dot.setText("\u25cf");
             dot.setTextSize(12f);
+            dot.setAllCaps(false);
+            dot.setMinWidth(0);
+            dot.setMinHeight(0);
+            dot.setMinimumWidth(0);
+            dot.setMinimumHeight(0);
             dot.setTextColor(res(R.color.warn));
+            dot.setContentDescription("Show the bar again");
             dot.setBackgroundColor(Color.TRANSPARENT);
             dot.setOnClickListener(v -> {
                 Prefs.setClean(false);

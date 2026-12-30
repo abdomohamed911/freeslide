@@ -40,6 +40,11 @@
             android:id="@+id/modelChip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:background="@drawable/bg_chip"
+            android:paddingLeft="10dp"
+            android:paddingRight="10dp"
+            android:paddingTop="3dp"
+            android:paddingBottom="3dp"
             android:textColor="@color/dim"
             android:textSize="11sp" />
     </LinearLayout>
@@ -61,42 +66,63 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
 
-                <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Copy it out" />
-
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal">
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        style="@style/Label"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Live" />
 
                     <Button
                         android:id="@+id/copyReply"
-                        style="@style/Btn"
-                        android:layout_width="0dp"
-                        android:layout_weight="1"
-                        android:layout_height="wrap_content"
-                        android:text="Last reply"
-                        android:textSize="12sp" />
-
-                    <Button
-                        android:id="@+id/copyPrompt"
-                        style="@style/Btn"
-                        android:layout_width="0dp"
-                        android:layout_weight="1"
+                        style="@style/Chip"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginLeft="6dp"
-                        android:text="Prompt"
-                        android:textSize="12sp" />
+                        android:text="Copy reply" />
 
                     <Button
                         android:id="@+id/copyLog"
-                        style="@style/Btn"
-                        android:layout_width="0dp"
-                        android:layout_weight="1"
+                        style="@style/Chip"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_marginLeft="6dp"
-                        android:text="Whole log"
-                        android:textSize="12sp" />
+                        android:text="Copy log" />
                 </LinearLayout>
+
+                <TextView
+                    android:id="@+id/status"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="Nothing running."
+                    android:textColor="@color/text"
+                    android:textSize="15sp" />
+
+                <TextView
+                    android:id="@+id/plan"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:textColor="@color/accent"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/log"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_row"
+                    android:padding="12dp"
+                    android:fontFamily="monospace"
+                    android:textSize="11sp"
+                    android:textColor="@color/dim"
+                    android:lineSpacingExtra="3dp" />
             </LinearLayout>
 
             <LinearLayout
@@ -105,7 +131,26 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp">
 
-                <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Instructions sent on the first step" />
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        style="@style/Label"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Instructions sent on the first step" />
+
+                    <Button
+                        android:id="@+id/copyPrompt"
+                        style="@style/Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Copy" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/promptView"
@@ -123,44 +168,26 @@
                 android:layout_height="wrap_content"
                 android:layout_marginTop="14dp">
 
-                <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Live" />
-
-                <TextView
-                    android:id="@+id/status"
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:text="Nothing running."
-                    android:textColor="@color/text"
-                    android:textSize="14sp" />
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
 
-                <TextView
-                    android:id="@+id/plan"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:textColor="@color/accent"
-                    android:textSize="13sp" />
+                    <TextView
+                        style="@style/Label"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Recent runs" />
 
-                <TextView
-                    android:id="@+id/log"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:background="@drawable/bg_row"
-                    android:padding="10dp"
-                    android:fontFamily="monospace"
-                    android:textSize="11sp"
-                    android:textColor="@color/dim"
-                    android:lineSpacingExtra="3dp" />
-            </LinearLayout>
-
-            <LinearLayout
-                style="@style/Card"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="14dp">
-
-                <TextView style="@style/Label" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Recent runs" />
+                    <Button
+                        android:id="@+id/copyRuns"
+                        style="@style/Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="Copy" />
+                </LinearLayout>
 
                 <LinearLayout
                     android:id="@+id/runs"

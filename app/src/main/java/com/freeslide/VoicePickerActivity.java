@@ -52,6 +52,15 @@ public final class VoicePickerActivity extends Activity {
         int pad = dp(24);
         root.setPadding(pad, pad, pad, pad);
 
+        Button cancelTop = button("Cancel", R.color.surface_2);
+        cancelTop.setContentDescription("Cancel without changing the voice");
+        cancelTop.setOnClickListener(v -> finish());
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        clp.gravity = Gravity.START;
+        cancelTop.setLayoutParams(clp);
+        root.addView(cancelTop);
+
         TextView title = new TextView(this);
         title.setText("Choose a voice");
         title.setTextSize(22f);
@@ -65,8 +74,9 @@ public final class VoicePickerActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(220));
         orb.setLayoutParams(op);
         orb.setContentDescription("Voice preview. Swipe left or right to change the voice");
-        orb.setLook(Orb.look("READY"));
-        orb.setLevel(0.5f);
+        // The resting shape is the four pills, as the reference's picker shows them.
+        orb.setLook(Orb.speaking(true));
+        orb.setLevel(0.6f);
         root.addView(orb);
 
         name = new TextView(this);
@@ -78,6 +88,7 @@ public final class VoicePickerActivity extends Activity {
 
         description = new TextView(this);
         description.setTextSize(15f);
+        // One line under the name, from the documentation, as the reference has it.
         description.setTextColor(getColor(R.color.text_dim));
         description.setGravity(Gravity.CENTER);
         description.setPadding(0, dp(8), 0, dp(8));

@@ -41,22 +41,38 @@ public class MemoryActivity extends Activity {
         list.removeAllViews();
         List<Lessons.Lesson> all = Lessons.all();
         if (all.isEmpty()) {
-            TextView t = new TextView(this);
-            t.setText("Nothing saved yet.\n\nWhen a task finishes and the screen shows it worked, its steps are kept here. "
+            // The empty state is a card like the ones the lessons will be, so the screen does not look
+            // broken while there is nothing to show.
+            LinearLayout card = new LinearLayout(this);
+            card.setOrientation(LinearLayout.VERTICAL);
+            card.setBackgroundResource(R.drawable.bg_card);
+            int p = dp(16);
+            card.setPadding(p, p, p, p);
+
+            TextView head = new TextView(this);
+            head.setText("Nothing saved yet");
+            head.setTextColor(getColor(R.color.text));
+            head.setTextSize(15f);
+
+            TextView body = new TextView(this);
+            body.setText("When a task finishes and the screen shows it worked, its steps are kept here. "
                     + "If he corrects it while it runs, the correction is kept as a lesson.");
-            t.setTextColor(getColor(R.color.dim));
-            t.setTextSize(13f);
-            int p = dp(6);
-            t.setPadding(p, p, p, p);
-            list.addView(t);
+            body.setTextColor(getColor(R.color.dim));
+            body.setTextSize(13f);
+            body.setLineSpacing(dp(2), 1f);
+            body.setPadding(0, dp(8), 0, 0);
+
+            card.addView(head);
+            card.addView(body);
+            list.addView(card);
             return;
         }
         SimpleDateFormat f = new SimpleDateFormat("d MMM, HH:mm", Locale.US);
         for (final Lessons.Lesson l : all) {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
-            card.setBackgroundResource(R.drawable.bg_bubble);
-            int p = dp(12);
+            card.setBackgroundResource(R.drawable.bg_card);
+            int p = dp(14);
             card.setPadding(p, p, p, p);
 
             TextView task = new TextView(this);
@@ -70,7 +86,8 @@ public class MemoryActivity extends Activity {
             text.setText(l.text);
             text.setTextColor(getColor(R.color.text));
             text.setTextSize(14f);
-            text.setPadding(0, dp(4), 0, 0);
+            text.setLineSpacing(dp(2), 1f);
+            text.setPadding(0, dp(6), 0, 0);
 
             TextView meta = new TextView(this);
             meta.setText(f.format(new Date(l.at)) + (l.uses > 0 ? "  ·  used " + l.uses + " times" : ""));
@@ -80,18 +97,22 @@ public class MemoryActivity extends Activity {
 
             LinearLayout buttons = new LinearLayout(this);
             buttons.setOrientation(LinearLayout.HORIZONTAL);
-            buttons.setPadding(0, dp(6), 0, 0);
-            Button edit = new Button(this);
+            buttons.setGravity(android.view.Gravity.END);
+            buttons.setPadding(0, dp(10), 0, 0);
+            Button edit = new Button(this, null, 0, R.style.Chip);
             edit.setText("Edit");
-            edit.setTextSize(12f);
+            edit.setContentDescription("Edit this lesson");
             edit.setOnClickListener(v -> edit(l));
-            Button del = new Button(this);
+            Button del = new Button(this, null, 0, R.style.Chip);
             del.setText("Delete");
-            del.setTextSize(12f);
+            del.setContentDescription("Delete this lesson");
             del.setTextColor(getColor(R.color.bad));
             del.setOnClickListener(v -> confirmDelete(l));
-            buttons.addView(edit);
-            buttons.addView(del);
+            LinearLayout.LayoutParams blp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            blp.leftMargin = dp(6);
+            buttons.addView(edit, blp);
+            buttons.addView(del, blp);
 
             card.addView(task);
             card.addView(text);

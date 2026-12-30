@@ -2,6 +2,7 @@ package com.freeslide;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.text.TextUtils;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -39,6 +40,7 @@ public class LogsActivity extends Activity {
         findViewById(R.id.copyReply).setOnClickListener(v -> copy(Journal.lastReply, "the last reply"));
         findViewById(R.id.copyPrompt).setOnClickListener(v -> copy(Journal.systemPrompt, "the instructions"));
         findViewById(R.id.copyLog).setOnClickListener(v -> copy(log.getText().toString(), "the log"));
+        findViewById(R.id.copyRuns).setOnClickListener(v -> copy(runsText(), "the runs"));
         render();
     }
 
@@ -61,7 +63,14 @@ public class LogsActivity extends Activity {
         List<String> lines = Journal.tail(400);
         StringBuilder sb = new StringBuilder();
         for (String s : lines) sb.append(s).append('\n');
-        log.setText(lines.isEmpty() ? "Nothing yet." : sb.toString().trim());
+        if (lines.isEmpty()) {
+            // An empty mono box looks like a log that failed to load. Say what it is instead.
+            log.setText("Nothing yet. A task's steps appear here while it runs.");
+            log.setBackground(null);
+        } else {
+            log.setText(sb.toString().trim());
+            log.setBackgroundResource(R.drawable.bg_row);
+        }
         String m = Journal.model;
         if (m == null || m.isEmpty()) m = Prefs.lastGoodModel();
         modelChip.setText(m == null ? "" : m);
@@ -84,31 +93,76 @@ public class LogsActivity extends Activity {
     private void renderRuns() {
         JSONArray arr = Prefs.runs();
         runs.removeAllViews();
+        int gap = (int) (6 * getResources().getDisplayMetrics().density);
         if (arr.length() == 0) {
             TextView t = new TextView(this);
-            t.setText("Nothing yet.");
+            t.setText("No runs yet. Each finished task is kept here with what it did and how long it took.");
             t.setTextColor(getColor(R.color.dim));
             t.setTextSize(12f);
+            t.setBackgroundResource(R.drawable.bg_row);
+            int p = (int) (12 * getResources().getDisplayMetrics().density);
+            t.setPadding(p, p, p, p);
             runs.addView(t);
             return;
         }
         SimpleDateFormat f = new SimpleDateFormat("d MMM, HH:mm", Locale.US);
+        int p = (int) (12 * getResources().getDisplayMetrics().density);
         for (int i = 0; i < arr.length() && i < 20; i++) {
             JSONObject o = arr.optJSONObject(i);
             if (o == null) continue;
-            TextView t = new TextView(this);
-            String when = f.format(new Date(o.optLong("at", System.currentTimeMillis())));
-            t.setText(o.optString("goal") + "\n" + o.optString("outcome") + "  ·  "
-                    + o.optInt("steps") + " steps  ·  " + o.optLong("seconds") + "s  ·  " + when);
-            t.setTextSize(12f);
-            t.setTextColor(getColor(R.color.dim));
-            t.setBackgroundResource(R.drawable.bg_row);
-            int p = (int) (10 * getResources().getDisplayMetrics().density);
-            t.setPadding(p, p, p, p);
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setBackgroundResource(R.drawable.bg_row);
+            row.setPadding(p, p, p, p);
+
+            TextView goal = new TextView(this);
+            goal.setText(o.optString("goal"));
+            goal.setTextColor(getColor(R.color.text));
+            goal.setTextSize(13f);
+            goal.setSingleLine(true);
+            goal.setEllipsize(TextUtils.TruncateAt.END);
+
+            TextView outcome = new TextView(this);
+            String out = o.optString("outcome");
+            outcome.setText(out.isEmpty() ? "no outcome recorded" : out);
+            outcome.setTextColor(getColor(R.color.dim));
+            outcome.setTextSize(12f);
+            outcome.setPadding(0, gap / 2, 0, 0);
+
+            TextView meta = new TextView(this);
+            meta.setText(o.optInt("steps") + " steps  \u00b7  " + o.optLong("seconds") + "s  \u00b7  "
+                    + f.format(new Date(o.optLong("at", System.currentTimeMillis()))));
+            meta.setTextColor(getColor(R.color.dim));
+            meta.setTextSize(10f);
+            meta.setPadding(0, gap, 0, 0);
+
+            row.addView(goal);
+            row.addView(outcome);
+            row.addView(meta);
+
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = p / 2;
-            runs.addView(t, lp);
+            lp.bottomMargin = gap;
+            runs.addView(row, lp);
         }
+    }
+
+    /** The same lines the recent-runs card shows, as plain text to copy. */
+    private String runsText() {
+        JSONArray arr = Prefs.runs();
+        if (arr.length() == 0) return "";
+        SimpleDateFormat f = new SimpleDateFormat("d MMM, HH:mm", Locale.US);
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < arr.length() && i < 20; i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(o.optString("goal")).append("\n")
+                    .append(o.optString("outcome")).append("  \u00b7  ")
+                    .append(o.optInt("steps")).append(" steps  \u00b7  ")
+                    .append(o.optLong("seconds")).append("s  \u00b7  ")
+                    .append(f.format(new Date(o.optLong("at", System.currentTimeMillis()))));
+        }
+        return sb.toString();
     }
 }

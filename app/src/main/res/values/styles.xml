@@ -56,6 +56,19 @@
         <item name="android:background">@drawable/bg_btn_danger</item>
         <item name="android:textColor">@color/bad</item>
     </style>
+    <!-- A small pill for an action that belongs to one card, such as copying what the card shows. -->
+    <style name="Chip">
+        <item name="android:background">@drawable/bg_chip</item>
+        <item name="android:textColor">@color/text</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">32dp</item>
+        <item name="android:paddingLeft">12dp</item>
+        <item name="android:paddingRight">12dp</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
     <!-- A section heading on a settings screen. -->
     <style name="Heading">
         <item name="android:textSize">13sp</item>
