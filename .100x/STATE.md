@@ -7,8 +7,8 @@ screenshots assume a web app it can start and photograph, which a native Android
 of that is used here. The harness fails if this file is older than the last commit that changed the
 app, or if it loses its Stage, its Next step or its risks.
 
-Stage: the ChatGPT-style redesign is complete in code on feature/ui-chatgpt at 1.44.7 (code 74), head
-0a01a8e, published as prerelease v1.44.7-jump. Nothing has been rendered: there is no device and no
+Stage: the ChatGPT-style redesign is complete in code on feature/ui-chatgpt at 1.44.8 (code 75), head
+1cea7f6, prerelease v1.44.8-drawer. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
 Next step: run the visual accessibility sweep on a screen, at font scale 2.0, 320 dp wide, in
