@@ -938,7 +938,7 @@ public class MainActivity extends Activity {
         jumpLatest = new TextView(this);
         jumpLatest.setText("Jump to latest");
         jumpLatest.setTextSize(13f);
-        jumpLatest.setTextColor(getColor(R.color.on_accent));
+        jumpLatest.setTextColor(getColor(R.color.text));
         jumpLatest.setBackgroundResource(R.drawable.bg_chip);
         int p = dp(10);
         jumpLatest.setPadding(p, p, p, p);
