@@ -92,13 +92,20 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
     }
 
     private OrbView orb;
+    private LevelBars bars;
     private TextView orbCaption;
     private final Runnable orbTick = new Runnable() {
         @Override
         public void run() {
             SessionMachine.Snapshot snap = SessionMachine.current();
             String state = snap == null || snap.state == null ? "ERROR" : snap.state.name();
-            if (orb != null) orb.setLook(Orb.look(state));
+            if (orb != null) {
+                orb.setLook(Orb.look(state));
+                float mic = Live.micLevel;
+                float out = Live.outLevel;
+                orb.setLevel(out > 0.01f ? out : mic);
+            }
+            if (bars != null) bars.setLevel(Live.outLevel > 0.01f ? Live.outLevel : Live.micLevel);
             if (orbCaption != null) orbCaption.setText(VoiceText.caption(state));
             if (pause != null) pause.setText(VoiceText.pauseLabel(state));
             tick.postDelayed(this, 100);
@@ -117,6 +124,8 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         LinearLayout.LayoutParams op = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(240));
         orb.setLayoutParams(op);
+        orb.setContentDescription("Orb. Tap to interrupt");
+        orb.setOnClickListener(v -> Live.interrupt());
         root.addView(orb);
         orbCaption = new TextView(this);
         orbCaption.setTextSize(13f);
@@ -212,11 +221,30 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
             SessionMachine.apply(SessionMachine.Event.END);
             finish();
         });
-        buttons.addView(pause);
+        // Try again and Copy details belong to an error, not to the bottom row.
         buttons.addView(retry);
         buttons.addView(copy);
-        buttons.addView(end);
         root.addView(buttons);
+
+        // The bottom row, as the reference has it: pause on the left, the level in the middle, the red
+        // close on the right. Each is a 56 dp target, and the close keeps the End call behaviour.
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setPadding(0, dp(12), 0, 0);
+        LinearLayout.LayoutParams pauseLp = new LinearLayout.LayoutParams(dp(56), dp(56));
+        pause.setLayoutParams(pauseLp);
+        pause.setContentDescription("Pause the call");
+        bottom.addView(pause);
+        bars = new LevelBars(this);
+        LinearLayout.LayoutParams barsLp = new LinearLayout.LayoutParams(0, dp(56), 1f);
+        bars.setLayoutParams(barsLp);
+        bottom.addView(bars);
+        end.setLayoutParams(new LinearLayout.LayoutParams(dp(56), dp(56)));
+        end.setText("Close");
+        end.setContentDescription("End the call");
+        bottom.addView(end);
+        root.addView(bottom);
         return root;
     }
 

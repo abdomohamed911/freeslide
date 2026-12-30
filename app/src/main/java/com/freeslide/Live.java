@@ -58,6 +58,11 @@ public final class Live {
     private static volatile boolean ready = false;
 
     private static Ws ws;
+    /** The microphone level, from the buffers this class already reads. Never a second recorder. */
+    public static volatile float micLevel = 0f;
+    /** The playback level, from the chunks this class already writes. */
+    public static volatile float outLevel = 0f;
+
     private static AudioRecord rec;
     private static AudioTrack track;
     private static Thread micThread, playThread, frameThread;
@@ -763,6 +768,7 @@ public final class Live {
                 }
                 if (n <= 0) continue;
                 if (paused) continue;
+                micLevel = VoiceFlow.fromRms(rms16(buf, n), micLevel);
                 byte[] chunk = new byte[n];
                 System.arraycopy(buf, 0, chunk, 0, n);
                 String b64 = Base64.getEncoder().encodeToString(chunk);
@@ -810,6 +816,38 @@ public final class Live {
      * Clearing the queue is not enough: the track holds its own buffer, so without a pause and a flush
      * the last chunk still plays after a barge-in or a Stop.
      */
+    /** RMS of a 16-bit little-endian buffer, 0 to 1. The buffer is one this class already has. */
+    static double rms16(byte[] buf, int len) {
+        if (buf == null || len < 2) return 0;
+        double sum = 0;
+        int n = len / 2;
+        for (int i = 0; i < n; i++) {
+            int lo = buf[2 * i] & 0xFF;
+            int hi = buf[2 * i + 1];
+            int sample = (hi << 8) | lo;
+            double v = sample / 32768.0;
+            sum += v * v;
+        }
+        return Math.sqrt(sum / n);
+    }
+
+    /**
+     * The owner interrupted: the turn that is playing is cut, and the call goes back to listening on the
+     * real event. Nothing is guessed and no timer is involved.
+     */
+    public static void interrupt() {
+        SessionMachine.Snapshot snap = SessionMachine.current();
+        String state = snap == null || snap.state == null ? "" : snap.state.name();
+        if (!VoiceFlow.interruptible(state)) {
+            Journal.line("live: interrupt ignored, the call is " + state);
+            return;
+        }
+        cutAudio("the owner interrupted");
+        outLevel = 0f;
+        Journal.line("live: interrupted by the owner while " + state + ", back to listening");
+        SessionMachine.apply(SessionMachine.Event.SPEECH_STARTED);
+    }
+
     private static void cutAudio(String why) {
         int dropped;
         synchronized (playLock) {
@@ -854,6 +892,7 @@ public final class Live {
                     }
                 }
                 if (chunk == null || track == null) continue;
+                outLevel = VoiceFlow.fromRms(rms16(chunk, chunk.length), outLevel);
                 try {
                     track.write(chunk, 0, chunk.length);
                     // 16-bit mono: two bytes per sample, so the length says how long it will play for.
