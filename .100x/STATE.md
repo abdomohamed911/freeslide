@@ -8,7 +8,8 @@ of that is used here. The harness fails if this file is older than the last comm
 app, or if it loses its Stage, its Next step or its risks.
 
 Stage: the ChatGPT-style redesign is complete in code on feature/ui-chatgpt at 1.44.8 (code 75), head
-1cea7f6, prerelease v1.44.8-drawer. Nothing has been rendered: there is no device and no
+4591817, prerelease v1.44.8-drawer. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
 Next step: run the visual accessibility sweep on a screen, at font scale 2.0, 320 dp wide, in
