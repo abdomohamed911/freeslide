@@ -27,6 +27,7 @@ public final class Action {
     private String result = "";
     private String outcome = "";
     private long verifiedBy = 0;
+    private Failure.Category failure = Failure.Category.NONE;
     private int attempt = 1;
 
     public Action(String id, String taskId, String command, long timeoutMs, long nowMs) {
@@ -99,6 +100,15 @@ public final class Action {
         return result;
     }
 
+    /** Why it failed, in the owner's words, empty when it did not. */
+    public synchronized void setFailure(Failure.Category c) {
+        failure = c == null ? Failure.Category.NONE : c;
+    }
+
+    public synchronized Failure.Category failure() {
+        return failure;
+    }
+
     public synchronized void setOutcome(String o) {
         outcome = o == null ? "" : o;
     }
@@ -158,6 +168,7 @@ public final class Action {
         if (!taskId.isEmpty()) sb.append(" task=").append(taskId);
         sb.append(' ').append(state);
         if (!outcome.isEmpty()) sb.append(' ').append(outcome);
+        if (failure != Failure.Category.NONE) sb.append(" [").append(Failure.word(failure)).append(']');
         if (attempt > 1) sb.append(" attempt ").append(attempt);
         if (verifiedBy > 0) sb.append(" verified by observation #").append(verifiedBy);
         if (!result.isEmpty()) sb.append(": ").append(result);

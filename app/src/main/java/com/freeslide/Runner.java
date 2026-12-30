@@ -440,6 +440,7 @@ public final class Runner implements Runnable {
         if (r != null) r.pauseAsked = true;
         Epoch.bump();
         cancelCursor();
+        Screen.invalidateGestures();
     }
 
     public static void requestResume() {
@@ -464,9 +465,11 @@ public final class Runner implements Runnable {
     public static void stop() {
         Runner r = current;
         if (r != null) r.stop = true;
-        // The plan is over: the cursor stops and anything built before this moment is stale.
+        // The plan is over: the cursor stops, a touch in flight stops counting, and anything built
+        // before this moment is stale.
         Epoch.bump();
         cancelCursor();
+        Screen.invalidateGestures();
         Model.cancel();
         Overlay.cancelAsk();
     }
@@ -493,6 +496,8 @@ public final class Runner implements Runnable {
     public void run() {
         current = this;
         running = true;
+        // A new goal: anything left in flight from the last one may not count.
+        Screen.invalidateGestures();
         Actions.reset();
         // Which task this is, so an approval given for one task cannot be spent on another.
         Actions.taskId = chatId + "|" + goal;

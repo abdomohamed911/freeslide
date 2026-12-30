@@ -591,7 +591,8 @@ public class Screen extends AccessibilityService {
             // the time the model sees it.
             java.util.List<String> list = new java.util.ArrayList<>(labels);
             Observation obs = new Observation(readings.current(), startedAt, rot, w, h, pkg, nodes.size(),
-                    list, Observation.TREE, Observation.fingerprintOf(list), body == null ? "" : body);
+                    list, Observation.TREE, Observation.fingerprintOf(list), body == null ? "" : body,
+                    elements());
             lastObs = obs;
             lastReadWallMs = System.currentTimeMillis();
             // The observation is written down once per reading, so a run can be checked for the id the
@@ -762,6 +763,33 @@ public class Screen extends AccessibilityService {
         return nodes.size();
     }
 
+    /** The elements of the reading in hand, as fields rather than as rendered lines. */
+    private java.util.List<Observation.Element> elements() {
+        java.util.List<Observation.Element> out = new java.util.ArrayList<>();
+        for (int i = 0; i < nodes.size(); i++) {
+            try {
+                AccessibilityNodeInfo n = nodes.get(i);
+                if (n == null) continue;
+                Rect r = box(n);
+                java.util.List<String> acts = new java.util.ArrayList<>();
+                if (isClickable(n)) acts.add("click");
+                if (isLongClickable(n)) acts.add("long_click");
+                if (isScrollable(n)) acts.add("scroll");
+                if (isEditable(n)) acts.add("set_text");
+                if (isFocused(n)) acts.add("focus");
+                out.add(new Observation.Element(i + 1,
+                        isPassword(n) ? "" : String.valueOf(textOf(n) == null ? "" : textOf(n)),
+                        String.valueOf(descOf(n) == null ? "" : descOf(n)),
+                        String.valueOf(classOf(n) == null ? "" : classOf(n)),
+                        isClickable(n), isEditable(n), isFocused(n), isScrollable(n),
+                        r == null ? 0 : r.left, r == null ? 0 : r.top,
+                        r == null ? 0 : r.right, r == null ? 0 : r.bottom, acts));
+            } catch (Throwable ignored) {
+            }
+        }
+        return out;
+    }
+
     /** The middle of an element, for a cursor that has to travel to it. */
     public int[] centerOf(int id) {
         try {
@@ -916,7 +944,27 @@ public class Screen extends AccessibilityService {
 
     // ---------------------------------------------------------------- acting
 
-    private boolean gesture(Path path, long ms) {
+    /** Stop, Pause, a takeover and a new goal all come through here: nothing in flight may count. */
+    public static void invalidateGestures() {
+        Gestures.invalidateAll();
+    }
+
+    private boolean gesture(final Path path, final long ms) {
+        final Gestures g = new Gestures();
+        Gestures.live(g);
+        try {
+            return Gestures.send(new Gestures.Dispatch() {
+                @Override
+                public boolean run(Gestures gg, long m) {
+                    return realGesture(path, m, gg);
+                }
+            }, g, ms);
+        } finally {
+            Gestures.clearLive(g);
+        }
+    }
+
+    private boolean realGesture(Path path, long ms, Gestures g) {
         try {
             // A ring where the touch is going, before it lands, so the owner can see it coming. It is
             // not touchable and never blocks the gesture.
@@ -929,7 +977,11 @@ public class Screen extends AccessibilityService {
             boolean sent = dispatchGesture(gd, new GestureResultCallback() {
                 @Override
                 public void onCompleted(GestureDescription gestureDescription) {
-                    completed.set(true);
+                    // A callback that arrives after the wait is over is a late answer: the record is
+                    // already finished, so this cannot turn a timeout into a success.
+                    if (!g.completed(System.currentTimeMillis()))
+                        Journal.line("gesture: a late completed callback for a gesture that is "
+                                + g.state() + ", so it does not count");
                     latch.countDown();
                 }
 
@@ -937,19 +989,26 @@ public class Screen extends AccessibilityService {
                 public void onCancelled(GestureDescription gestureDescription) {
                     // Cancelled is not completed. It used to count down the same latch and the caller
                     // returned true either way, so a cancelled gesture was reported as a success.
-                    completed.set(false);
+                    if (!g.cancelled(System.currentTimeMillis()))
+                        Journal.line("gesture: a late cancelled callback for a gesture that is "
+                                + g.state() + ", so it does not count");
                     latch.countDown();
                 }
             }, main);
             if (!sent) return false;
+            g.accepted(System.currentTimeMillis());
             boolean answered = latch.await(Math.max(500, ms + 3000), TimeUnit.MILLISECONDS);
             if (!answered) {
+                g.timedOut(System.currentTimeMillis());
                 Journal.line("gesture: no answer from the phone within " + (ms + 3000)
                         + " ms, so it is treated as failed");
                 return false;
             }
-            if (!completed.get()) Journal.line("gesture: the phone cancelled it, so it is a failure");
-            return completed.get();
+            if (g.state() == Gestures.State.CANCELLED)
+                Journal.line("gesture: the phone cancelled it, so it is a failure");
+            if (g.state() == Gestures.State.INVALIDATED)
+                Journal.line("gesture: Stop, Pause or a takeover came in while it ran, so it does not count");
+            return g.verified();
         } catch (Throwable t) {
             return false;
         }

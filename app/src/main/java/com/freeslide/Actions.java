@@ -285,6 +285,7 @@ public final class Actions {
             final String askedTask = taskId;
             final String askedFingerprint = svc.currentFingerprint();
             final long askedAtMs = System.currentTimeMillis();
+            final long askedObservation = promptReading;
             a.move(Action.State.WAITING_APPROVAL, System.currentTimeMillis());
             boolean ok = Overlay.confirm(svc, reason);
             SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
@@ -301,7 +302,7 @@ public final class Actions {
             // if it moved, or the task changed, while the question was up, the answer no longer applies.
             svc.observe();
             if (!Approval.valid(askedFingerprint, svc.currentFingerprint(), askedTask, taskId,
-                    askedAtMs, System.currentTimeMillis(), Approval.MAX_AGE_MS)) {
+                    askedObservation, svc.reading(), askedAtMs, System.currentTimeMillis(), Approval.MAX_AGE_MS)) {
                 String r = "denied: the approval expired, because the screen or the task changed while the "
                         + "question was open, so nothing ran. Ask again on the current screen";
                 Journal.line("safety: " + reason + " approved, then refused: the screen or the task changed "
@@ -473,6 +474,7 @@ public final class Actions {
         a.setResult(result);
         a.setOutcome(outcome);
         a.move(state, System.currentTimeMillis());
+        a.setFailure(Failure.of(result));
         Journal.line("action " + a.line());
         lastAtMs = System.currentTimeMillis();
         lastEventCount = Screen.eventCount();

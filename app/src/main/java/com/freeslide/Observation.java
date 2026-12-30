@@ -27,6 +27,59 @@ public final class Observation {
 
     /** The numbered element lines this reading produced, in the order the model was given them. */
     public final List<String> list;
+    /** The same elements as fields, so a target can be checked against the reading it came from. */
+    public final List<Element> elementList;
+
+    /** One element of a reading, with what a resolver needs and nothing about what is in a password field. */
+    public static final class Element {
+        public final int id;
+        public final String text;
+        public final String description;
+        public final String className;
+        public final boolean clickable;
+        public final boolean editable;
+        public final boolean focused;
+        public final boolean scrollable;
+        public final int left, top, right, bottom;
+        /** The actions the node offers, by name: click, long_click, scroll, set_text, focus. */
+        public final List<String> actions;
+
+        public Element(int id, String text, String description, String className, boolean clickable,
+                       boolean editable, boolean focused, boolean scrollable,
+                       int left, int top, int right, int bottom, List<String> actions) {
+            this.id = id;
+            this.text = text == null ? "" : text;
+            this.description = description == null ? "" : description;
+            this.className = className == null ? "" : className;
+            this.clickable = clickable;
+            this.editable = editable;
+            this.focused = focused;
+            this.scrollable = scrollable;
+            this.left = left;
+            this.top = top;
+            this.right = right;
+            this.bottom = bottom;
+            this.actions = actions == null ? new ArrayList<>() : new ArrayList<>(actions);
+        }
+
+        /** The words on this element, for matching. */
+        public String label() {
+            if (!text.isEmpty()) return text;
+            return description;
+        }
+
+        public int width() {
+            return right - left;
+        }
+
+        public int height() {
+            return bottom - top;
+        }
+
+        public boolean has(String action) {
+            return actions.contains(action);
+        }
+    }
     /** Where the reading came from: {@link #TREE} or {@link #PICTURE}. */
     public final String source;
     /** A fingerprint of {@link #list}, so a command can be checked against the list it came from. */
@@ -46,6 +99,13 @@ public final class Observation {
     public Observation(long id, long capturedAtMs, int rotationDegrees, int width, int height,
                        String foregroundPackage, int elements, List<String> list, String source,
                        String fingerprint, String body) {
+        this(id, capturedAtMs, rotationDegrees, width, height, foregroundPackage, elements, list, source,
+                fingerprint, body, null);
+    }
+
+    public Observation(long id, long capturedAtMs, int rotationDegrees, int width, int height,
+                       String foregroundPackage, int elements, List<String> list, String source,
+                       String fingerprint, String body, List<Element> elementList) {
         this.id = id;
         this.capturedAtMs = capturedAtMs;
         this.rotationDegrees = rotationDegrees;
@@ -57,6 +117,7 @@ public final class Observation {
         this.source = source == null || source.isEmpty() ? TREE : source;
         this.fingerprint = fingerprint == null ? "" : fingerprint;
         this.body = body == null ? "" : body;
+        this.elementList = elementList == null ? new ArrayList<>() : new ArrayList<>(elementList);
     }
 
     /** The one line the model reads before the element list. */

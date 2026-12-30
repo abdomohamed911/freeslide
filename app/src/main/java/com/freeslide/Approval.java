@@ -18,6 +18,17 @@ public final class Approval {
 
     public static boolean valid(String stampedScreen, String nowScreen, String stampedTask, String nowTask,
                                 long stampedAtMs, long nowMs, long maxAgeMs) {
+        return valid(stampedScreen, nowScreen, stampedTask, nowTask, 0, 0, stampedAtMs, nowMs, maxAgeMs);
+    }
+
+    /**
+     * The same rule with the observation it was asked on. An approval belongs to the exact reading the
+     * question was shown for: a newer reading is a different screen even when its fingerprint matches.
+     */
+    public static boolean valid(String stampedScreen, String nowScreen, String stampedTask, String nowTask,
+                                long stampedObservation, long nowObservation,
+                                long stampedAtMs, long nowMs, long maxAgeMs) {
+        if (stampedObservation > 0 && stampedObservation != nowObservation) return false;
         String s = stampedScreen == null ? "" : stampedScreen.trim();
         if (s.isEmpty()) return false;
         String now = nowScreen == null ? "" : nowScreen.trim();
