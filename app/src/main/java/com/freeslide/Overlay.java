@@ -217,10 +217,12 @@ public final class Overlay {
         LinearLayout btns = new LinearLayout(ctx);
         btns.setOrientation(LinearLayout.HORIZONTAL);
         Button yes = new Button(ctx);
-        yes.setText("Allow");
+        yes.setText("Allow once");
+        yes.setContentDescription("Allow this action once");
         yes.setTextSize(12f);
         Button no = new Button(ctx);
         no.setText("Deny");
+        no.setContentDescription("Deny this action");
         no.setTextSize(12f);
         btns.addView(yes, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));

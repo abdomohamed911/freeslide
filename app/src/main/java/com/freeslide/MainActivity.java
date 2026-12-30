@@ -38,7 +38,7 @@ public class MainActivity extends Activity {
     private EditText goal;
     private Button send, stop, mic, setupBtn, live;
     private TextView chip, setupWarn, chatTitle;
-    private LinearLayout setupCard, chatList, drawerChats;
+    private LinearLayout setupCard, chatList, drawerChats, taskCard;
     private android.widget.ScrollView chatScroll;
     private View drawer, scrim;
     private String chatLines = "";
@@ -81,6 +81,18 @@ public class MainActivity extends Activity {
         chatTitle.setOnClickListener(v -> showModelSheet());
         setupWarn = findViewById(R.id.setupWarn);
         setupCard = findViewById(R.id.setupCard);
+        // The task card lives just above the setup card, in the same column as the input.
+        taskCard = new LinearLayout(this);
+        taskCard.setOrientation(LinearLayout.VERTICAL);
+        taskCard.setBackgroundResource(R.drawable.bg_card);
+        int tp = dp(12);
+        taskCard.setPadding(tp, tp, tp, tp);
+        taskCard.setVisibility(View.GONE);
+        if (setupCard != null && setupCard.getParent() instanceof LinearLayout) {
+            LinearLayout parent = (LinearLayout) setupCard.getParent();
+            int at = parent.indexOfChild(setupCard);
+            parent.addView(taskCard, at);
+        }
 
         drawer.post(() -> {
             int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.84f);
@@ -743,6 +755,90 @@ public class MainActivity extends Activity {
         send.setVisibility(typed ? View.VISIBLE : View.GONE);
         mic.setVisibility(typed ? View.GONE : View.VISIBLE);
         live.setVisibility(typed ? View.GONE : View.VISIBLE);
+    }
+
+    /**
+     * The card: what was asked, the real state and app, and the steps the engine really took, each with
+     * the mark its own words give it. Pause, Resume and Stop are the engine's own calls; Redirect is the
+     * input box, so it is not a button here.
+     */
+    private void renderTaskCard() {
+        if (taskCard == null) return;
+        Journal.State s = Journal.state;
+        boolean active = s == Journal.State.RUNNING || s == Journal.State.WAITING || s == Journal.State.PAUSED;
+        Task t = Runner.task;
+        boolean show = active || (t != null && t.state() != Task.State.RUNNING && !Journal.chat(1).isEmpty());
+        if (!show) {
+            taskCard.setVisibility(View.GONE);
+            return;
+        }
+        taskCard.setVisibility(View.VISIBLE);
+        taskCard.removeAllViews();
+
+        TextView goalLine = new TextView(this);
+        String goalText = t == null || t.goal().isEmpty() ? "This task" : t.goal();
+        goalLine.setText(goalText.length() > 120 ? goalText.substring(0, 120) + "…" : goalText);
+        goalLine.setTextSize(15f);
+        goalLine.setTextColor(getColor(R.color.text));
+        taskCard.addView(goalLine);
+
+        String app = "";
+        try {
+            Screen sc = Screen.I;
+            app = sc == null ? "" : sc.foreground();
+        } catch (Throwable ignored) {
+        }
+        TextView stateLine = new TextView(this);
+        stateLine.setText(TaskCard.stateLine(s == null ? "" : s.name(), app)
+                + (TaskCard.showDone(t) ? " · done: " + t.evidence() : ""));
+        stateLine.setTextSize(12f);
+        stateLine.setTextColor(getColor(R.color.text_dim));
+        stateLine.setPadding(0, dp(4), 0, dp(6));
+        taskCard.addView(stateLine);
+
+        List<String> steps = new ArrayList<>();
+        for (Chats.Msg m : Journal.chat(40)) if ("step".equals(m.who)) steps.add(m.text);
+        for (TaskCard.Row row : TaskCard.rows(steps)) {
+            TextView line = new TextView(this);
+            String text = row.text.length() > 100 ? row.text.substring(0, 100) + "…" : row.text;
+            line.setText(TaskCard.mark(row.verdict) + " · " + text);
+            line.setTextSize(12f);
+            int colour;
+            switch (row.verdict) {
+                case DONE:
+                    colour = R.color.good;
+                    break;
+                case BLOCKED:
+                    colour = R.color.warn;
+                    break;
+                case FAILED:
+                    colour = R.color.danger;
+                    break;
+                default:
+                    colour = R.color.text_dim;
+            }
+            line.setTextColor(getColor(colour));
+            line.setContentDescription(TaskCard.mark(row.verdict) + ": " + text);
+            taskCard.addView(line);
+        }
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+        Button pauseBtn = new Button(this);
+        pauseBtn.setText(s == Journal.State.PAUSED ? "Resume" : "Pause");
+        pauseBtn.setContentDescription(s == Journal.State.PAUSED ? "Resume the task" : "Pause the task");
+        pauseBtn.setOnClickListener(v -> {
+            if (Journal.state == Journal.State.PAUSED) Runner.requestResume();
+            else Runner.requestPause();
+        });
+        Button stopBtn = new Button(this);
+        stopBtn.setText("Stop");
+        stopBtn.setContentDescription("Stop the task");
+        stopBtn.setOnClickListener(v -> SessionService.stop(this));
+        row.addView(pauseBtn);
+        row.addView(stopBtn);
+        taskCard.addView(row);
     }
 
     private void render() {
