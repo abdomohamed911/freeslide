@@ -30,6 +30,7 @@ public final class OnboardingActivity extends Activity {
 
     private int index = 0;
     private TextView title, body, progress;
+    private android.widget.ProgressBar bar;
     private Button back, next, skip;
 
     @Override
@@ -79,6 +80,15 @@ public final class OnboardingActivity extends Activity {
         body.setGravity(Gravity.CENTER);
         root.addView(body);
 
+        bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(SLIDES.length);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(6));
+        bp.topMargin = dp(20);
+        bar.setLayoutParams(bp);
+        bar.setContentDescription("Introduction progress");
+        root.addView(bar);
+
         progress = new TextView(this);
         progress.setTextSize(13f);
         progress.setTextColor(getColor(R.color.text_dim));
@@ -123,6 +133,7 @@ public final class OnboardingActivity extends Activity {
         title.setText(s[0]);
         body.setText(s[1]);
         progress.setText((index + 1) + " of " + SLIDES.length);
+        if (bar != null) bar.setProgress(index + 1);
         back.setEnabled(index > 0);
         next.setText(index == SLIDES.length - 1 ? "Continue" : "Next");
         next.setContentDescription(index == SLIDES.length - 1

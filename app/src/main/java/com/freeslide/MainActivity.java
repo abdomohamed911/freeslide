@@ -131,6 +131,9 @@ public class MainActivity extends Activity {
                         pull.disabled(busyNow);
                         pull.down(atBottom);
                         ring.setVisibility(pull.armed() ? View.VISIBLE : View.GONE);
+                        // The ring is drawn where the finger is, not in a fixed place.
+                        ring.setTranslationX(e.getX() - ring.getWidth() / 2f);
+                        ring.setTranslationY(e.getY() - ring.getHeight());
                         return false;
                     case android.view.MotionEvent.ACTION_MOVE: {
                         float dy = e.getRawY() - downY;

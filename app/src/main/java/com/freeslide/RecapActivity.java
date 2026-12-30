@@ -145,7 +145,25 @@ public final class RecapActivity extends Activity {
                     setResult(RESULT_OK, new android.content.Intent().putExtra("suggestion", s));
                     finish();
                 });
-                cardsRow.addView(c);
+                // The card carries its own button, as the reference's cards do.
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setBackgroundResource(R.drawable.bg_card);
+                int cp2 = dp(14);
+                card.setPadding(cp2, cp2, cp2, cp2);
+                LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                clp.rightMargin = dp(10);
+                card.setLayoutParams(clp);
+                card.addView(c);
+                Button use = button("Start chatting", R.color.accent);
+                use.setContentDescription("Put this goal in the chat");
+                use.setOnClickListener(v -> {
+                    setResult(RESULT_OK, new android.content.Intent().putExtra("suggestion", s));
+                    finish();
+                });
+                card.addView(use);
+                cardsRow.addView(card);
             }
             hs.addView(cardsRow);
             root.addView(hs);

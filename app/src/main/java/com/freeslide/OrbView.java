@@ -120,6 +120,22 @@ public final class OrbView extends View {
         }
     }
 
+    /**
+     * The call has ended: the orb shrinks and fades out, and the callback runs when it has. Under reduced
+     * motion it simply goes.
+     */
+    public void shrinkOut(final Runnable after) {
+        stopAnimators();
+        if (reduced) {
+            setAlpha(0f);
+            if (after != null) after.run();
+            return;
+        }
+        animate().scaleX(0.6f).scaleY(0.6f).alpha(0f).setDuration(Motion.MOVE).withEndAction(() -> {
+            if (after != null) after.run();
+        }).start();
+    }
+
     @Override
     protected void onDetachedFromWindow() {
         stopAnimators();
