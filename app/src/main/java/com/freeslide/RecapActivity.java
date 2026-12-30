@@ -150,6 +150,43 @@ public final class RecapActivity extends Activity {
             root.addView(hs);
         }
 
+        // Sharing: the label changes to Exporting… and a real progress bar follows the real work, which
+        // is building the text, scrubbing it and handing it to the system sheet. Nothing is shared until
+        // the scrub has passed.
+        final android.widget.ProgressBar progress = new android.widget.ProgressBar(this, null,
+                android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(3);
+        progress.setProgress(0);
+        progress.setVisibility(View.GONE);
+        root.addView(progress);
+
+        final Button shareRecap = button("Share recap", R.color.surface_2);
+        shareRecap.setContentDescription("Share the recap counts");
+        final Button shareLog = button("Share log", R.color.surface_2);
+        shareLog.setContentDescription("Share the log with sensitive values removed");
+        final int r = outcomes.size(), d = done, st = stopped, f = failed, dy = days, le = lessons;
+        shareRecap.setOnClickListener(v -> export(shareRecap, progress, () -> {
+            String text = Export.recap(Version.NAME, r, d, st, f, dy, le);
+            Export.check(text, goals);
+            return text;
+        }));
+        shareLog.setOnClickListener(v -> export(shareLog, progress, () -> {
+            java.util.List<String> lines = new java.util.ArrayList<>();
+            for (int i = 0; i < runs.length(); i++) {
+                try {
+                    JSONObject o = runs.getJSONObject(i);
+                    lines.add("run: " + o.optString("outcome", "") + " in " + o.optInt("steps", 0)
+                            + " steps, " + o.optLong("seconds", 0) + "s");
+                } catch (Throwable ignored) {
+                }
+            }
+            String text = Export.log(lines, 40);
+            Export.check(text, goals);
+            return text;
+        }));
+        root.addView(shareRecap);
+        root.addView(shareLog);
+
         Button back = new Button(this);
         back.setText("Back to chat");
         back.setContentDescription("Close the recap");
@@ -159,6 +196,51 @@ public final class RecapActivity extends Activity {
 
         scroll.addView(root);
         return scroll;
+    }
+
+    /** One share: the label changes, the bar follows the real steps, and only a scrubbed text is shared. */
+    private void export(final Button button, final android.widget.ProgressBar progress, final Build build) {
+        final String was = button.getText().toString();
+        button.setEnabled(false);
+        button.setText("Exporting…");
+        progress.setVisibility(View.VISIBLE);
+        progress.setProgress(1);
+        new Thread(() -> {
+            String text = null;
+            String problem = null;
+            try {
+                text = build.text();
+                runOnUiThread(() -> progress.setProgress(2));
+            } catch (Export.NotShareable e) {
+                problem = e.what;
+            } catch (Throwable t) {
+                problem = Crash.firstLine(t);
+            }
+            final String out = text;
+            final String bad = problem;
+            runOnUiThread(() -> {
+                progress.setProgress(3);
+                progress.setVisibility(View.GONE);
+                button.setEnabled(true);
+                button.setText(was);
+                if (out == null) {
+                    android.widget.Toast.makeText(this, "Not shared: " + bad,
+                            android.widget.Toast.LENGTH_LONG).show();
+                    Journal.line("export: refused, " + bad);
+                    return;
+                }
+                android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                send.setType("text/plain");
+                send.putExtra(android.content.Intent.EXTRA_TEXT, out);
+                startActivity(android.content.Intent.createChooser(send, "Share"));
+                Journal.line("export: shared " + out.length() + " characters, scrubbed");
+            });
+        }, "recap-export").start();
+    }
+
+    /** What a share builds. */
+    private interface Build {
+        String text() throws Export.NotShareable;
     }
 
     private View cardView(Recap.Card card, int index) {
@@ -204,6 +286,16 @@ public final class RecapActivity extends Activity {
         } catch (Throwable t) {
             return 1f;
         }
+    }
+
+    private Button button(String text, int colorRes) {
+        Button b = new Button(this);
+        b.setText(text);
+        b.setTextSize(15f);
+        b.setTextColor(getColor(R.color.on_accent));
+        b.setBackgroundColor(getColor(colorRes));
+        b.setMinimumHeight(dp(48));
+        return b;
     }
 
     private int dp(int v) {

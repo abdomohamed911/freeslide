@@ -131,6 +131,8 @@ public final class Cursor {
         private final Paint trail = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint ripple = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Paint chip = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.RectF chipBox = new android.graphics.RectF();
         private final Path path = new Path();
         private final PathMeasure measure = new PathMeasure();
         private final Handler main = new Handler(Looper.getMainLooper());
@@ -164,6 +166,7 @@ public final class Cursor {
             ripple.setStrokeWidth(4f);
             text.setStyle(Paint.Style.FILL);
             text.setTextSize(30f);
+            chip.setStyle(Paint.Style.FILL);
         }
 
         void setPath(List<Paths.Pt> points, String what, long travelMs) {
@@ -307,7 +310,16 @@ public final class Cursor {
                 arrow.setAlpha(255);
             }
             if (!label.isEmpty()) {
-                c.drawText(label, pos[0] + 24, pos[1] - 24, text);
+                // A chip behind the words, so the label reads on any screen underneath.
+                float tw = text.measureText(label);
+                float pad = 12f;
+                chipBox.set(pos[0] + 18, pos[1] - 24 - text.getTextSize() - pad,
+                        pos[0] + 18 + tw + pad * 2, pos[1] - 24 + pad);
+                chip.setColor(getContext().getColor(R.color.surface));
+                chip.setAlpha(230);
+                c.drawRoundRect(chipBox, 14f, 14f, chip);
+                chip.setAlpha(255);
+                c.drawText(label, pos[0] + 24 + pad, pos[1] - 24, text);
             }
             if (!note.isEmpty()) {
                 c.drawText(note, pos[0] + 24, pos[1] + 40, text);
