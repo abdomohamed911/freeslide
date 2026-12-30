@@ -140,6 +140,8 @@ public final class Cursor {
         private String label = "";
         private String note = "";
         private int state = PLANNED;
+        private long stateAt = System.currentTimeMillis();
+        private String command = "";
         private long ms = 220;
         private float at = 1f;
         private boolean running = false;
@@ -190,7 +192,13 @@ public final class Cursor {
 
         void setState(int s) {
             state = s;
+            stateAt = System.currentTimeMillis();
             invalidate();
+        }
+
+        /** Which command this is, so a hold can be told from a tap. */
+        void command(String cmd) {
+            command = cmd == null ? "" : cmd;
         }
 
         void note(String why) {
@@ -258,8 +266,45 @@ public final class Cursor {
             c.drawPath(a, arrow);
             c.restore();
 
-            if (state == VERIFIED) {
-                c.drawCircle(pos[0], pos[1], 40f, ripple);
+            // The mark: the same point the gesture used, and the shape the state names. One at a time.
+            String name;
+            switch (state) {
+                case VERIFIED:
+                    name = "VERIFIED";
+                    break;
+                case FAILED:
+                    name = "FAILED";
+                    break;
+                case CANCELLED:
+                    name = "CANCELLED";
+                    break;
+                case EXECUTING:
+                    name = "EXECUTING";
+                    break;
+                default:
+                    name = "PLANNED";
+            }
+            Marks.Kind mark = Marks.forState(name, Marks.isLongPress(command));
+            long age = System.currentTimeMillis() - stateAt;
+            int alpha = (int) (255 * Marks.alpha(age));
+            if (mark != Marks.Kind.NONE && alpha > 0) {
+                float open = Marks.openness(age);
+                ripple.setAlpha(alpha);
+                arrow.setAlpha(alpha);
+                float r = 18f + 22f * open;
+                if (mark == Marks.Kind.RIPPLE) {
+                    c.drawCircle(pos[0], pos[1], r, ripple);
+                } else if (mark == Marks.Kind.RING) {
+                    c.drawCircle(pos[0], pos[1], 30f, ripple);
+                } else if (mark == Marks.Kind.CHECK) {
+                    c.drawLine(pos[0] - 16, pos[1], pos[0] - 4, pos[1] + 12, trail);
+                    c.drawLine(pos[0] - 4, pos[1] + 12, pos[0] + 18, pos[1] - 14, trail);
+                } else if (mark == Marks.Kind.CROSS) {
+                    c.drawLine(pos[0] - 14, pos[1] - 14, pos[0] + 14, pos[1] + 14, trail);
+                    c.drawLine(pos[0] + 14, pos[1] - 14, pos[0] - 14, pos[1] + 14, trail);
+                }
+                ripple.setAlpha(255);
+                arrow.setAlpha(255);
             }
             if (!label.isEmpty()) {
                 c.drawText(label, pos[0] + 24, pos[1] - 24, text);
