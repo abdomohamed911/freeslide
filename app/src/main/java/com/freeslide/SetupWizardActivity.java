@@ -73,11 +73,11 @@ public final class SetupWizardActivity extends Activity {
         LinearLayout.LayoutParams grow = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         root.addView(new View(this), grow);
 
-        action = button("Test it now", "#2563EB");
+        action = button("Test it now", R.color.accent);
         action.setOnClickListener(v -> act());
         root.addView(action);
 
-        next = button("Next", "#1F2937");
+        next = button("Next", R.color.surface_2);
         next.setOnClickListener(v -> {
             if (page < PAGE_NOTIFICATIONS) {
                 page++;
@@ -88,7 +88,7 @@ public final class SetupWizardActivity extends Activity {
         });
         root.addView(next);
 
-        skip = button("Skip", "#111827");
+        skip = button("Skip", R.color.surface);
         skip.setOnClickListener(v -> {
             if (page < PAGE_NOTIFICATIONS) {
                 page++;
@@ -101,12 +101,12 @@ public final class SetupWizardActivity extends Activity {
         return root;
     }
 
-    private Button button(String text, String color) {
+    private Button button(String text, int colorRes) {
         Button b = new Button(this);
         b.setText(text);
         b.setTextSize(15f);
         b.setTextColor(Color.WHITE);
-        b.setBackgroundColor(Color.parseColor(color));
+        b.setBackgroundColor(getColor(colorRes));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.setMargins(0, dp(4), 0, dp(4));

@@ -153,7 +153,7 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         buttons.setPadding(0, dp(12), 0, 0);
-        pause = button("Pause", "#374151");
+        pause = button("Pause", R.color.surface_2);
         pause.setOnClickListener(v -> {
             SessionMachine.State s = SessionMachine.current().state;
             if (s == SessionMachine.State.PAUSED) {
@@ -164,9 +164,9 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
                 SessionMachine.apply(SessionMachine.Event.PAUSE);
             }
         });
-        retry = button("Try again", "#2563EB");
+        retry = button("Try again", R.color.accent);
         retry.setOnClickListener(v -> startSession());
-        copy = button("Copy details", "#374151");
+        copy = button("Copy details", R.color.surface_2);
         copy.setOnClickListener(v -> {
             SessionMachine.Snapshot s = SessionMachine.current();
             String text = Errors.report(this, s);
@@ -178,7 +178,7 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
                 Toast.makeText(this, "Could not copy.", Toast.LENGTH_SHORT).show();
             }
         });
-        end = button("End call", "#DC2626");
+        end = button("End call", R.color.danger);
         end.setOnClickListener(v -> {
             Live.stop();
             SessionMachine.apply(SessionMachine.Event.END);
@@ -192,12 +192,12 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         return root;
     }
 
-    private Button button(String text, String color) {
+    private Button button(String text, int colorRes) {
         Button b = new Button(this);
         b.setText(text);
         b.setTextSize(13f);
         b.setTextColor(Color.WHITE);
-        b.setBackgroundColor(Color.parseColor(color));
+        b.setBackgroundColor(getColor(colorRes));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.setMargins(dp(3), 0, dp(3), 0);
         b.setLayoutParams(lp);

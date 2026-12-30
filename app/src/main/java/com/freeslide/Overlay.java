@@ -61,6 +61,18 @@ public final class Overlay {
         return Color.parseColor(hex);
     }
 
+    /** The context the overlay was built with, so its colours come from the theme's resources. */
+    private static volatile Context appCtx;
+
+    private static int res(int colorRes) {
+        Context c = appCtx;
+        return c == null ? Color.WHITE : c.getColor(colorRes);
+    }
+
+    private static int withAlpha(int colour, int alpha) {
+        return (colour & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+    }
+
     private static long lastFailAt = 0;
     private static boolean failLogged = false;
 
@@ -70,6 +82,7 @@ public final class Overlay {
         // TYPE_ACCESSIBILITY_OVERLAY can only be added by the accessibility service itself. Adding it
         // from the task service threw BadTokenException on every journal line.
         final Context ctx = Screen.I != null ? Screen.I : given;
+        appCtx = ctx;
         wm = (android.view.WindowManager) ctx.getSystemService(Context.WINDOW_SERVICE);
         if (wm == null) return false;
         if (lastFailAt > 0 && System.currentTimeMillis() - lastFailAt < 15000) return false;
@@ -105,8 +118,8 @@ public final class Overlay {
         box.setPadding(28, 20, 28, 20);
         GradientDrawable bg = new GradientDrawable();
         bg.setCornerRadius(34f);
-        bg.setColor(color("#F20B0D10"));
-        bg.setStroke(2, color("#3A7DD3FC"));
+        bg.setColor(withAlpha(res(R.color.surface), 0xF2));
+        bg.setStroke(2, withAlpha(res(R.color.accent), 0x3A));
         box.setBackground(bg);
 
         LinearLayout row = new LinearLayout(ctx);
@@ -115,7 +128,7 @@ public final class Overlay {
 
         TextView brand = new TextView(ctx);
         brand.setText("Freeslide");
-        brand.setTextColor(color("#7DD3FC"));
+        brand.setTextColor(res(R.color.accent));
         brand.setTextSize(12f);
         brand.setPadding(0, 0, 18, 0);
 
@@ -130,7 +143,7 @@ public final class Overlay {
         Button pause = new Button(ctx);
         pause.setText("PAUSE");
         pause.setTextSize(10f);
-        pause.setTextColor(color("#FBBF24"));
+        pause.setTextColor(res(R.color.warn));
         pause.setBackgroundColor(Color.TRANSPARENT);
         pause.setOnClickListener(v -> {
             if (Runner.paused()) {
@@ -147,7 +160,7 @@ public final class Overlay {
         Button stop = new Button(ctx);
         stop.setText("STOP");
         stop.setTextSize(10f);
-        stop.setTextColor(color("#F87171"));
+        stop.setTextColor(res(R.color.danger));
         stop.setBackgroundColor(Color.TRANSPARENT);
         stop.setOnClickListener(v -> SessionService.stopFromOverlay(ctx));
 
@@ -156,7 +169,7 @@ public final class Overlay {
         Button close = new Button(ctx);
         close.setText("\u00d7");
         close.setTextSize(13f);
-        close.setTextColor(color("#8A94A0"));
+        close.setTextColor(res(R.color.text_dim));
         close.setBackgroundColor(Color.TRANSPARENT);
         close.setPadding(6, 0, 6, 0);
         close.setOnClickListener(v -> {
@@ -175,7 +188,7 @@ public final class Overlay {
         Button fold = new Button(ctx);
         fold.setText("\u25cf");
         fold.setTextSize(11f);
-        fold.setTextColor(color("#8A94A0"));
+        fold.setTextColor(res(R.color.text_dim));
         fold.setBackgroundColor(Color.TRANSPARENT);
         fold.setPadding(6, 0, 6, 0);
         fold.setOnClickListener(v -> {
@@ -188,7 +201,7 @@ public final class Overlay {
         row.addView(fold, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         TextView tk = new TextView(ctx);
-        tk.setTextColor(color("#8A94A0"));
+        tk.setTextColor(res(R.color.text_dim));
         tk.setTextSize(11f);
         tk.setSingleLine(true);
         tk.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -200,7 +213,7 @@ public final class Overlay {
         ask.setPadding(0, 14, 0, 0);
 
         TextView at = new TextView(ctx);
-        at.setTextColor(color("#FBBF24"));
+        at.setTextColor(res(R.color.warn));
         at.setTextSize(13f);
         at.setMaxWidth(dp(ctx, 240));
 
@@ -331,7 +344,7 @@ public final class Overlay {
             Button dot = new Button(ctx);
             dot.setText("\u25cf");
             dot.setTextSize(12f);
-            dot.setTextColor(color("#F97316"));
+            dot.setTextColor(res(R.color.warn));
             dot.setBackgroundColor(Color.TRANSPARENT);
             dot.setOnClickListener(v -> {
                 Prefs.setClean(false);
