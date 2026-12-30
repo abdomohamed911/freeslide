@@ -1,0 +1,20 @@
+<resources>
+    <!-- Dark theme tokens, used when the system is in dark mode. -->
+    <color name="bg">#000000</color>
+    <color name="surface">#171717</color>
+    <color name="surface_2">#242424</color>
+    <color name="text">#F5F5F5</color>
+    <color name="text_dim">#9B9B9B</color>
+    <color name="line">#2E2E2E</color>
+    <color name="accent">#4DA3FF</color>
+    <color name="danger">#FF5449</color>
+    <color name="good">#4ADE80</color>
+    <color name="warn">#FBBF24</color>
+
+    <color name="card">@color/surface</color>
+    <color name="card2">@color/surface_2</color>
+    <color name="dim">@color/text_dim</color>
+    <color name="bad">@color/danger</color>
+    <color name="accent_dim">#12303D</color>
+    <color name="ic_launcher_background">@color/bg</color>
+</resources>

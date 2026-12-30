@@ -1,0 +1,28 @@
+<resources>
+    <!-- Spacing: 4, 8, 12, 16, 24, 32 dp. -->
+    <dimen name="space_1">4dp</dimen>
+    <dimen name="space_2">8dp</dimen>
+    <dimen name="space_3">12dp</dimen>
+    <dimen name="space_4">16dp</dimen>
+    <dimen name="space_5">24dp</dimen>
+    <dimen name="space_6">32dp</dimen>
+
+    <!-- Corners: 12, 20, 28 dp. -->
+    <dimen name="radius_1">12dp</dimen>
+    <dimen name="radius_2">20dp</dimen>
+    <dimen name="radius_3">28dp</dimen>
+
+    <!-- Every control is at least this big. -->
+    <dimen name="touch_target">48dp</dimen>
+
+    <!-- Text: 13, 15, 17, 22, 28 sp. -->
+    <dimen name="text_s">13sp</dimen>
+    <dimen name="text_m">15sp</dimen>
+    <dimen name="text_l">17sp</dimen>
+    <dimen name="text_xl">22sp</dimen>
+    <dimen name="text_xxl">28sp</dimen>
+
+    <dimen name="top_bar">56dp</dimen>
+    <dimen name="drawer_width">84%</dimen>
+    <dimen name="orb">72dp</dimen>
+</resources>

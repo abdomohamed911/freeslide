@@ -42,32 +42,32 @@ public final class SetupWizardActivity extends Activity {
     private View build() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0B0F14"));
+        root.setBackgroundColor(getColor(R.color.bg));
         int pad = dp(22);
         root.setPadding(pad, dp(40), pad, pad);
 
         TextView count = new TextView(this);
         count.setTextSize(12f);
-        count.setTextColor(Color.parseColor("#8A94A0"));
+        count.setTextColor(getColor(R.color.text_dim));
         count.setText("SETUP");
         root.addView(count);
 
         title = new TextView(this);
         title.setTextSize(24f);
-        title.setTextColor(Color.parseColor("#F9FAFB"));
+        title.setTextColor(getColor(R.color.text));
         title.setPadding(0, dp(10), 0, dp(10));
         root.addView(title);
 
         why = new TextView(this);
         why.setTextSize(15f);
-        why.setTextColor(Color.parseColor("#9CA3AF"));
+        why.setTextColor(getColor(R.color.text_dim));
         why.setLineSpacing(dp(4), 1f);
         root.addView(why);
 
         result = new TextView(this);
         result.setTextSize(15f);
         result.setPadding(0, dp(18), 0, dp(18));
-        result.setTextColor(Color.parseColor("#E5E7EB"));
+        result.setTextColor(getColor(R.color.text));
         root.addView(result);
 
         LinearLayout.LayoutParams grow = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
@@ -223,7 +223,7 @@ public final class SetupWizardActivity extends Activity {
     }
 
     private void pass(String text) {
-        result.setTextColor(Color.parseColor("#34D399"));
+        result.setTextColor(getColor(R.color.good));
         result.setText(text);
     }
 

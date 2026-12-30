@@ -207,15 +207,15 @@ public final class Cursor {
         private int colour() {
             switch (state) {
                 case EXECUTING:
-                    return Color.parseColor("#7DD3FC");
+                    return getContext().getColor(R.color.accent);
                 case VERIFIED:
-                    return Color.parseColor("#34D399");
+                    return getContext().getColor(R.color.good);
                 case FAILED:
-                    return Color.parseColor("#F87171");
+                    return getContext().getColor(R.color.danger);
                 case CANCELLED:
-                    return Color.parseColor("#9CA3AF");
+                    return getContext().getColor(R.color.text_dim);
                 default:
-                    return Color.parseColor("#FBBF24");
+                    return getContext().getColor(R.color.warn);
             }
         }
 

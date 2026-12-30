@@ -93,7 +93,7 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
     private View build() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.parseColor("#0B0F14"));
+        root.setBackgroundColor(getColor(R.color.bg));
         int pad = dp(18);
         root.setPadding(pad, dp(28), pad, pad);
 
@@ -103,10 +103,10 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         chip = new TextView(this);
         chip.setTextSize(15f);
         chip.setTypeface(Typeface.DEFAULT_BOLD);
-        chip.setTextColor(Color.parseColor("#E5E7EB"));
+        chip.setTextColor(getColor(R.color.text));
         timer = new TextView(this);
         timer.setTextSize(13f);
-        timer.setTextColor(Color.parseColor("#8A94A0"));
+        timer.setTextColor(getColor(R.color.text_dim));
         timer.setGravity(Gravity.END);
         LinearLayout.LayoutParams grow = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         top.addView(chip, grow);
@@ -115,7 +115,7 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
 
         line = new TextView(this);
         line.setTextSize(14f);
-        line.setTextColor(Color.parseColor("#9CA3AF"));
+        line.setTextColor(getColor(R.color.text_dim));
         line.setPadding(0, dp(8), 0, dp(10));
         root.addView(line);
 
@@ -123,7 +123,7 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         sc.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         transcript = new TextView(this);
         transcript.setTextSize(14f);
-        transcript.setTextColor(Color.parseColor("#D1D5DB"));
+        transcript.setTextColor(getColor(R.color.text));
         transcript.setLineSpacing(dp(3), 1f);
         sc.addView(transcript);
         root.addView(sc);
@@ -131,20 +131,20 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         errorBox = new LinearLayout(this);
         errorBox.setOrientation(LinearLayout.VERTICAL);
         errorBox.setVisibility(View.GONE);
-        errorBox.setBackgroundColor(Color.parseColor("#1F1416"));
+        errorBox.setBackgroundColor(getColor(R.color.surface_2));
         int ep = dp(12);
         errorBox.setPadding(ep, ep, ep, ep);
         codeView = new TextView(this);
         codeView.setTextSize(13f);
         codeView.setTypeface(Typeface.DEFAULT_BOLD);
-        codeView.setTextColor(Color.parseColor("#F87171"));
+        codeView.setTextColor(getColor(R.color.danger));
         causeView = new TextView(this);
         causeView.setTextSize(14f);
-        causeView.setTextColor(Color.parseColor("#E5E7EB"));
+        causeView.setTextColor(getColor(R.color.text));
         causeView.setPadding(0, dp(4), 0, dp(4));
         fixView = new TextView(this);
         fixView.setTextSize(14f);
-        fixView.setTextColor(Color.parseColor("#FBBF24"));
+        fixView.setTextColor(getColor(R.color.warn));
         errorBox.addView(codeView);
         errorBox.addView(causeView);
         errorBox.addView(fixView);
@@ -307,12 +307,12 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
 
     private int color(SessionMachine.State s) {
         switch (s) {
-            case LISTENING: return Color.parseColor("#34D399");
-            case WORKING: return Color.parseColor("#60A5FA");
-            case WAITING_APPROVAL: return Color.parseColor("#FBBF24");
-            case ERROR: return Color.parseColor("#F87171");
-            case CONNECTING: return Color.parseColor("#93C5FD");
-            default: return Color.parseColor("#E5E7EB");
+            case LISTENING: return getColor(R.color.good);
+            case WORKING: return getColor(R.color.accent);
+            case WAITING_APPROVAL: return getColor(R.color.warn);
+            case ERROR: return getColor(R.color.danger);
+            case CONNECTING: return getColor(R.color.accent);
+            default: return getColor(R.color.text);
         }
     }
 

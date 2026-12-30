@@ -1,0 +1,7 @@
+<resources>
+    <!-- Motion. Durations in milliseconds; the curves are in styles.xml. -->
+    <integer name="motion_press">100</integer>
+    <integer name="motion_fade">180</integer>
+    <integer name="motion_move">260</integer>
+    <integer name="motion_sheet">320</integer>
+</resources>
