@@ -28,6 +28,7 @@ public final class SpeedSlider extends View {
     private SpeedSnap snap;
     private OnStop listener;
     private float stretch = 0f;
+    private float downY = 0f;
 
     public SpeedSlider(Context c, SpeedSnap snap, OnStop listener) {
         super(c);
@@ -65,11 +66,15 @@ public final class SpeedSlider extends View {
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 snap.startDrag();
-                stretch = 6f;
+                downY = e.getY();
+                stretch = 0f;
                 position(e.getY(), top, bottom);
                 invalidate();
                 return true;
             case MotionEvent.ACTION_MOVE:
+                // The thumb stretches with how far the finger has travelled, up to a third of its size.
+                float travelled = Math.abs(e.getY() - downY);
+                stretch = Math.min(14f, travelled / 8f);
                 position(e.getY(), top, bottom);
                 invalidate();
                 return true;

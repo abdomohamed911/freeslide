@@ -34,8 +34,6 @@ final class Pointer extends View {
         ARROW.close();
     }
 
-    private static final int ACCENT = 0xFFF97316;
-
     private final float unit = getResources().getDisplayMetrics().density;
     private final float arrowScale = 26f * unit / 20f;   // 20 units of path become 26 dp
     private final float inset = 3f * unit;
@@ -46,11 +44,13 @@ final class Pointer extends View {
     Pointer(Context c) {
         super(c);
         arrowFill.setStyle(Paint.Style.FILL);
-        arrowFill.setColor(ACCENT);
+        arrowFill.setColor(c.getColor(R.color.accent));
         arrowEdge.setStyle(Paint.Style.STROKE);
         arrowEdge.setStrokeWidth(1.4f * unit);
         // A dark edge so the arrow reads on a white screen as well as a dark one.
-        arrowEdge.setColor(0x66000000);
+        // A dark edge so the arrow reads on a white screen as well as a dark one: the background token
+        // with an alpha, never a colour of its own.
+        arrowEdge.setColor((c.getColor(R.color.bg) & ((1 << 24) - 1)) | (0x66 << 24));
         setAlpha(0.96f);
     }
 

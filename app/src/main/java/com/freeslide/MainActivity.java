@@ -1043,7 +1043,40 @@ public class MainActivity extends Activity {
         caption.setTextColor(getColor(R.color.text_dim));
         box.addView(caption);
 
-        new AlertDialog.Builder(this).setView(box).setPositiveButton("Done", null).show();
+        // A real bottom sheet: it rises from the bottom edge, takes the focus, and stays above the
+        // keyboard because the window resizes with it.
+        final android.app.Dialog sheet = new android.app.Dialog(this);
+        android.widget.ScrollView scroller = new android.widget.ScrollView(this);
+        scroller.addView(box);
+        sheet.setContentView(scroller);
+        android.view.Window w = sheet.getWindow();
+        if (w != null) {
+            w.setBackgroundDrawableResource(android.R.color.transparent);
+            w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(Gravity.BOTTOM);
+            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            w.setWindowAnimations(android.R.style.Animation_Dialog);
+        }
+        sheet.show();
+        if (w != null) {
+            w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    (int) (getResources().getDisplayMetrics().heightPixels * 0.7f));
+            if (!Motion.reduced(animatorScaleOf(this))) {
+                box.setTranslationY(dp(48));
+                box.animate().translationY(0f).setDuration(Motion.SHEET).start();
+            }
+        }
+    }
+
+    /** The phone's animator scale, for the screens that animate themselves. */
+    static float animatorScaleOf(android.content.Context c) {
+        try {
+            return android.provider.Settings.Global.getFloat(c.getContentResolver(),
+                    android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f);
+        } catch (Throwable t) {
+            return 1f;
+        }
     }
 
     /** What a message offers: copy it, or open it where its text can be selected. */

@@ -510,6 +510,15 @@ else
   echo "  FAIL  these call states have no orb look:$MISSING"
   FAILED=1
 fi
+# This app's own screen is never observed, and its picture is never sent: both are checked in the code.
+if grep -q 'Front.own' app/src/main/java/com/freeslide/Screen.java \
+   && grep -q 'maySendScreen' app/src/main/java/com/freeslide/Screen.java \
+   && grep -q 'Kind.OWN' app/src/main/java/com/freeslide/Gate.java; then
+  echo "  ok    this app's own screen is excluded from observations and from screenshots"
+else
+  echo "  FAIL  our own screen could be observed or sent"
+  FAILED=1
+fi
 if grep -q 'notificationAction' app/src/main/java/com/freeslide/Safety.java; then
   echo "  ok    a notification's own button is never pressed"
 else

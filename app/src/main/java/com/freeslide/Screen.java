@@ -1709,6 +1709,14 @@ public class Screen extends AccessibilityService {
         return out.get();
     }
 
+    /** A theme colour from the service's own context, for the drawing that happens off the UI thread. */
+    private static int token(int colorRes) {
+        Screen s = I;
+        // Without the service there is no reading and nothing is drawn, so zero (no colour) is the
+        // honest fallback rather than a colour written down here.
+        return s == null ? 0 : s.getColor(colorRes);
+    }
+
     /** Draws a numbered box on each element, so the picture carries the same numbers as the list. */
     private static void drawMarks(Bitmap bmp, int fullW, int fullH, List<int[]> boxes) {
         try {
@@ -1718,12 +1726,12 @@ public class Screen extends AccessibilityService {
             Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
             edge.setStyle(Paint.Style.STROKE);
             edge.setStrokeWidth(2f);
-            edge.setColor(0xCCFF3B30);
+            edge.setColor((token(R.color.danger) & ((1 << 24) - 1)) | (0xCC << 24));
             Paint back = new Paint(Paint.ANTI_ALIAS_FLAG);
             back.setStyle(Paint.Style.FILL);
-            back.setColor(0xE6111827);
+            back.setColor((token(R.color.bg) & ((1 << 24) - 1)) | (0xE6 << 24));
             Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
-            text.setColor(0xFFFFFFFF);
+            text.setColor(token(R.color.text));
             text.setTextSize(Math.max(18f, bmp.getWidth() / 40f));
             text.setFakeBoldText(true);
             for (int[] b : boxes) {

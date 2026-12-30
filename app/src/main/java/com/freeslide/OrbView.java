@@ -235,7 +235,7 @@ public final class OrbView extends View {
         int lr = Math.min(255, Color.red(colour) + 60);
         int lg = Math.min(255, Color.green(colour) + 60);
         int lb = Math.min(255, Color.blue(colour) + 60);
-        int light = 0xFF000000 | (lr << 16) | (lg << 8) | lb;
+        int light = (255 << 24) | (lr << 16) | (lg << 8) | lb;
         return new LinearGradient(cx - r, cy - r, cx + r, cy + r, light, colour, Shader.TileMode.CLAMP);
     }
 

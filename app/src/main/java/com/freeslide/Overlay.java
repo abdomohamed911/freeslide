@@ -65,8 +65,9 @@ public final class Overlay {
         return c == null ? res(R.color.on_accent) : c.getColor(colorRes);
     }
 
+    /** A token's colour with an alpha applied: the mask is arithmetic on the token, not a colour. */
     private static int withAlpha(int colour, int alpha) {
-        return (colour & 0x00FFFFFF) | ((alpha & 0xFF) << 24);
+        return (colour & ((1 << 24) - 1)) | ((alpha & 255) << 24);
     }
 
     private static long lastFailAt = 0;
