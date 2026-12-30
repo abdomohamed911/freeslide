@@ -85,12 +85,12 @@ public class PeriodTest {
             for (int i = 0; i <= written; i++) {
                 StringBuilder led = new StringBuilder(before);
                 for (int j = 0; j < i; j++) led.append(b.lines.get(linesBefore + j)).append('\n');
-                CreditFiles.Loaded r = CreditFiles.load("", false, led.toString(), true);
+                CreditFiles.Loaded r = CreditFiles.load("", false, led.toString(), true, c.now);
                 check("after " + i + " rollover record(s): the ledger loads",
                         r.kind == CreditFiles.Kind.LEDGER && r.state != null, "kind " + r.kind);
                 if (r.state == null) continue;
                 // Loading the same ledger twice must give the same answer, before anything is built on it.
-                CreditFiles.Loaded again = CreditFiles.load("", false, led.toString(), true);
+                CreditFiles.Loaded again = CreditFiles.load("", false, led.toString(), true, c.now);
                 check("after " + i + " rollover record(s): loading again changes nothing",
                         again.state != null && again.state.paidMicroUsd == r.state.paidMicroUsd
                                 && again.state.spentToday == r.state.spentToday,
@@ -139,7 +139,7 @@ public class PeriodTest {
             check("the 30th still has its whole allowance", k.leftToday() == 1000, "left " + k.leftToday());
 
             // The reloaded state must be the live state, exactly.
-            CreditFiles.Loaded r = CreditFiles.load("", false, b.text(), true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, b.text(), true, c.now);
             check("the reloaded spend matches the live spend", r.state != null
                     && r.state.spentToday == k.state().spentToday,
                     (r.state == null ? "null" : "" + r.state.spentToday) + " vs " + k.state().spentToday);
@@ -177,7 +177,7 @@ public class PeriodTest {
                     k.state().paidMicroUsd == 0, "paid " + k.state().paidMicroUsd);
             check("and nothing to January's credits", k.state().spentToday == 0,
                     "spent " + k.state().spentToday);
-            CreditFiles.Loaded r = CreditFiles.load("", false, b.text(), true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, b.text(), true, c.now);
             check("the reload agrees", r.state != null && r.state.paidMicroUsd == k.state().paidMicroUsd
                     && r.state.spentToday == k.state().spentToday,
                     r.state == null ? "null" : "paid " + r.state.paidMicroUsd + " spent " + r.state.spentToday);

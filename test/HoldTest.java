@@ -14,6 +14,8 @@ import java.util.List;
  * released by the reset that covers it.
  */
 public class HoldTest {
+    /** The day these records belong to, so the loader cannot read them against another today. */
+    static final long NOW = at(2026, 12, 29, 12, 0);
 
     static int failed = 0;
 
@@ -79,7 +81,7 @@ public class HoldTest {
             k.resolve("r1", 10, 70_000L, "provider");
             String led = b.text();
             check("the correction is written as a negative difference", led.contains("\"credits\":-30"), "written");
-            CreditFiles.Loaded r = CreditFiles.load("", false, led, true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, led, true, NOW);
             check("the ledger with a negative correction still loads", r.kind == CreditFiles.Kind.LEDGER,
                     "kind " + r.kind);
             check("and the spend is the corrected number", r.state != null && r.state.spentToday == 10,
@@ -102,7 +104,7 @@ public class HoldTest {
             check("a ledger with no line ending is rewritten before the append", plan.text != null, "rewritten");
             check("and the two records are on separate lines",
                     plan.text != null && plan.text.split("\n").length == 2, plan.text == null ? "null" : "two lines");
-            CreditFiles.Loaded r = CreditFiles.load("", false, plan.text, true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, plan.text, true, NOW);
             check("both records load", r.kind == CreditFiles.Kind.LEDGER && r.state != null
                     && r.state.spentToday == 15, r.state == null ? "null" : "spent " + r.state.spentToday);
         }
@@ -118,7 +120,7 @@ public class HoldTest {
             // End to end: a reservation of 40 cut after the 4 must not become a reservation of 4.
             String frag = "{\"kind\":\"reserve\",\"id\":\"r1\",\"at\":1,\"day\":\"2026-12-29\",\"model\":\"m\","
                     + "\"credits\":4";
-            CreditFiles.Loaded r = CreditFiles.load("", false, frag + "\n", true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, frag + "\n", true, NOW);
             check("a reservation cut inside its amount is not a reservation of the cut number",
                     r.state != null && r.state.held.isEmpty(), r.state == null ? "null" : "held " + r.state.held);
             check("it holds the day instead", r.state != null && r.state.holdDay,
@@ -143,13 +145,13 @@ public class HoldTest {
         // BUG 5. A torn settlement with an incomplete amount or id creates no charge.
         {
             String frag = "{\"kind\":\"settle\",\"id\":\"x1\",\"at\":1,\"day\":\"2026-12-29\",\"credits\":9";
-            CreditFiles.Loaded r = CreditFiles.load("", false, frag + "\n", true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, frag + "\n", true, NOW);
             check("a settlement with a cut amount charges nothing", r.state != null && r.state.spentToday == 0,
                     r.state == null ? "null" : "spent " + r.state.spentToday);
             check("and it is not made pending", r.state != null && r.state.pending.isEmpty(),
                     r.state == null ? "null" : "pending " + r.state.pending);
             String noId = "{\"kind\":\"settle\",\"id\":\"x";
-            CreditFiles.Loaded r2 = CreditFiles.load("", false, noId + "\n", true);
+            CreditFiles.Loaded r2 = CreditFiles.load("", false, noId + "\n", true, NOW);
             check("a settlement with a cut id charges nothing", r2.state != null && r2.state.spentToday == 0,
                     r2.state == null ? "null" : "spent " + r2.state.spentToday);
             check("and no request is guessed from a partial id", r2.state != null && r2.state.pending.isEmpty(),
@@ -169,7 +171,7 @@ public class HoldTest {
                     "spent " + k.spentToday());
             check("and the allowance is the owner's, not the default", k.allowance() == 37,
                     "allowance " + k.allowance());
-            CreditFiles.Loaded r = CreditFiles.load("", false, b.text(), true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, b.text(), true, NOW);
             check("a load of that ledger keeps the owner's numbers out of it", r.state != null
                     && r.state.spentToday == 5 && r.state.allowance == 1000,
                     r.state == null ? "null" : "spent " + r.state.spentToday);
@@ -212,7 +214,7 @@ public class HoldTest {
             Book b = new Book();
             Credits k = fresh(c, b);
             k.setHold(false, true, "unknown paid amount");
-            CreditFiles.Loaded r = CreditFiles.load(CreditFiles.snapshot(k.state()), true, b.text(), true);
+            CreditFiles.Loaded r = CreditFiles.load(CreditFiles.snapshot(k.state()), true, b.text(), true, NOW);
             Credits after = new Credits(r.state, c, b);
             check("the monthly hold survives a restart", after.heldMonth(), "held");
             check("the daily hold is not set", !after.heldDay(), "not held");
@@ -232,7 +234,7 @@ public class HoldTest {
             check("a late number does not charge today", k.spentToday() == 0, "spent " + k.spentToday());
             check("and it is applied once, not twice", k.state().paidMicroUsd == 60_000L,
                     "paid " + k.state().paidMicroUsd);
-            CreditFiles.Loaded r = CreditFiles.load("", false, b.text(), true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, b.text(), true, NOW);
             check("the ledger agrees after a restart", r.state != null && r.state.spentToday == 0,
                     r.state == null ? "null" : "spent " + r.state.spentToday);
             check("and the correction is written against its own day",

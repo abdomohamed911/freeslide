@@ -10,6 +10,10 @@ import com.freeslide.CreditGate;
  * plain-Java pieces are the same ones the app uses, so the start order can be reproduced here.
  */
 public final class LedgerAccessTest {
+    /** The day these records belong to, so the loader cannot read them against another today. */
+    static final long NOW = java.time.ZonedDateTime.of(2026, 12, 29, 12, 0, 0, 0,
+            java.time.ZoneId.of("Africa/Cairo")).toInstant().toEpochMilli();
+
 
     private static int failed = 0;
 
@@ -35,7 +39,7 @@ public final class LedgerAccessTest {
         // 2. The application context is enough, and the balance it starts from is zero rather than a guess.
         check("the app's own context is enough to allow a first install",
                 CreditGate.canRun(true, false, false, false, false), "canRun said no");
-        CreditFiles.Loaded fresh = CreditFiles.load("", false, "", false);
+        CreditFiles.Loaded fresh = CreditFiles.load("", false, "", false, NOW);
         check("a first install starts at zero and invents nothing",
                 fresh.kind == CreditFiles.Kind.FRESH && fresh.state != null
                         && fresh.state.spentToday == 0 && fresh.state.paidMicroUsd == 0
@@ -45,14 +49,14 @@ public final class LedgerAccessTest {
         // 3. Files a crash left behind, present but empty, are the same first install and must not refuse.
         check("the gate still refuses files that exist but cannot be read, which is the fail-closed rule",
                 !CreditGate.canRun(true, true, true, false, false), "canRun said yes");
-        CreditFiles.Loaded emptyFiles = CreditFiles.load("", true, "", true);
+        CreditFiles.Loaded emptyFiles = CreditFiles.load("", true, "", true, NOW);
         check("empty files are read as a first install, not as an unreadable balance",
                 emptyFiles.kind == CreditFiles.Kind.FRESH && emptyFiles.state != null,
                 "kind " + emptyFiles.kind);
 
         // 4. Fail-closed survives the fix: a damaged record is refused, with a context and a real ledger.
         String damaged = SETTLE + "\n" + "{\"kind\":\"settle\"}\n" + SETTLE2 + "\n";
-        CreditFiles.Loaded refused = CreditFiles.load("", false, damaged, true);
+        CreditFiles.Loaded refused = CreditFiles.load("", false, damaged, true, NOW);
         check("a damaged record is still refused with a context in hand",
                 refused.kind == CreditFiles.Kind.REFUSED && refused.state == null,
                 "kind " + refused.kind);
@@ -64,14 +68,14 @@ public final class LedgerAccessTest {
         Credits.State stale = new Credits.State();
         stale.dayKey = "2026-12-29";
         stale.spentToday = 9999;
-        CreditFiles.Loaded fromLedger = CreditFiles.load(CreditFiles.snapshot(stale), true, ledgerOnly, true);
+        CreditFiles.Loaded fromLedger = CreditFiles.load(CreditFiles.snapshot(stale), true, ledgerOnly, true, NOW);
         check("the ledger wins over a saved balance that disagrees with it",
                 fromLedger.kind == CreditFiles.Kind.LEDGER && fromLedger.state != null
                         && fromLedger.state.spentToday == 10,
                 "kind " + fromLedger.kind + " spent " + (fromLedger.state == null ? "none" : fromLedger.state.spentToday));
 
         // 6. A saved balance that is there but cannot be read is still refused, even beside a good ledger.
-        CreditFiles.Loaded unreadable = CreditFiles.load("{\"v\":2,\"day\":\"2026-12-29\"}", true, ledgerOnly, true);
+        CreditFiles.Loaded unreadable = CreditFiles.load("{\"v\":2,\"day\":\"2026-12-29\"}", true, ledgerOnly, true, NOW);
         check("a saved balance that cannot be read is replaced from the ledger, and nothing is taken from it",
                 unreadable.kind == CreditFiles.Kind.LEDGER && unreadable.state != null
                         && unreadable.state.spentToday == 10 && unreadable.snapshotOut != null,

@@ -9,6 +9,9 @@ import com.freeslide.Credits;
  * understands must not be skipped: skipping it rebuilds a balance that looks clean and is not.
  */
 public class LedgerTest {
+    /** The day these records belong to, so the loader cannot read them against another today. */
+    static final long NOW = java.time.ZonedDateTime.of(2026, 12, 29, 12, 0, 0, 0,
+            java.time.ZoneId.of("Africa/Cairo")).toInstant().toEpochMilli();
 
     static int failed = 0;
 
@@ -80,18 +83,18 @@ public class LedgerTest {
         {
             String good = "{\"kind\":\"settle\",\"id\":\"a\",\"at\":1,\"day\":\"2026-12-29\",\"credits\":10,\"microUsd\":0}";
             String bad = "{\"kind\":\"settle\",\"id\":\"b\",\"at\":2,\"day\":\"2026-12-29\",\"credits\":\"x\",\"microUsd\":0}";
-            CreditFiles.Loaded mid = CreditFiles.load("", false, good + "\n" + bad + "\n" + good.replace("\"a\"", "\"c\"") + "\n", true);
+            CreditFiles.Loaded mid = CreditFiles.load("", false, good + "\n" + bad + "\n" + good.replace("\"a\"", "\"c\"") + "\n", true, NOW);
             check("a malformed record in the middle refuses the load",
                     mid.kind == CreditFiles.Kind.REFUSED, "kind " + mid.kind);
             check("and it says which line", mid.why.contains("line 2"), mid.why);
-            CreditFiles.Loaded last = CreditFiles.load("", false, good + "\n" + bad + "\n", true);
+            CreditFiles.Loaded last = CreditFiles.load("", false, good + "\n" + bad + "\n", true, NOW);
             check("the same record as the last one is treated as a tear, not corruption",
                     last.kind == CreditFiles.Kind.LEDGER, "kind " + last.kind);
         }
 
         // A whole valid ledger still loads.
         {
-            CreditFiles.Loaded ok = CreditFiles.load("", false, GOOD + "\n", true);
+            CreditFiles.Loaded ok = CreditFiles.load("", false, GOOD + "\n", true, NOW);
             check("a valid ledger loads", ok.kind == CreditFiles.Kind.LEDGER, "kind " + ok.kind);
             check("and its charge is applied", ok.state != null && ok.state.paidMicroUsd == 1_400_000L,
                     ok.state == null ? "null" : "paid " + ok.state.paidMicroUsd);

@@ -123,7 +123,7 @@ public class TruncationTest {
             for (int i = 0; i <= rec.length(); i++) {
                 String frag = rec.substring(0, i);
                 String led = BASE + "\n" + frag + "\n";
-                CreditFiles.Loaded r = CreditFiles.load("", false, led, true);
+                CreditFiles.Loaded r = CreditFiles.load("", false, led, true, T);
                 if (r.kind != CreditFiles.Kind.LEDGER || r.state == null) {
                     refused++;
                     if (firstWrong < 0) firstWrong = i;
@@ -166,7 +166,7 @@ public class TruncationTest {
                     appendedWrong++;
                     continue;
                 }
-                CreditFiles.Loaded back = CreditFiles.load("", false, after, true);
+                CreditFiles.Loaded back = CreditFiles.load("", false, after, true, T);
                 // A reservation is still a reservation after the reload: it is held, not charged.
                 if (back.kind != CreditFiles.Kind.LEDGER || back.state == null
                         || back.state.spentToday != Math.max(0, rawSpent + 5)) {

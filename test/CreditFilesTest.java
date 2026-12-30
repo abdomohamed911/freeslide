@@ -14,6 +14,8 @@ import java.util.List;
  * it was, and does a request that was in flight get settled exactly once?
  */
 public class CreditFilesTest {
+    /** The day these records belong to, so the loader cannot read them against a different today. */
+    static final long NOW = at(2026, 12, 29, 12, 0);
 
     static int failed = 0;
 
@@ -77,7 +79,7 @@ public class CreditFilesTest {
 
             String snap = CreditFiles.snapshot(k.state());
             String led = b.text();
-            CreditFiles.Loaded r = CreditFiles.load(snap, true, led, true);
+            CreditFiles.Loaded r = CreditFiles.load(snap, true, led, true, NOW);
             check("the ledger is the one used", r.kind == CreditFiles.Kind.LEDGER, "kind " + r.kind);
             check("the held reservation came back", r.state != null && r.state.held.size() == 1,
                     r.state == null ? "null" : "held " + r.state.held);
@@ -131,7 +133,7 @@ public class CreditFilesTest {
             k.reserve("r3", "m", "model call", 30, 0);
             c.advance(11 * 60 * 1000);
             k.recover(10 * 60 * 1000);
-            CreditFiles.Loaded r = CreditFiles.load(CreditFiles.snapshot(k.state()), true, b.text(), true);
+            CreditFiles.Loaded r = CreditFiles.load(CreditFiles.snapshot(k.state()), true, b.text(), true, NOW);
             Credits after = new Credits(r.state, c, b);
             check("the pending request survives the second restart", after.pendingCount() == 1,
                     "pending " + after.pendingCount());
@@ -145,7 +147,7 @@ public class CreditFilesTest {
             String reserve = "{\"kind\":\"reserve\",\"id\":\"t1\",\"model\":\"m\",\"credits\":35,\"microUsd\":0,"
                     + "\"at\":" + at(2026, 12, 29, 12, 0) + ",\"day\":\"2026-12-29\"}";
             String torn = "{\"kind\":\"reserve\",\"id\":\"t1\",\"model\":\"m\",\"credits\":35,\"microUsd\":0";
-            CreditFiles.Loaded r = CreditFiles.load("", false, reserve + "\n" + torn + "\n", true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, reserve + "\n" + torn + "\n", true, NOW);
             check("the ledger is used", r.kind == CreditFiles.Kind.LEDGER, "kind " + r.kind);
             check("the torn reservation is kept", r.state != null && r.state.held.size() == 1,
                     r.state == null ? "null" : "held " + r.state.held);
@@ -164,7 +166,7 @@ public class CreditFilesTest {
             String settle = "{\"kind\":\"settle\",\"id\":\"s1\",\"credits\":18,\"microUsd\":90000,\"at\":"
                     + at(2026, 12, 29, 12, 0) + ",\"day\":\"2026-12-29\"}";
             String torn = "{\"kind\":\"settle\",\"id\":\"s2\",\"credits\":7,\"microUsd\":3500";
-            CreditFiles.Loaded r = CreditFiles.load("", false, settle + "\n" + torn + "\n", true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, settle + "\n" + torn + "\n", true, NOW);
             check("a settlement with an amount cut off charges nothing", r.state != null && r.state.spentToday == 18,
                     r.state == null ? "null" : "spent " + r.state.spentToday);
             check("and holds the month instead", r.state != null && r.state.holdMonth,
@@ -174,7 +176,7 @@ public class CreditFilesTest {
 
             // The same fragment, but for a request the readable part already settled: not counted again.
             String repeat = "{\"kind\":\"settle\",\"id\":\"s1\",\"credits\":18,\"microUsd\":9000";
-            CreditFiles.Loaded again = CreditFiles.load("", false, settle + "\n" + repeat + "\n", true);
+            CreditFiles.Loaded again = CreditFiles.load("", false, settle + "\n" + repeat + "\n", true, NOW);
             check("a fragment that repeats a settled request is not counted twice",
                     again.state != null && again.state.spentToday == 18,
                     again.state == null ? "null" : "spent " + again.state.spentToday);
@@ -184,7 +186,7 @@ public class CreditFilesTest {
         // 6. A malformed line that is not the last one refuses everything.
         {
             String good = "{\"kind\":\"settle\",\"id\":\"x\",\"credits\":10,\"microUsd\":0,\"day\":\"2026-12-29\",\"at\":1}";
-            CreditFiles.Loaded r = CreditFiles.load("", false, good + "\nthis is not a record\n" + good + "\n", true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, good + "\nthis is not a record\n" + good + "\n", true, NOW);
             check("an invalid line in the middle refuses the load", r.kind == CreditFiles.Kind.REFUSED,
                     "kind " + r.kind);
             check("the refusal says why", r.why.contains("not a valid record"), r.why);
@@ -207,7 +209,7 @@ public class CreditFilesTest {
 
         // 8. No files at all is a first install, and it starts clean.
         {
-            CreditFiles.Loaded r = CreditFiles.load("", false, "", false);
+            CreditFiles.Loaded r = CreditFiles.load("", false, "", false, NOW);
             check("a first install is fresh", r.kind == CreditFiles.Kind.FRESH, "kind " + r.kind);
             check("and has no spend", r.state != null && r.state.spentToday == 0, "spent");
             check("and nothing held", r.state != null && r.state.held.isEmpty(), "held");
@@ -226,7 +228,7 @@ public class CreditFilesTest {
                     + "\"paid\":140,\"paidReserved\":0,\"seen\":1,\"allowance\":1000,\"paidOn\":true,\"cap\":500,"
                     + "\"held\":[],\"pending\":[]}\n#end\n";
             String oldLed = "{\"kind\":\"settle\",\"id\":\"o1\",\"credits\":40,\"cents\":140,\"day\":\"2026-12-29\",\"at\":1}\n";
-            CreditFiles.Loaded r = CreditFiles.load(oldSnap, true, oldLed, true);
+            CreditFiles.Loaded r = CreditFiles.load(oldSnap, true, oldLed, true, NOW);
             check("the old snapshot is converted", r.snapshotOut != null, "converted");
             check("the old ledger is converted", r.ledgerOut != null, "converted");
             check("the converted snapshot is not the old text", r.snapshotOut != null && !r.snapshotOut.equals(oldSnap), "new");
@@ -247,8 +249,8 @@ public class CreditFilesTest {
             String oldSnap = "{\"day\":\"2026-12-29\",\"spent\":0,\"reserved\":0,\"month\":\"2026-12\","
                     + "\"paid\":100,\"paidReserved\":0,\"seen\":1,\"allowance\":1000,\"paidOn\":true,\"cap\":500,"
                     + "\"held\":[],\"pending\":[]}\n#end\n";
-            CreditFiles.Loaded once = CreditFiles.load(oldSnap, true, "", false);
-            CreditFiles.Loaded twice = CreditFiles.load(once.snapshotOut, true, "", false);
+            CreditFiles.Loaded once = CreditFiles.load(oldSnap, true, "", false, NOW);
+            CreditFiles.Loaded twice = CreditFiles.load(once.snapshotOut, true, "", false, NOW);
             check("the second load writes nothing back", twice.snapshotOut == null, "no write");
             check("and the money did not grow", twice.state != null && twice.state.paidMicroUsd == 1_000_000L,
                     twice.state == null ? "null" : "paid " + twice.state.paidMicroUsd);
@@ -263,7 +265,7 @@ public class CreditFilesTest {
             k.setPaid(true);
             k.reserve("m1", "m", "model call", 10, 123_456L);
             k.settle("m1", 10, 123_456L, "provider");
-            CreditFiles.Loaded r = CreditFiles.load(CreditFiles.snapshot(k.state()), true, "", false);
+            CreditFiles.Loaded r = CreditFiles.load(CreditFiles.snapshot(k.state()), true, "", false, NOW);
             check("a current snapshot is not converted", r.snapshotOut == null, "no write");
             check("and the amount is unchanged", r.state != null && r.state.paidMicroUsd == 123_456L,
                     r.state == null ? "null" : "paid " + r.state.paidMicroUsd);
@@ -272,7 +274,7 @@ public class CreditFilesTest {
         // 13. An old ledger that cannot be converted refuses rather than running on a guess.
         {
             String broken = "{\"kind\":\"settle\",\"id\":\"b1\",\"credits\":40,\"cents\":,\"day\":\"2026-12-29\"}\n";
-            CreditFiles.Loaded r = CreditFiles.load("", false, broken, true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, broken, true, NOW);
             check("an unconvertible ledger refuses", r.kind == CreditFiles.Kind.REFUSED, "kind " + r.kind);
         }
 
@@ -282,13 +284,13 @@ public class CreditFilesTest {
         {
             String settle = "{\"kind\":\"settle\",\"id\":\"e1\",\"at\":1,\"day\":\"2026-12-29\","
                     + "\"credits\":10,\"microUsd\":0}";
-            CreditFiles.Loaded emptySnapshot = CreditFiles.load("", true, "", false);
+            CreditFiles.Loaded emptySnapshot = CreditFiles.load("", true, "", false, NOW);
             check("an empty saved balance with no ledger is a first install",
                     emptySnapshot.kind == CreditFiles.Kind.FRESH, "kind " + emptySnapshot.kind);
-            CreditFiles.Loaded both = CreditFiles.load("", true, "", true);
+            CreditFiles.Loaded both = CreditFiles.load("", true, "", true, NOW);
             check("two empty files are a first install too", both.kind == CreditFiles.Kind.FRESH,
                     "kind " + both.kind);
-            CreditFiles.Loaded withLedger = CreditFiles.load("", true, settle + "\n", true);
+            CreditFiles.Loaded withLedger = CreditFiles.load("", true, settle + "\n", true, NOW);
             check("an empty saved balance next to a real ledger uses the ledger",
                     withLedger.kind == CreditFiles.Kind.LEDGER
                             && withLedger.state != null && withLedger.state.spentToday == 10,

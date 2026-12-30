@@ -15,6 +15,8 @@ import java.util.List;
  * request that cost nothing is never charged, and a record nobody can read never quietly disappears.
  */
 public class CrashTest {
+    /** The day these records belong to, so the loader cannot read them against another today. */
+    static final long NOW = at(2026, 12, 29, 12, 0);
 
     static int failed = 0;
 
@@ -58,14 +60,14 @@ public class CrashTest {
             check("nothing is left half written",
                     plan.text != null && plan.text.endsWith("\n") && !plan.text.contains("\"microUsd\":0\n{\"kind\":\"settle\",\"id\":\"new\""),
                     "clean");
-            CreditFiles.Loaded back = CreditFiles.load("", false, plan.text, true);
+            CreditFiles.Loaded back = CreditFiles.load("", false, plan.text, true, NOW);
             check("the repaired ledger loads", back.kind == CreditFiles.Kind.LEDGER, "kind " + back.kind);
             check("the old charge is still there", back.state != null && back.state.spentToday == 15,
                     back.state == null ? "null" : "spent " + back.state.spentToday);
             check("the record that was cut off holds the month and charges nothing",
                     back.state != null && back.state.holdMonth && back.state.held.isEmpty(),
                     back.state == null ? "null" : "holdMonth " + back.state.holdMonth + " held " + back.state.held);
-            CreditFiles.Loaded again = CreditFiles.load("", false, plan.text, true);
+            CreditFiles.Loaded again = CreditFiles.load("", false, plan.text, true, NOW);
             check("loading the repaired ledger twice does not double it",
                     again.state != null && again.state.spentToday == 15,
                     again.state == null ? "null" : "spent " + again.state.spentToday);
@@ -78,13 +80,13 @@ public class CrashTest {
             String stale = "{\"v\":2,\"day\":\"2026-12-29\",\"spent\":10,\"reserved\":0,\"month\":\"2026-12\","
                     + "\"paidMicro\":0,\"paidReservedMicro\":0,\"seen\":" + at(2026, 12, 29, 11, 0)
                     + ",\"allowance\":1000,\"paidOn\":true,\"cap\":500,\"held\":[],\"pending\":[],\"done\":[]}\n#end\n";
-            CreditFiles.Loaded r = CreditFiles.load(stale, true, ledger, true);
+            CreditFiles.Loaded r = CreditFiles.load(stale, true, ledger, true, NOW);
             check("the ledger wins over the older snapshot", r.kind == CreditFiles.Kind.LEDGER, "kind " + r.kind);
             check("the charge the snapshot never saw is counted", r.state != null && r.state.spentToday == 15,
                     r.state == null ? "null" : "spent " + r.state.spentToday);
             check("the snapshot is caught up", r.snapshotOut != null, "rewritten");
             check("and the journal says why", r.why.contains("behind the ledger"), r.why);
-            CreditFiles.Loaded after = CreditFiles.load(r.snapshotOut, true, ledger, true);
+            CreditFiles.Loaded after = CreditFiles.load(r.snapshotOut, true, ledger, true, NOW);
             check("a second load agrees with the first", after.state != null && after.state.spentToday == 15,
                     after.state == null ? "null" : "spent " + after.state.spentToday);
             check("and needs no further rewrite", after.snapshotOut == null, "settled");
@@ -97,7 +99,7 @@ public class CrashTest {
             int negative = 0;
             for (int i = 0; i < RESERVE.length(); i++) {
                 String frag = RESERVE.substring(0, i);
-                CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true);
+                CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true, NOW);
                 if (r.kind == CreditFiles.Kind.REFUSED) {
                     refused++;
                     continue;
@@ -120,7 +122,7 @@ public class CrashTest {
             int checked = 0;
             for (int i = RESERVE.indexOf("\"id\":\"r1\"") + 9; i < RESERVE.length(); i++) {
                 String frag = RESERVE.substring(0, i);
-                CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true);
+                CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true, NOW);
                 if (r.state == null) continue;
                 checked++;
                 boolean kept = false;
@@ -140,7 +142,7 @@ public class CrashTest {
             int negative = 0;
             for (int i = 0; i < NEW.length(); i++) {
                 String frag = NEW.substring(0, i);
-                CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true);
+                CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true, NOW);
                 if (r.kind == CreditFiles.Kind.REFUSED) refused++;
                 if (r.state != null && (r.state.spentToday < 0 || r.state.paidMicroUsd < 0)) negative++;
             }
@@ -152,7 +154,7 @@ public class CrashTest {
         {
             String frag = "{\"kind\":\"reserve\",\"id\":\"r9\",\"at\":" + at(2026, 12, 29, 12, 0)
                     + ",\"day\":\"2026-12-29\",\"model\":\"m\",\"credits\":";
-            CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + frag + "\n", true, NOW);
             check("the amount that was cut off is not read as zero", r.state != null && r.state.holdDay,
                     r.state == null ? "null" : "holdDay " + r.state.holdDay);
             check("it is not turned into a reservation", r.state != null && r.state.held.isEmpty(),
@@ -180,7 +182,7 @@ public class CrashTest {
         // 7. A ledger whose final record is garbage is repaired without inventing a charge.
         {
             String garbage = "{\"kind\":\"refund\",\"id\":\"z\",\"at\":1,\"day\":\"2026-12-29\",\"credits\":10,\"microUsd\":0,\"why\":\"noth";
-            CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + garbage + "\n", true);
+            CreditFiles.Loaded r = CreditFiles.load("", false, SETTLE + "\n" + garbage + "\n", true, NOW);
             check("a cut-off refund charges nothing", r.state != null && r.state.spentToday == 10,
                     r.state == null ? "null" : "spent " + r.state.spentToday);
             check("and it is not counted as a reservation", r.state != null && r.state.held.isEmpty(),
