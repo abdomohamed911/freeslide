@@ -219,3 +219,27 @@ is today, or (c) run and be shown afterwards?
    `build.sh` green, then a device check by him.
 
 Cost: five files, one round. Nothing in the credit, pricing or safety code is touched.
+
+---
+
+# Audit for the ten-stage spec (30 December)
+
+Written after the stage 0 gate. Status is what the code does today, with the file and method that prove
+it. Where a requirement is met by a plain-Java rule there is a test; where it is Android-only there is a
+test.sh structural check and no test, which is said plainly.
+
+| # | Stage | Status | Evidence |
+| --- | --- | --- | --- |
+| 0 | Tests must not depend on the machine | **done** | 34 test call sites pinned to the day their records belong to; `bash test.sh` green under `LC_ALL=C TZ=Pacific/Kiritimati`. Commit 1ca9fbe. |
+| 1 | Audit | **done** | This table. |
+| 2 | Observation and foreground | **partial** | `Observation` carries id, time, rotation, size, package, element count, list, source and fingerprint. It does not carry per-element text/description/class/clickable/bounds/focus/scrollable/actions as fields: those are in the rendered lines from `Screen.readScreen`. One foreground source: `Screen.foreground()` → `Windows.pick`, used by observe, gate and verification; unknown refuses to act (`Actions.gate`). Stale observation refuses (`Observe.outdated`). Tests: `WindowsTest`, `ObserveTest`. |
+| 3 | Targets and vision | **partial** | Resolution order today: element number, then name (`Screen.elementByName`), then point. There is no vision step in the order: a picture is taken when the tree is thin (`Observe.needsPicture`) and the model reads it, which is not a resolver. Ambiguity is refused in `Screen.openApp` for app names only. Our own UI is refused (`Front.own`). |
+| 4 | Cursor and gestures | **partial** | `Cursor` is one full-screen non-touchable accessibility overlay, drawing arrow, trail, ripple, label and four state colours, travelling the same `Paths` the gesture dispatches. States: planned, executing, verified, failed, cancelled; a cancelled gesture or a timeout is a failure (`Screen.gesture`). Cancelled on stop, pause, takeover, new goal, stale plan and moved screen (`Runner.cancelCursor`, `Actions.approach`). Speeds in `Speeds`. Not done: separate timed-out/interrupted/invalidated states, a rotation or inset test, and the layer has never been seen on a screen. |
+| 5 | Task loop and control | **partial** | `Runner` loop with `Epoch`, `Action`, `Outcome`, `Repeat`, no-progress detection and bounded retries. A new instruction bumps the epoch and the rest of the old plan is dropped. Takeover pauses. Missing: a task record with completion evidence and failure reason as a first-class object; the checkpoint is a note, not that record. |
+| 6 | Show Me | **partial** | `Actions` command `show` points at a control, says what it is and dispatches nothing. No annotation of the next step, and no test that zero actions are dispatched. |
+| 7 | Live voice and screen | **partial** | One socket and one microphone (`Live.Once`), barge-in through the transcript, redirect via `Runner.tell`, frames on change capped at 1 FPS. No reconnect policy beyond the existing offer, and the tier gate is the existing one. |
+| 8 | Safety and verification | **done, with one exception** | `Safety` three groups, `Consent`, `Approval` (action, target, task, screen, age), ask-switch refusal, password and code refusal, notification buttons refused, prompt-injection wording in the prompt. Exception: the approval is bound to screen, task and age but not to the observation id itself. |
+| 9 | Memory, errors, performance | **partial** | `Checkpoint` holds goal, plan, last confirmed action, action in flight, step; no screenshots or screen text; restart asks before repeating a risky action. Journal carries action ids, states and verdicts, and `Crash.stack` for traces. Missing: a failure category field on the record, and explicit release of listeners and handlers on stop. |
+| 10 | Tests, version, build | **partial** | 62 suites, 822 checks, green under two locales and two timezones. Version has one home (`Version.java`) read by `build.sh`. Missing: the regression tests named for rotation, insets, animation cancelled mid-approach, a late callback after a timeout, and Stop during an active gesture; those need a fake gesture source that does not exist yet. |
+
+Nothing above is phone-verified. The device checklist is NOT RUN for every item.
