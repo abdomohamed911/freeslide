@@ -35,6 +35,14 @@ public final class SetupWizardActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Prefs.init(this);
+        // The introduction comes before the real steps, once. The permission and key steps are untouched.
+        if (!Prefs.onboardingSeen()) {
+            try {
+                startActivity(new android.content.Intent(this, OnboardingActivity.class));
+            } catch (Throwable t) {
+                Journal.line("onboarding: could not open (" + Crash.firstLine(t) + "), so setup goes on");
+            }
+        }
         setContentView(build());
         show(page);
     }

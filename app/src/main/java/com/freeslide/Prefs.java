@@ -119,6 +119,15 @@ public final class Prefs {
     }
 
     /** The voice the owner picked, or empty when none was picked: empty means the model's default. */
+    /** True once the introduction has been shown, whether it was read or skipped. */
+    public static boolean onboardingSeen() {
+        return p().getBoolean("onboardingSeen", false);
+    }
+
+    public static void setOnboardingSeen(boolean seen) {
+        p().edit().putBoolean("onboardingSeen", seen).apply();
+    }
+
     public static String liveVoice() {
         String v = p().getString("liveVoice", "");
         return v == null ? "" : v.trim();
