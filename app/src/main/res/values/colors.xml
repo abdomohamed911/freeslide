@@ -19,4 +19,6 @@
     <color name="bad">@color/danger</color>
     <color name="accent_dim">#D6E7FA</color>
     <color name="ic_launcher_background">@color/bg</color>
+    <!-- The scrim behind a sheet or the drawer: black at 70%, in both themes. -->
+    <color name="scrim">#B3000000</color>
 </resources>

@@ -57,10 +57,6 @@ public final class Overlay {
     private static volatile CountDownLatch latch;
     private static volatile AtomicBoolean answer;
 
-    private static int color(String hex) {
-        return Color.parseColor(hex);
-    }
-
     /** The context the overlay was built with, so its colours come from the theme's resources. */
     private static volatile Context appCtx;
 
