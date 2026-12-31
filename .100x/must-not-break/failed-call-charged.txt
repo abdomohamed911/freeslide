@@ -1,0 +1,12 @@
+Failure: a model call that failed charged 2 credits on an estimate while the answer itself said the provider
+reported no usage. Charging for a turn the person did not get is the sort of thing that gets an app
+one-starred.
+Expected result: a turn that failed, or came back with nothing, costs nothing: the reservation is refunded and
+the ledger says zero. The estimate line stays for turns that answer and report no usage.
+Check: test/MoneyWordsTest.java
+Failing run, 1.44.25 before the fix:
+Exception in thread "main" java.lang.AssertionError: a failed call is not chargeable
+TESTS FAILED
+Passing run, 1.44.26:
+MoneyWordsTest ok: 14 checks
+TESTS PASSED

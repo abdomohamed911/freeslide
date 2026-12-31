@@ -648,6 +648,16 @@ public final class Credits {
     }
 
     /** One credit per thousand tokens, rounded up, and never zero for a request that will run. */
+    /**
+     * Whether a turn that came back may spend the allowance.
+     *
+     * A call that failed, or came back with nothing, is a turn the owner did not get: it costs nothing, and
+     * the ledger says zero rather than charging the estimate.
+     */
+    public static boolean chargeable(boolean ok, String text) {
+        return ok && text != null && !text.trim().isEmpty();
+    }
+
     public static int creditsForTokens(int tokens) {
         if (tokens <= 0) return 0;
         return Math.max(1, (tokens + 999) / 1000);

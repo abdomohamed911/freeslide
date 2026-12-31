@@ -1,0 +1,12 @@
+Failure: the billing card read "Free: allowlisted models cost nothing. Credits 892 of 1000 left today" while
+the ledger on the same screen showed 106 spent. Both statements cannot be true, and the person reading it
+cannot tell whether they are being charged.
+Expected result: one sentence, in one place, that says the allowlisted models cost no money and that credits
+are the phone's own daily allowance, spent per answer.
+Check: test/MoneyWordsTest.java
+Failing run, 1.44.25 before the fix:
+Exception in thread "main" java.lang.AssertionError: the phrase that contradicted the balance is gone
+TESTS FAILED
+Passing run, 1.44.26:
+MoneyWordsTest ok: 14 checks
+TESTS PASSED

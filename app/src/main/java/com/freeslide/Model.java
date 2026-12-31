@@ -158,6 +158,13 @@ public final class Model {
             Journal.line("credits: settled " + lastSettle);
         } else if (a.zeroUsage || !a.sent) {
             ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
+        } else if (!Credits.chargeable(a.ok, a.text)) {
+            // The turn did not happen, so it costs nothing: charging the estimate for an answer the owner
+            // never got is the sort of thing that gets an app one-starred. The estimate line stays for the
+            // turns that do answer and report no usage.
+            ledger.refund(reqId, a.reason == null ? "the model did not answer" : a.reason);
+            lastSettle = "0 credits, because the call did not go through";
+            Journal.line("credits: refunded, " + lastSettle);
         } else {
             ledger.settleUnknown(reqId, a.reason == null ? "the provider did not report usage" : a.reason);
             lastSettle = describeSettle(estimate, 0, false);

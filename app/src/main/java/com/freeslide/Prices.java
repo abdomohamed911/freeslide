@@ -79,6 +79,23 @@ public final class Prices {
         return false;
     }
 
+    /**
+     * What the billing card says about the tier.
+     *
+     * The card used to read "allowlisted models cost nothing" next to a balance that fell with every
+     * answer: two statements that cannot both be true. The allowance is real and is spent per answer on
+     * every model, so the words say that instead of calling a charged answer free.
+     */
+    public static String tierLine(Tier tier) {
+        if (tier == Tier.FREE) {
+            return "Free: allowlisted models cost no money. Credits are this phone's daily allowance, spent per answer";
+        }
+        if (tier == Tier.PAID) {
+            return "Paid: every model is charged, and the monthly cap applies";
+        }
+        return "Unknown: priced as paid, and paid requests are off until you say otherwise";
+    }
+
     /** True only when the tier is declared Free, the id is an allowlisted one, and the endpoint is Google's. */
     public static boolean costsNothing(String model, String endpoint, Tier tier) {
         if (tier != Tier.FREE) return false;

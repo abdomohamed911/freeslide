@@ -311,9 +311,7 @@ public class SetupActivity extends Activity {
         // The billing tier, and the credits, at the top where he can see them. The app cannot see
         // whether his Google project has billing linked, so it asks, and it says so plainly.
         Prices.Tier tier = Prefs.billingTier();
-        String tierWords = tier == Prices.Tier.FREE ? "Free: allowlisted models cost nothing"
-                : (tier == Prices.Tier.PAID ? "Paid: every model is charged, and the monthly cap applies"
-                : "Unknown: priced as paid, and paid requests are off until you say otherwise");
+        String tierWords = Prices.tierLine(tier);
         row("Billing tier",
                 tierWords + ". " + CreditStore.describeLine(),
                 tier == Prices.Tier.FREE ? "Say paid" : (tier == Prices.Tier.PAID ? "Say unknown" : "Say free"),
