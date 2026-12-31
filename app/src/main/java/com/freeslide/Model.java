@@ -151,11 +151,16 @@ public final class Model {
         if (a.tokens > 0) {
             long actual = Prices.costMicroUsd(model, a.tokens, 0, Prefs.billingTier(),
                     Prefs.baseUrl(), System.currentTimeMillis());
-            ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Math.max(0L, actual), "provider");
+            int charged = Credits.creditsForTokens(a.tokens);
+            ledger.settle(reqId, charged, Math.max(0L, actual), "provider");
+            lastSettle = describeSettle(charged, a.tokens, true);
+            Journal.line("credits: settled " + lastSettle);
         } else if (a.zeroUsage || !a.sent) {
             ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
         } else {
             ledger.settleUnknown(reqId, a.reason == null ? "the provider did not report usage" : a.reason);
+            lastSettle = describeSettle(estimate, 0, false);
+            Journal.line("credits: settled " + lastSettle + " (pending, the provider reported nothing)");
         }
         return a;
     }
@@ -476,6 +481,13 @@ public final class Model {
         return g;
     }
 
+    /** "1 credit on the provider's reported 412 tokens", or the estimate when nothing was reported. */
+    static String describeSettle(int credits, int tokens, boolean reported) {
+        String what = credits == 1 ? "1 credit" : credits + " credits";
+        if (reported && tokens > 0) return what + " on the provider's reported " + tokens + " tokens";
+        return what + " on the estimate, because the provider reported no usage";
+    }
+
     private static int groundedCount(String sources) {
         if (sources == null || sources.trim().isEmpty()) return 0;
         return sources.split("\n").length;
@@ -616,7 +628,10 @@ public final class Model {
                 if (a.tokens > 0) {
                     long actual = Prices.costMicroUsd(model, a.tokens, 0, Prefs.billingTier(),
                             Prefs.baseUrl(), System.currentTimeMillis());
-                    ledger.settle(reqId, Credits.creditsForTokens(a.tokens), Math.max(0L, actual), "provider");
+                    int charged = Credits.creditsForTokens(a.tokens);
+                    ledger.settle(reqId, charged, Math.max(0L, actual), "provider");
+                    lastSettle = describeSettle(charged, a.tokens, true);
+                    Journal.line("credits: settled " + lastSettle);
                 } else if (a.zeroUsage || !a.sent) {
                     ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
                 } else {
@@ -689,6 +704,12 @@ public final class Model {
     private static int tokensIn(JSONObject o) {
         return o == null ? 0 : Usage.tokensFrom(o.toString());
     }
+
+    /**
+     * What the last request was charged, and on what basis: the provider's reported tokens, or the
+     * estimate when the provider reported none. Empty until something has been settled.
+     */
+    public static volatile String lastSettle = "";
 
     /** The end of the answer being written, in milliseconds, or 0 for a task run, which keeps its own rules. */
     public static volatile long deadline = 0;
@@ -905,7 +926,8 @@ public final class Model {
      */
     public static String test() {
         List<String> set = Prefs.chain();
-        String cheapest = set.isEmpty() ? Prefs.model() : set.get(set.size() - 1);
+        // The chain is cheapest first, so the cheapest is the first entry. This used to take the last.
+        String cheapest = Chain.first(set, Prefs.model());
         List<String> chain = new ArrayList<>();
         chain.add(cheapest);
         List<Msg> msgs = new ArrayList<>();

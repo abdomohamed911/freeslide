@@ -696,9 +696,13 @@ public class MainActivity extends Activity {
         final String srcF = source;
         Model.deadline = 0;
         final String entry = g != null && g.entry != null ? g.entry : "";
-        final String worked = progress.summary(System.currentTimeMillis());
+        String worked = progress.summary(System.currentTimeMillis());
+        if (Model.lastSettle != null && !Model.lastSettle.isEmpty()) {
+            worked = worked + "  \u00b7  " + Model.lastSettle;
+        }
+        final String workedF = worked;
         runOnUiThread(() -> {
-            showAnswer(chatId, bodyF, srcF, entry, worked);
+            showAnswer(chatId, bodyF, srcF, entry, workedF);
             // The answer text is stored; the source line and Google's suggestions are drawn here and
             // are never written down.
             Journal.setState(Journal.State.IDLE, "ready");
