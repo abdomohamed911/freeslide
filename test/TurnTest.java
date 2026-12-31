@@ -13,7 +13,7 @@ public class TurnTest {
         if (!cond) throw new AssertionError(what);
     }
 
-    public static void main(String[] a) {
+    public static void main(String[] a) throws Exception {
         ok(Turn.RULE.contains("meant for you"), "the rule says what to answer");
         ok(Turn.RULE.contains("say nothing at all"), "and that room speech gets nothing");
         ok(Turn.RULE.contains("finish the answer"), "its own reply is not cut by the room");
@@ -32,6 +32,18 @@ public class TurnTest {
         ok(line.startsWith("heard: "), "the transcript says what was heard");
         ok(line.endsWith("- not for me"), "and that it was not for the app");
         ok(Turn.notForMe("a".repeat(200)).length() <= 140, "a long line is shortened");
+
+        // Silence on its own cannot be told from stuck, so the transcript says which it was.
+        ok(Turn.noAnswer("what time is it").startsWith("heard: "), "an unanswered question is recorded");
+        ok(Turn.noAnswer("what time is it").endsWith("- no answer came back"), "and named as unanswered");
+        ok(!Turn.noAnswer("x").endsWith("- not for me"), "an addressed question is never called not-for-me");
+        ok(Turn.notForMe("pass the salt").endsWith("- not for me"), "a room sentence is named as not for me");
+
+        String live = java.nio.file.Files.readString(
+                java.nio.file.Path.of("app/src/main/java/com/freeslide/Live.java"), java.nio.charset.StandardCharsets.UTF_8);
+        ok(live.contains("Turn.looksAddressed(you) ? Turn.noAnswer(you) : Turn.notForMe(you)"),
+                "the call writes which kind of silence it was");
+        ok(live.contains("not for me, so nothing was answered"), "and journals the same distinction");
 
         System.out.println("TurnTest ok: " + checks + " checks");
     }

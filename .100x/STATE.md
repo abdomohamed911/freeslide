@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.32 (code 99) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.33 (code 100) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -149,6 +149,10 @@ Fixed since: the live call's reply died at the first sound in the room. The micr
 the app was speaking, and the server took that as an interruption. Input heard while it talks is held now and
 handed over when the reply finishes, so the app hears everything and does not interrupt itself; a stop throws
 the held input away. Barge-in is off until the owner can be told from the room reliably.
+
+Fixed since: a voice the call heard and did not answer left no trace, so a person could not tell "listening and
+not for me" from "stuck". The turn now writes which kind of silence it was: "heard: ... - not for me" for room
+speech, "heard: ... - no answer came back" when the words looked meant for it and nothing came back.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

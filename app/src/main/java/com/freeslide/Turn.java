@@ -36,6 +36,13 @@ public final class Turn {
         return false;
     }
 
+    /** The line the transcript gets when the words looked meant for the app and no answer came back. */
+    public static String noAnswer(String heard) {
+        String h = heard == null ? "" : heard.trim().replace('\n', ' ');
+        if (h.length() > 100) h = h.substring(0, 100) + "\u2026";
+        return "heard: " + h + " - no answer came back";
+    }
+
     /** The line the transcript gets when a voice was heard and was not for the app. */
     public static String notForMe(String heard) {
         String h = heard == null ? "" : heard.trim().replace('\n', ' ');

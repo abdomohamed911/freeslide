@@ -600,6 +600,16 @@ public final class Live {
         heard.setLength(0);
         spoken.setLength(0);
         if (you.isEmpty() && me.isEmpty()) return;
+        // It heard a voice and said nothing. The transcript says which kind of nothing that was, so a person
+        // can tell "listening, and that was not for me" from "stuck": the first is the app working, the second
+        // is a problem, and they look identical if silence is all that is written.
+        if (!you.isEmpty() && me.isEmpty()) {
+            String line = Turn.looksAddressed(you) ? Turn.noAnswer(you) : Turn.notForMe(you);
+            Journal.said(chatId, line);
+            Journal.line("live turn: " + (Turn.looksAddressed(you) ? "it was for me and nothing came back"
+                    : "not for me, so nothing was answered") + ": \"" + shorten(you) + "\"");
+            return;
+        }
         StringBuilder sb = new StringBuilder();
         if (!you.isEmpty()) sb.append("You said: ").append(you).append('\n');
         if (!me.isEmpty()) sb.append(me);
