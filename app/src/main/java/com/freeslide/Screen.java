@@ -56,9 +56,12 @@ public class Screen extends AccessibilityService {
     private final Generation readings = new Generation();
     private final List<String> labels = new ArrayList<>();
 
-    private static final int MAX_ELEMENTS = 120;
+    private static final int MAX_ELEMENTS = 160;
     private static final int MAX_CHARS = 7000;
-    private static final int MAX_DEPTH = 12;
+    // Clock's timer screen puts the 1m/5m/10m/15m chips and Start below twelve levels of containers, so the
+    // chips were never numbered and the model tapped coordinates it read off the picture: luck, not a
+    // mechanism. Eighteen levels reaches them and the element cap still bounds the list.
+    private static final int MAX_DEPTH = 18;
 
     @Override
     public void onCreate() {
@@ -707,13 +710,17 @@ public class Screen extends AccessibilityService {
         queue.add(root);
         depth.add(0);
         int chars = 0;
+        boolean cutShort = false;
         boolean toldAboutADeadNode = false;
         while (!queue.isEmpty() && nodes.size() < MAX_ELEMENTS && chars < MAX_CHARS) {
             AccessibilityNodeInfo n = queue.poll();
             Integer dBox = depth.poll();
             int d = dBox == null ? 0 : dBox;
             if (n == null) continue;
-            if (d > MAX_DEPTH) continue;
+            if (d > MAX_DEPTH) {
+                cutShort = true;
+                continue;
+            }
             // One node that died between two calls must not end the read: each element is its own try.
             try {
                 Rect b = box(n);
@@ -742,6 +749,15 @@ public class Screen extends AccessibilityService {
                     depth.add(d + 1);
                 }
             }
+        }
+        if (cutShort || nodes.size() >= MAX_ELEMENTS || chars >= MAX_CHARS) {
+            // A list that stopped early must say so. Without it the model reads the list as the whole screen
+            // and taps coordinates it guessed off a screenshot, which is how the 5m chip was pressed.
+            Journal.line("the screen list stopped early: " + nodes.size() + " elements, "
+                    + (cutShort ? "deeper than " + MAX_DEPTH + " levels" : "at the element cap")
+                    + ", so some controls are not in it");
+            sb.append("(this list stopped before every control on the screen: there is more here than is listed."
+                    + " Scroll, or look again, instead of tapping a point you worked out from the picture)\n");
         }
         if (nodes.isEmpty()) sb.append("(no labelled elements on this screen)\n");
         // Numbered in the order a person reads the screen, not the order the tree happened to hand the

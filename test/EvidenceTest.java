@@ -47,8 +47,10 @@ public class EvidenceTest {
         ok(Evidence.quoted("3 [Button] Save").isEmpty(), "a line with no quotes has none");
 
         String runner = Files.readString(Path.of("app/src/main/java/com/freeslide/Runner.java"), StandardCharsets.UTF_8);
-        ok(runner.contains("Evidence.pick(said, Screen.I.snapshot(), lastChange)"),
-                "the runner asks for the row that answered");
+        ok(runner.contains("Evidence.pick(said, now, \"\")"),
+                "the runner asks for the row that answered on the screen it ended on, not the change from a step in the middle");
+        ok(runner.contains("Evidence.onScreen(now)"),
+                "and falls back to the rows that are on the screen now");
 
         System.out.println("  ok    evidence: the row that answered is quoted, not the first row that changed");
         System.out.println("        " + checks + " checks");

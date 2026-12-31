@@ -38,6 +38,34 @@ public final class Evidence {
         return best.isEmpty() ? fallback : best;
     }
 
+    /**
+     * Up to three different rows that are on the screen now, in reading order.
+     *
+     * The bubble used to print the strongest change of the run, which is the rows that appeared at the step
+     * that changed something: for a timer it printed "Add timer, Alarms, Alarms" while the phone was on the
+     * timers list with 04:45 counting down. A row on the screen now is what the phone actually shows.
+     */
+    public static String onScreen(List<String> labels) {
+        if (labels == null || labels.isEmpty()) return "";
+        java.util.List<String> values = new java.util.ArrayList<>();
+        java.util.List<String> plain = new java.util.ArrayList<>();
+        for (String line : labels) {
+            String text = quoted(line);
+            if (text.length() < 2) continue;
+            if (plain.contains(text) || values.contains(text)) continue;
+            if (text.matches(".*\\d.*")) values.add(text);
+            else plain.add(text);
+        }
+        java.util.List<String> pick = values.isEmpty() ? plain : values;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < pick.size() && i < 3; i++) {
+            if (sb.length() > 0) sb.append(", ");
+            String t = pick.get(i);
+            sb.append(t.length() > 40 ? t.substring(0, 40) + "..." : t);
+        }
+        return sb.toString();
+    }
+
     /** The words inside the first pair of quotes on an element line, or empty. */
     public static String quoted(String line) {
         if (line == null) return "";

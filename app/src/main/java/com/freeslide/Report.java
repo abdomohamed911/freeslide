@@ -111,6 +111,22 @@ public final class Report {
         return "";
     }
 
+    /** The same list with repeats removed, so a line never reads "Alarms, Alarms". */
+    static String distinct(String list) {
+        if (list == null || list.indexOf(',') < 0) return list == null ? "" : list;
+        java.util.LinkedHashSet<String> seen = new java.util.LinkedHashSet<>();
+        for (String part : list.split(",")) {
+            String t = part.trim();
+            if (!t.isEmpty()) seen.add(t);
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String t : seen) {
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(t);
+        }
+        return sb.toString();
+    }
+
     /**
      * The one message a task ends with. closing is what the model said, change is the strongest thing that
      * appeared on screen, failure is why it failed when it did, end is "done", "failed" or "stopped".
@@ -128,6 +144,7 @@ public final class Report {
         sb.append(what);
         String changed = change == null ? "" : change.trim();
         if (changed.startsWith("new on screen: ")) changed = changed.substring("new on screen: ".length());
+        changed = distinct(changed);
         if (!changed.isEmpty() && !what.toLowerCase(Locale.US).contains(changed.toLowerCase(Locale.US))) {
             sb.append('\n').append("On screen: ").append(changed);
         }

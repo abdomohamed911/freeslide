@@ -82,7 +82,11 @@ public final class Runner implements Runnable {
         // The evidence points at the row that answered, not at the first row that changed.
         String evidence = lastChange;
         if (end == Journal.State.DONE && Screen.I != null) {
-            evidence = Evidence.pick(said, Screen.I.snapshot(), lastChange);
+            // The rows on the screen it finished on, not the rows that appeared at some earlier step: a
+            // change from the middle of the run is not what the phone shows now.
+            java.util.List<String> now = Screen.I.snapshot();
+            evidence = Evidence.pick(said, now, "");
+            if (evidence.isEmpty()) evidence = Evidence.onScreen(now);
         }
         return Report.build(said, evidence, why, ending, acts);
     }
@@ -543,6 +547,9 @@ public final class Runner implements Runnable {
     public void run() {
         current = this;
         running = true;
+        // A run starts with every model allowed again: a model that was out of quota yesterday, or in the
+        // run before this one, is tried again rather than skipped for good.
+        Model.clearOutForTheDay();
         final long startedAt = System.currentTimeMillis();
         // A new goal: anything left in flight from the last one may not count.
         Screen.invalidateGestures();

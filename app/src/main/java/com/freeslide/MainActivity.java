@@ -54,6 +54,8 @@ public class MainActivity extends Activity {
     private View drawer, scrim;
     private String chatLines = "";
     private boolean drawerOpen = false;
+    /** What the drawer showed when it was last built, so a journal line does not rebuild it under a finger. */
+    private String drawerSignature = "";
     private boolean thinking = false;
 
     private final Runnable refresh = this::render;
@@ -155,9 +157,50 @@ public class MainActivity extends Activity {
         chatScroll.setOnTouchListener(new View.OnTouchListener() {
             float downY = 0f;
             float downRawY = 0f;
+            float edgeDownX = -1f;
+            float edgeDownY = 0f;
+            boolean edgeDone = false;
+
+            /** The drawer is reachable from the body of the screen: a heads-up card can cover the menu button. */
+            private void edge(android.view.MotionEvent e) {
+                switch (e.getActionMasked()) {
+                    case android.view.MotionEvent.ACTION_DOWN:
+                        edgeDownX = e.getRawX();
+                        edgeDownY = e.getRawY();
+                        edgeDone = false;
+                        break;
+                    case android.view.MotionEvent.ACTION_MOVE: {
+                        if (edgeDone || edgeDownX < 0f) break;
+                        float dx = e.getRawX() - edgeDownX;
+                        float dy = e.getRawY() - edgeDownY;
+                        if (!drawerOpen && EdgeSwipe.opensDrawer(edgeDownX, dx, dy, dp(24), dp(56))) {
+                            edgeDone = true;
+                            Journal.line("drawer: opened by a swipe from the left edge");
+                            openDrawer(true);
+                        }
+                        break;
+                    }
+                    case android.view.MotionEvent.ACTION_UP:
+                    case android.view.MotionEvent.ACTION_CANCEL: {
+                        if (drawerOpen && edgeDownX >= 0f && !edgeDone) {
+                            float dx = e.getRawX() - edgeDownX;
+                            float dy = e.getRawY() - edgeDownY;
+                            if (EdgeSwipe.closesDrawer(dx, dy, dp(56))) {
+                                Journal.line("drawer: closed by a swipe left");
+                                openDrawer(false);
+                            }
+                        }
+                        edgeDownX = -1f;
+                        break;
+                    }
+                    default:
+                        break;
+                }
+            }
 
             @Override
             public boolean onTouch(View v, android.view.MotionEvent e) {
+                edge(e);
                 boolean atBottom = !chatScroll.canScrollVertically(1);
                 switch (e.getActionMasked()) {
                     case android.view.MotionEvent.ACTION_DOWN:
@@ -1198,7 +1241,17 @@ public class MainActivity extends Activity {
         chatTitle.setText(open == null ? "Freeslide" : open.shownTitle());
         renderChat();
         scrollToNewest();
-        if (drawerOpen) renderChats();
+        if (drawerOpen) {
+            // A run writes a journal line every step, and each one came through here and rebuilt the chat
+            // list: a tap on Logs landed DOWN on a row that was removed before UP, so the drawer could not
+            // be tapped at all during a run and the log could not be read. The list is rebuilt only when
+            // what it shows has changed.
+            String sig = drawerSignature();
+            if (!sig.equals(drawerSignature)) {
+                drawerSignature = sig;
+                renderChats();
+            }
+        }
         int color;
         switch (s) {
             case RUNNING:
@@ -1703,6 +1756,16 @@ public class MainActivity extends Activity {
     }
 
     /** The chats, newest first, in the drawer. Tap to open, long-press to rename or delete. */
+    /** What the drawer shows, in one string, so it is rebuilt only when that changes. */
+    private String drawerSignature() {
+        StringBuilder sb = new StringBuilder();
+        List<Chats.Chat> chats = Chats.all();
+        for (Chats.Chat c : chats) {
+            sb.append(c.id).append('|').append(c.shownTitle()).append('\n');
+        }
+        return sb.toString();
+    }
+
     private void renderChats() {
         drawerChats.removeAllViews();
         final List<Chats.Chat> chats = Chats.all();

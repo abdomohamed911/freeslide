@@ -1,0 +1,13 @@
+Failure: the timer run reached Clock's 5m preset by tapping coordinates it read off a screenshot, because the chips
+and Start were not in the accessibility element list: Clock puts them below twelve levels of containers and the
+collector stopped at twelve. Journal: "tap 402 760 5m chip is visible in screenshot but not in accessibility
+elements". A preset pressed by guesswork fails the moment the layout shifts.
+Expected result: the collector reaches eighteen levels and one hundred and sixty elements, and when a list does stop
+early it says so in the observation and the journal, so a partial screen is never read as the whole screen.
+Check: test/EvidenceScreenTest.java
+Failing run, 1.44.41 before the fix:
+Exception in thread "main" java.lang.AssertionError: the rows on the screen now, values first: wanted "1m, 5m, 04:45" got ""
+TESTS FAILED
+Passing run, 1.44.42:
+EvidenceScreenTest ok: 4 checks
+TESTS PASSED

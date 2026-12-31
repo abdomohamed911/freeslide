@@ -72,6 +72,26 @@ public final class Model {
         return Routing.firstEligible(wanted, Prefs.paidEnabled(), Prefs.baseUrl(), Prefs.billingTier());
     }
 
+    /**
+     * Models whose quota is gone for the day, so a run does not spend minutes asking them again.
+     *
+     * 3.6-flash answered 429 with a retry delay of 5568 seconds: that is the day's allowance spent, not a
+     * spike. Retrying it is three and a half minutes of a run standing still, which is what the tester
+     * measured before hydrogen did the work.
+     */
+    private static final java.util.Set<String> OUT_FOR_THE_DAY =
+            java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
+
+    /** A new run starts with every model allowed again: the day may have turned over. */
+    public static void clearOutForTheDay() {
+        OUT_FOR_THE_DAY.clear();
+    }
+
+    /** A day-long wait is the quota, not a spike. Five minutes is well past any spike this app has seen. */
+    static boolean outForTheDay(long retryAfterMs) {
+        return retryAfterMs >= 300000L;
+    }
+
     /** Every request gets an id of its own, so a retry can never be mistaken for the same request. */
     private static final java.util.concurrent.atomic.AtomicLong SEQ =
             new java.util.concurrent.atomic.AtomicLong();
@@ -608,6 +628,10 @@ public final class Model {
         for (int mi = 0; mi < chain.size(); mi++) {
             if (cb.stopped()) break;
             String model = chain.get(mi);
+            if (OUT_FOR_THE_DAY.contains(model)) {
+                last = model + ": out for the day, so it was skipped";
+                continue;
+            }
             Journal.model = model;
             for (int attempt = 0; attempt < 3 && !cb.stopped(); attempt++) {
                 // The credit check stands in front of every model call, and this is the only place a
@@ -695,6 +719,14 @@ public final class Model {
                 // cheap, and demoting it for an hour pushed every run onto a slower model.
                 if (a.modelProblem) Prefs.markBad(model);
                 if (a.modelProblem) break;
+                if (outForTheDay(a.retryAfterMs)) {
+                    // The journal says it once, and the chain never asks this model again in this run.
+                    if (OUT_FOR_THE_DAY.add(model)) {
+                        Journal.line("model: " + model + " is out for the day (the provider asked for "
+                                + Math.max(1, a.retryAfterMs / 60000) + " minutes), so it is skipped from here on");
+                    }
+                    break;
+                }
                 if (attempt < 2) {
                     // Waiting on a busy model is the run standing still: the tester measured one step every five
                     // minutes while a 503 retried underneath a chain that had other models to try. Two seconds is
@@ -804,6 +836,7 @@ public final class Model {
                 a.text = got.toString();
                 a.reason = "HTTP " + code + tail(errorText(conn), 220);
                 a.retryAfterMs = retryAfterMs(conn);
+                if (a.retryAfterMs <= 0) a.retryAfterMs = retryDelayInBody(a.text);
                 // 400, 401, 403, 404, 405, 413, 422 and 429 are refusals before any work: the provider
                 // says it did not process the request, so nothing was billed. 408 and the 5xx family are
                 // not proof either way and stay unknown.
@@ -920,6 +953,24 @@ public final class Model {
             return readAll(es);
         } catch (Throwable t) {
             return "";
+        }
+    }
+
+    /**
+     * The provider's own retry delay from an error body, such as Gemini's "retryDelay": "5568s".
+     *
+     * The Retry-After header is not always there, and a day-long wait is the only way to tell a spent quota
+     * from a busy minute.
+     */
+    static long retryDelayInBody(String body) {
+        if (body == null || body.isEmpty()) return 0;
+        try {
+            java.util.regex.Matcher m = java.util.regex.Pattern
+                    .compile("\"retryDelay\"\\s*:\\s*\"(\\d+)(?:\\.\\d+)?s\"").matcher(body);
+            if (!m.find()) return 0;
+            return Long.parseLong(m.group(1)) * 1000L;
+        } catch (Throwable t) {
+            return 0;
         }
     }
 

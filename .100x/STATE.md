@@ -14,9 +14,17 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.41 (code 108) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.42 (code 109) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
+
+The bubble's "On screen" line is the screen the run ended on (1.44.42). It printed the strongest change of the run,
+from a step in the middle, and printed one row twice: "On screen: Add timer, Alarms, Alarms" on a phone that was on
+the timers list counting down. Runner now takes the evidence from a fresh read at the end, Evidence.onScreen lists up
+to three different rows that are on the screen now, and Report.distinct removes repeats. A model whose quota is gone
+for the day is skipped for the rest of the run: a 429 with a retry delay of five minutes or more, from the
+Retry-After header or the body's retryDelay, is logged once and never retried in that run. The drawer no longer
+rebuilds its list on every journal line, which is why it could not be tapped during a run.
 
 Credits, as the code stands and as he asked: Model settles on the provider's reported tokens whenever the
 response carries usage (Credits.settle with source "provider", which releases the reservation and books the
@@ -27,6 +35,18 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The drawer is reachable when the corner is covered (1.44.42). A heads-up notification sits over the menu button:
+a Clock alarm at 6:40 covered it and the drawer could not be opened until the alarm was stopped. A swipe from the left
+edge of the chat body opens the drawer, and a swipe left closes it, so the journal is readable whatever is drawn over
+the top bar. The drawer also stopped rebuilding its list on every journal line, which is why taps on it were lost
+during a run. Held by must-not-break/menu-under-a-heads-up.txt (test/EdgeSwipeTest.java).
+
+The element list reaches preset chips (1.44.42). Clock's timer screen put the 1m/5m/10m/15m chips and Start below
+twelve levels of containers, so they were never numbered: the journal line "tap 402 760" was the model pressing a
+point it read off the screenshot, which is luck rather than a mechanism. MAX_DEPTH is eighteen and MAX_ELEMENTS is
+one hundred and sixty, and a list that stops early says so in the observation and the journal, so a partial screen
+is never read as the whole one. Held by must-not-break/screen-list-cut-short.txt (test/EvidenceScreenTest.java). must-not-break/run-observes-itself.txt holds the self-capture rule.
 
 The run never observes itself (1.44.41). Held by must-not-break/run-observes-itself.txt (test/SendBackTest.java). Windows.pick leaves this app's own windows out, so on a screen that was
 ours the front app read "unknown" and the screenshot showed the run its own chat: steps 2, 4, 5 and 5 of one run
