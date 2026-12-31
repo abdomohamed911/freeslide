@@ -671,6 +671,14 @@ public final class Overlay {
     }
 
     public static void hide() {
+        // A question that outlives its run is worse than no question: the card stays up, the next task
+        // shows an ask nobody is waiting on, and the run that asked sits blocked. Everything goes here.
+        pending = null;
+        final CountDownLatch waiting = latch;
+        final AtomicBoolean answerNow = answer;
+        if (answerNow != null) answerNow.set(false);
+        if (waiting != null) waiting.countDown();
+        MAIN.post(Overlay::dropAskWindow);
         MAIN.post(() -> {
             LinearLayout box = root;
             if (box == null) return;

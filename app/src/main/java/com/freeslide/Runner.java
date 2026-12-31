@@ -518,6 +518,8 @@ public final class Runner implements Runnable {
         long t0 = System.currentTimeMillis();
         String outcome = "stopped";
         Journal.State end = Journal.State.STOPPED;
+        // A no from an earlier run is that run's, never this one's.
+        Actions.refused = "";
         msgs.add(new Msg("system", SYSTEM, null));
         Journal.systemPrompt = SYSTEM;
         // Only this chat's own conversation, so a task never carries another chat's history with it.
@@ -896,8 +898,12 @@ public final class Runner implements Runnable {
             // A no from the owner is not a failure of the app: the run stopped because he decided, and the
             // chat says what did not happen instead of showing a bare "failed".
             if (Actions.refused != null && !Actions.refused.isEmpty()) {
-                end = Journal.State.STOPPED;
-                outcome = Actions.refused;
+                // Only when the run is not finishing its job: a no that was worked around must not turn a
+                // finished task into a stop. The sentence belongs to the run that took the no, so it goes.
+                if (end != Journal.State.DONE) {
+                    end = Journal.State.STOPPED;
+                    outcome = Actions.refused;
+                }
                 Actions.refused = "";
             }
             Journal.setState(end, outcome);

@@ -7,5 +7,5 @@ Failing run, 1.44.21 before the fix:
 Exception in thread "main" java.lang.AssertionError: the question has its own layer
 TESTS FAILED
 Passing run, 1.44.22:
-AskSurfaceTest ok: 16 checks
+AskSurfaceTest ok: 21 checks
 TESTS PASSED

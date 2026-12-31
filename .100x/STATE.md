@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.23 (code 90) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.24 (code 91) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -85,6 +85,11 @@ Fixed since: the Logs box could not be scrolled and Copy log pasted a truncated 
 ScrollView, the text is selectable, and Copy log copies the whole run and says how many characters it took.
 Fixed since: the shade showed only the first 60 characters of the question; the notification carries the
 whole sentence as its big text now.
+
+Fixed since: a question could outlive its run. Overlay.hide, which every stopped run calls, now clears the
+question, takes its layer down and releases a blocked wait; a no is cleared at the start of every run and
+only turns the run into a stop when the run did not finish its job. A stuck ask would have blocked every
+later task and looked like the app being slow.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

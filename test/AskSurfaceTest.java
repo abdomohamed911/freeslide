@@ -34,6 +34,16 @@ public class AskSurfaceTest {
         ok(main.contains("Overlay.answerAsk(false)"), "Deny answers it");
         ok(main.contains("addView(askCard, 0)"), "the card is at the top, where it is seen first");
 
+        // A question that outlives its run blocks the next one, and nobody reports it: it looks like the app
+        // being slow. Stopping a run clears the question, the layer and the wait.
+        ok(overlay.contains("pending = null;"), "stopping clears the question");
+        ok(overlay.contains("if (waiting != null) waiting.countDown();"), "stopping releases a blocked wait");
+        ok(overlay.contains("MAIN.post(Overlay::dropAskWindow);"), "stopping takes the question's layer down");
+        String runner = Files.readString(Path.of("app/src/main/java/com/freeslide/Runner.java"),
+                StandardCharsets.UTF_8);
+        ok(runner.contains("Actions.refused = \"\";"), "a no does not outlive its run");
+        ok(runner.contains("if (end != Journal.State.DONE)"), "a worked-around no never turns a done task into a stop");
+
         String session = Files.readString(Path.of("app/src/main/java/com/freeslide/SessionService.java"),
                 StandardCharsets.UTF_8);
         ok(session.contains("setContentIntent(open)"), "the notification opens the app");
