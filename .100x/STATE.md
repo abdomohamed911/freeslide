@@ -7,14 +7,21 @@ screenshots assume a web app it can start and photograph, which a native Android
 of that is used here. The harness fails if this file is older than the last commit that changed the
 app, or if it loses its Stage, its Next step or its risks.
 
-Stage: the chat answer path is grounded now. Questions go to a native Gemini call with Google Search
-switched on (Grounded, gemini-2.5-flash-lite, Free tier only), and fall back to the old feed search when
-that call refuses, rate limits or answers nothing. The ChatGPT-style redesign is complete in code. At
-1.44.9 (code 76) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+Stage: the grounded path is built, tested and streamed, and it is switched off. Google's terms say a
+grounded result may only be shown together with its search suggestions, up to five, unmodified, and this
+app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
+feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
+grounded call ready to use). The ChatGPT-style redesign is complete in code. At
+1.44.10 (code 77) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
-Next step: run the owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",
+Next step: draw the search suggestions with a grounded answer, then flip Grounded.SUGGESTIONS_RENDERED.
+The minimum is Google's own renderedContent snippet, drawn verbatim: it is HTML, so the only faithful way
+without modifying it is a small Android WebView showing that string, up to five links beside it. The open
+decision is storage: a grounded answer saved in the chat is shown again on reopen, and Google's terms
+allow storing the grounded text as chat history but not the suggestions, so either the snippet is stored
+with the message or the answer is re-run when the chat is opened. Then run the owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",
 then a general question, a code question, and airplane mode. Then the visual accessibility sweep on a screen, at font scale 2.0, 320 dp wide, in
 landscape, with the keyboard open, and with TalkBack in use, then fill the screenshot column of the
 two tables in docs/UI_REFERENCE.md and docs/UI_AUDIT.md from what the screens actually show. That is
@@ -53,9 +60,13 @@ FREESLIDE_KEYSTORE set. The GitHub token lives in /tmp/ghtok and is revoked at t
 - Grounding on gemini-2.5-flash-lite is free of charge up to 500 RPD on the Free tier, shared with
   Flash (Google's pricing page, read 31 Dec 2026). The app counts it in the credit ledger but reserves
   no dollars; if that limit is ever exceeded the call 429s and the answer falls back, saying so.
-- Google sends a searchEntryPoint block that its terms ask to be shown. The app notices it and does not
-  render it: it is HTML and this app draws no HTML. Open item, not a silent one.
-- The grounded path streams nothing yet: it is one request and one answer. The task loop still streams.
+- The search suggestions are a requirement, not a courtesy. Gemini API terms, Grounding with Google
+  Search: "will only display the Grounded Results with the associated Search Suggestion(s)", "up to a
+  maximum of 5 Search Suggestions", and "will not modify, or intersperse any other content with" them.
+  The grounded path is therefore off until the snippet is drawn, and the old feed path is what answers.
+- The grounded call streams (streamGenerateContent?alt=sse, one bubble that grows, the finished answer
+  replaces it and only the finished answer is stored). The feed fallback does not stream: it has no
+  stream to read.
 - The must-not-break files (.100x/must-not-break/*.txt) are checked for shape, not for truth: they prove
   a pass named a failure, an expected result and evidence, not that the evidence is the right evidence.
   Read the evidence file, not only the summary line.

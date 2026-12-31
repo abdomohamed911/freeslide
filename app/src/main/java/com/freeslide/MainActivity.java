@@ -54,6 +54,8 @@ public class MainActivity extends Activity {
     /** The last question that was answered, so Regenerate can ask it again without running anything. */
     private String lastQuestion = "";
     private String lastQuery = "";
+    /** The bubble the answer is being written into while it streams, or null when nothing streams. */
+    private TextView liveAnswer;
     private String pendingGoal = "";
     private String pendingChat = "";
 
@@ -480,6 +482,36 @@ public class MainActivity extends Activity {
         }, "triage").start();
     }
 
+    /** The answer as it arrives: one bubble that grows, and the final message replaces it. */
+    private void showLiveAnswer(String soFar) {
+        if (liveAnswer == null) {
+            liveAnswer = new TextView(this);
+            liveAnswer.setTextSize(14f);
+            liveAnswer.setTextColor(getColor(R.color.text));
+            liveAnswer.setBackgroundResource(R.drawable.bg_bubble);
+            int p = dp(11);
+            liveAnswer.setPadding(p, p, p, p);
+            liveAnswer.setLineSpacing(dp(3), 1f);
+            liveAnswer.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.86f));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            lp.gravity = Gravity.START;
+            lp.topMargin = dp(7);
+            chatList.addView(liveAnswer, lp);
+        }
+        Markup.Rendered rich = Markup.render(soFar);
+        liveAnswer.setText(rich.text);
+        if (Markup.isRtl(rich.text)) liveAnswer.setTextDirection(View.TEXT_DIRECTION_RTL);
+        if (chatScroll != null) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    /** Takes the streaming bubble away: what is stored is the finished answer, never the half of it. */
+    private void clearLiveAnswer() {
+        if (liveAnswer == null) return;
+        if (chatList != null) chatList.removeView(liveAnswer);
+        liveAnswer = null;
+    }
+
     /** The last ten messages of this chat as real turns, for a follow-up to mean what he meant. */
     private String historyFor(String chatId) {
         List<Chats.Msg> msgs = Chats.last(chatId, 10);
@@ -546,7 +578,10 @@ public class MainActivity extends Activity {
         });
         // The grounded call first: the model searches and reads for itself, so an old headline cannot
         // pass for today's news. It is only available on Google's own endpoint with a Free project.
-        final Model.Ground g = Model.grounded(question, history);
+        // Streamed: the words are drawn as they arrive, in a bubble of their own that the final message
+        // replaces, so nothing half-written is ever stored as the answer.
+        final Model.Ground g = Model.grounded(question, history, soFar -> runOnUiThread(() -> showLiveAnswer(soFar)));
+        runOnUiThread(this::clearLiveAnswer);
         if (g != null && g.ok()) {
             String first = "";
             if (g.sources != null && !g.sources.trim().isEmpty()) {
@@ -997,6 +1032,9 @@ public class MainActivity extends Activity {
     }
 
     private void renderChat() {
+        // While an answer streams, the live bubble is the newest line; rebuilding the list under it
+        // would throw the half-written answer away on every state change.
+        if (liveAnswer != null) return;
         List<Chats.Msg> msgs = Journal.chat(120);
         StringBuilder sig = new StringBuilder();
         for (Chats.Msg m : msgs) sig.append(m.at).append(m.who).append(m.text.length()).append('|');

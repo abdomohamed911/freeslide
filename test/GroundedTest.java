@@ -73,6 +73,32 @@ public class GroundedTest {
         ok(Grounded.hasEntryPoint(response), "a search entry point is noticed when Google sends one");
         ok(!Grounded.hasEntryPoint("{\"candidates\":[]}"), "and not invented when it does not");
 
+        // Streaming: the SSE framing, and the fact that the streamed answer is the same text.
+        ok(Grounded.sseData("data: {\"a\":1}").equals("{\"a\":1}"), "a data line gives its JSON");
+        ok(Grounded.sseData("data:{\"a\":1}").equals("{\"a\":1}"), "no space after the colon is fine too");
+        ok(Grounded.sseData("event: ping") == null, "a line that is not data is skipped");
+        ok(Grounded.sseData("") == null && Grounded.sseData(null) == null, "an empty line and a null line are skipped");
+        ok(Grounded.sseData("data: [DONE]").equals("[DONE]"), "the terminator is recognised");
+        String chunk1 = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"برشلونة \"}]}}]}";
+        String chunk2 = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"كسب 2-1\"}]}}]}";
+        ok(Grounded.text(chunk1).equals("برشلونة"), "a streamed fragment is read on its own");
+        ok(Grounded.text(chunk2).equals("كسب 2-1"), "and so is the next one");
+        String streamed = "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"برشلونة\"}]},"
+                + "\"groundingMetadata\":{\"groundingChunks\":[{\"web\":{\"title\":\"Yoom7\",\"uri\":\"https://yoom7.com/a\"}}]}}]}";
+        ok(Grounded.sources(streamed).equals("Yoom7 - https://yoom7.com/a"), "sources are read out of a streamed chunk");
+        String stream = Files.readString(Path.of("app/src/main/java/com/freeslide/Grounded.java"), StandardCharsets.UTF_8);
+        ok(stream.contains(":streamGenerateContent?alt=sse"), "the streaming call asks for SSE");
+        ok(stream.contains("sink.onText(all.toString())"), "every fragment is handed on as it arrives");
+
+        // The gate: grounded answers may not be shown without their search suggestions.
+        ok(!Grounded.SUGGESTIONS_RENDERED,
+                "the grounded path is off while the search suggestions are not drawn with the answer");
+        String modelFile = Files.readString(Path.of("app/src/main/java/com/freeslide/Model.java"), StandardCharsets.UTF_8);
+        String groundedBody = modelFile.substring(modelFile.indexOf("public static Ground grounded(String question, String history, Grounded.Sink sink)"),
+                modelFile.indexOf("private static int groundedCount("));
+        ok(groundedBody.contains("Grounded.SUGGESTIONS_RENDERED"),
+                "Model.grounded checks the gate before it does anything else");
+
         // The call itself: one reserve, the scrub first, the key only in the header.
         String model = Files.readString(Path.of("app/src/main/java/com/freeslide/Model.java"), StandardCharsets.UTF_8);
         String grounded = model.substring(model.indexOf("public static Ground grounded("),

@@ -24,6 +24,17 @@ public final class Grounded {
     public static final String MODEL = "gemini-2.5-flash-lite";
     /** Google's own endpoint, the only one this path may talk to. */
     public static final String ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/";
+    /**
+     * Whether this app draws Google's search suggestions with a grounded answer.
+     *
+     * Google's Gemini API terms, "Grounding with Google Search", say a grounded result may only be
+     * displayed together with its associated Search Suggestions, up to five, and that neither may be
+     * modified. This app does not draw them yet, so the grounded path is switched off here and the
+     * question goes down the feed path instead. Turning this on without drawing the suggestions would
+     * display grounded results without them, which the terms do not allow.
+     */
+    public static final boolean SUGGESTIONS_RENDERED = false;
+
     /** How much of the chat goes with the question. The last ten messages, capped. */
     public static final int MAX_HISTORY = 4000;
 
@@ -35,6 +46,8 @@ public final class Grounded {
         public int status;
         public String body = "";
         public String why = "";
+        /** The streamed grounding lines, when the answer came back streamed. */
+        public String grounding = "";
 
         public boolean ok() {
             return status == 200 && body != null && !body.trim().isEmpty();
@@ -211,6 +224,86 @@ public final class Grounded {
     /** Whether Google sent a search entry point, which its terms ask to be shown when present. */
     public static boolean hasEntryPoint(String json) {
         return json != null && json.contains("\"searchEntryPoint\"");
+    }
+
+    /** Where the words go as they arrive. */
+    public interface Sink {
+        void onText(String soFar);
+    }
+
+    /**
+     * The same call, streamed: the model answers as it reads, and every fragment is handed to the sink
+     * so the chat can draw the words as they come instead of waiting for the last one.
+     *
+     * The endpoint takes ?alt=sse and sends "data: {json}" lines, each a GenerateContentResponse with
+     * its own text part. The answer is the parts in order, which is the same text the one-shot call
+     * would have returned.
+     */
+    public static Result askStream(String key, String question, String history, String today, Sink sink) {
+        Result r = new Result();
+        if (key == null || key.trim().isEmpty()) {
+            r.why = "no key";
+            return r;
+        }
+        HttpURLConnection conn = null;
+        StringBuilder all = new StringBuilder();
+        StringBuilder grounding = new StringBuilder();
+        try {
+            String url = ENDPOINT + MODEL + ":streamGenerateContent?alt=sse";
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(90000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("x-goog-api-key", key.trim());
+            byte[] out = body(question, history, today).getBytes("UTF-8");
+            conn.setFixedLengthStreamingMode(out.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(out);
+            }
+            r.status = conn.getResponseCode();
+            if (r.status != 200) {
+                InputStream err = conn.getErrorStream();
+                if (err != null) r.body = read(err);
+                r.why = r.status == 429 ? "the live search allowance is spent for now"
+                        : "the search call was refused (" + r.status + ")";
+                return r;
+            }
+            java.io.BufferedReader in = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(conn.getInputStream(), "UTF-8"));
+            String line;
+            while ((line = in.readLine()) != null) {
+                String data = sseData(line);
+                if (data == null) continue;
+                if (data.equals("[DONE]")) break;
+                String piece = text(data);
+                if (!piece.isEmpty()) {
+                    if (all.length() > 0) all.append('\n');
+                    all.append(piece);
+                    if (sink != null) sink.onText(all.toString());
+                }
+                if (data.contains("groundingChunks")) grounding.append(data).append('\n');
+            }
+            in.close();
+            r.body = all.toString();
+            if (grounding.length() > 0) r.grounding = grounding.toString();
+        } catch (Throwable t) {
+            r.status = r.status == 0 ? 0 : r.status;
+            r.why = t.getClass().getSimpleName();
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return r;
+    }
+
+    /** The JSON after "data:" on one SSE line, or null for a line that is not a data line. */
+    public static String sseData(String line) {
+        if (line == null) return null;
+        String s = line.trim();
+        if (!s.startsWith("data:")) return null;
+        String d = s.substring(5).trim();
+        return d.isEmpty() ? null : d;
     }
 
     /** One POST, with the key in the header and nothing else about the owner in it. */

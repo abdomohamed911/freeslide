@@ -374,6 +374,13 @@ public final class Model {
      * Returns null when this path does not apply, so the caller uses the feed search instead.
      */
     public static Ground grounded(String question, String history) {
+        return grounded(question, history, null);
+    }
+
+    /** The same, streamed into the sink as the words arrive. A null sink means one request, one answer. */
+    public static Ground grounded(String question, String history, Grounded.Sink sink) {
+        // Off until the search suggestions are drawn with the answer, as Google's terms require.
+        if (!Grounded.SUGGESTIONS_RENDERED) return null;
         if (!Prefs.hasKey()) return null;
         if (!Prefs.baseUrl().contains("generativelanguage.googleapis.com")) return null;
         if (Prefs.billingTier() != Prices.Tier.FREE) return null;
@@ -404,10 +411,12 @@ public final class Model {
             g.why = ledger.note();
             return g;
         }
-        Grounded.Result r = Grounded.ask(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()));
+        Grounded.Result r = sink == null
+                ? Grounded.ask(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()))
+                : Grounded.askStream(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), sink);
         Ground g = new Ground();
-        g.text = Grounded.text(r.body);
-        g.sources = Grounded.sources(r.body);
+        g.text = r.body;
+        g.sources = r.grounding.isEmpty() ? Grounded.sources(r.body) : Grounded.sources(r.grounding);
         g.entryPoint = Grounded.hasEntryPoint(r.body);
         g.why = r.why;
         if (r.status == 200 && !g.text.isEmpty()) {
