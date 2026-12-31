@@ -231,6 +231,15 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
         end.setOnClickListener(v -> {
             Live.stop();
             SessionMachine.apply(SessionMachine.Event.END);
+            // Ending a call has to leave the person somewhere: the chat, with the call closed and the
+            // microphone off, not a blank back stack.
+            try {
+                startActivity(new android.content.Intent(this, MainActivity.class)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP
+                                | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            } catch (Throwable t) {
+                Journal.line("call: could not go back to the chat: " + Crash.firstLine(t));
+            }
             finish();
         });
         // Try again and Copy details belong to an error, not to the bottom row.

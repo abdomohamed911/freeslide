@@ -70,13 +70,17 @@ public class AskSurfaceTest {
         String actions = Files.readString(Path.of("app/src/main/java/com/freeslide/Actions.java"),
                 StandardCharsets.UTF_8);
         ok(actions.contains("String askedPackage = svc.foreground();"), "the app the ask was about is recorded");
-        ok(actions.contains("if (!nowPkg.equals(askedPackage))"), "a different screen is noticed");
+        ok(actions.contains("if (!nowPkg.equals(askedPackage) && !askedPackage.isEmpty())"),
+                "a different screen is noticed");
+        ok(actions.contains("so going back to "), "the app goes back to the app the question was about");
+        ok(actions.contains("still the one asked about"), "and checks the control is the same one");
+        ok(actions.contains("returned = true"), "one tap, one action: no second ask");
         ok(actions.contains("so nothing was pressed"), "and it is not treated as a refusal");
         ok(actions.contains("ask: raised for "), "the raise is journaled");
         ok(actions.contains("ask: the answer came back "), "the answer is journaled");
         ok(overlay.contains("ask: answered "), "the surface that answered is journaled");
-        ok(actions.contains("no change: the owner answered while the screen was showing"),
-                "a moved screen comes back as a wait, not a denial");
+        ok(actions.contains("no change: the owner said yes while the app was showing Freeslide"),
+                "when it cannot go back, the run is told plainly");
 
         String session = Files.readString(Path.of("app/src/main/java/com/freeslide/SessionService.java"),
                 StandardCharsets.UTF_8);

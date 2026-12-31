@@ -430,7 +430,8 @@ public final class Live {
                     + (voice.isEmpty() ? " with the default voice" : " with the voice " + Prefs.liveVoice()));
             JSONObject si = new JSONObject();
             JSONArray parts = new JSONArray();
-            parts.put(new JSONObject().put("text", SYSTEM + "\n\n" + Language.instruction(language)));
+            parts.put(new JSONObject().put("text",
+                    SYSTEM + "\n\n" + Language.instruction(language) + "\n\n" + Turn.RULE));
             si.put("parts", parts);
             setup.put("systemInstruction", si);
             JSONArray tools = new JSONArray();

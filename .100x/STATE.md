@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.30 (code 97) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.31 (code 98) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -134,6 +134,16 @@ surface answered.
 Fixed since: a mid-run model switch said "had no allowance left today", which reads as the owner's credits
 being gone. It names both possible budgets, and the switch is said once in the chat, because a slower model is
 why a run wanders.
+
+Fixed since: answering Allow once in the chat cost a second step. The approval now covers that one command in
+that one app: the app goes back to the app the question was about itself, checks the control is still the same
+one, and carries the command out, without asking again. If it cannot go back, or the control is gone, it says so
+and presses nothing.
+Fixed since: the live call answered room speech as a question. Turn.RULE tells the model to answer only what was
+meant for it, to finish its own reply whatever the room does, and never to change language; Turn.notForMe gives
+the transcript the "heard: ... - not for me" line.
+Fixed since: END CALL left the person nowhere. It goes back to the chat with the call closed and the microphone
+off.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

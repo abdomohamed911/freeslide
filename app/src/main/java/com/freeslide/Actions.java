@@ -321,6 +321,7 @@ public final class Actions {
             // What the yes is being asked about, recorded before the question goes up.
             final String askedTask = taskId;
             final String askedPackage = svc.foreground();
+            final String askedLabel = id > 0 ? svc.label(id) : "";
             final String askedFingerprint = svc.currentFingerprint();
             Journal.line("ask: raised for " + shown(cmd, text) + " on "
                     + (askedPackage.isEmpty() ? "an unnamed screen" : askedPackage));
@@ -349,18 +350,44 @@ public final class Actions {
             // plainly, and it reads the screen and issues the command again if it still needs doing. Before
             // this, that case came back as "the approval expired", the run stalled, and the phone sat idle.
             String nowPkg = svc.foreground();
-            if (!nowPkg.equals(askedPackage)) {
-                String moved = "no change: the owner answered while the screen was showing "
-                        + (nowPkg.isEmpty() ? "nothing" : nowPkg) + ", not "
-                        + (askedPackage.isEmpty() ? "the app the question was about" : askedPackage)
-                        + ", so nothing was pressed. Read the screen, open the app again if it is needed, and "
-                        + "issue the command once more if it still needs doing";
-                Journal.line("ask: " + moved);
-                log(shown(cmd, text), moved);
-                end(a, moved, "BLOCKED", Action.State.BLOCKED);
-                return moved;
+            boolean returned = false;
+            if (!nowPkg.equals(askedPackage) && !askedPackage.isEmpty()) {
+                // The owner answered in the app, so the app the question was about is no longer in front.
+                // One tap, one action: the yes covers this one command in this one app, so the app goes back
+                // itself and carries it out, without asking a second time.
+                Journal.line("ask: the answer came from the app, so going back to " + askedPackage);
+                try {
+                    svc.openApp(askedPackage);
+                } catch (Throwable t) {
+                    Journal.line("ask: could not go back to " + askedPackage + ": " + Crash.firstLine(t));
+                }
+                for (int i = 0; i < 10 && !askedPackage.equals(svc.foreground()); i++) {
+                    try {
+                        Thread.sleep(250);
+                    } catch (InterruptedException ignored) {
+                        break;
+                    }
+                    svc.observe();
+                }
+                boolean back = askedPackage.equals(svc.foreground());
+                boolean sameControl = id <= 0 || askedLabel.isEmpty() || askedLabel.equals(svc.label(id));
+                Journal.line("ask: back in " + (back ? askedPackage : "no app") + ", the control is "
+                        + (sameControl ? "still the one asked about" : "not the one asked about"));
+                if (back && sameControl) {
+                    returned = true;
+                } else {
+                    String moved = "no change: the owner said yes while the app was showing Freeslide, and "
+                            + (back ? "the control the question was about is not on the screen any more"
+                                    : "the app the question was about could not be brought back")
+                            + ", so nothing was pressed. Read the screen and do it again if it still needs doing";
+                    Journal.line("ask: " + moved);
+                    log(shown(cmd, text), moved);
+                    end(a, moved, "BLOCKED", Action.State.BLOCKED);
+                    return moved;
+                }
             }
-            if (!Approval.valid(askedFingerprint, svc.currentFingerprint(), askedTask, taskId,
+            if (!returned)
+            if (!returned && !Approval.valid(askedFingerprint, svc.currentFingerprint(), askedTask, taskId,
                     askedObservation, svc.reading(), askedAtMs, System.currentTimeMillis(), Approval.MAX_AGE_MS)) {
                 String r = "denied: the approval expired, because the screen or the task changed while the "
                         + "question was open, so nothing ran. Ask again on the current screen";
