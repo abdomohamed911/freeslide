@@ -1283,6 +1283,43 @@ public class Screen extends AccessibilityService {
         return "could not type: the field did not take the text";
     }
 
+    /**
+     * Presses a number on a keypad, one key at a time, and reads the screen back.
+     *
+     * Clock's timer is a keypad of digit buttons, not a text field: typing into it goes nowhere, which is how a
+     * run sat on "Timer for 0 seconds" for seventy seconds. This presses the keys the screen actually has, and
+     * says what the screen shows afterwards so the run can check the number before it starts anything.
+     */
+    public synchronized String pressKeys(String arg) {
+        String digits = Keypad.digitsOf(arg);
+        if (digits.isEmpty()) return "error: keys needs the number, like keys 700";
+        int[] ids = Keypad.keysFor(digits, labels);
+        if (ids == null) {
+            return "hard: this screen has no key for every digit of " + digits
+                    + ", so the number cannot be pressed here. Press a preset chip that matches, or type into a"
+                    + " real text field if the screen has one.";
+        }
+        java.util.List<String> before = snapshot();
+        StringBuilder pressed = new StringBuilder();
+        for (int i = 0; i < ids.length; i++) {
+            String r = press(ids[i], false);
+            pressed.append(digits.charAt(i));
+            if (r != null && r.startsWith("there is no element")) {
+                return "hard: the keypad changed while pressing " + digits + ", so only " + pressed
+                        + " was pressed. Read the screen and press the rest.";
+            }
+            sleep(120);
+        }
+        sleep(200);
+        String change = diff(before, snapshot());
+        Journal.line("keys: pressed " + digits + " as " + ids.length + " keys");
+        if (change.isEmpty()) {
+            return "pressed " + digits + " as keys, and the screen did not change: read it back and press a preset"
+                    + " chip if one matches the number";
+        }
+        return "pressed " + digits + " as keys, and " + change;
+    }
+
     /** Reads the focused field back and looks for the text in it. */
     private boolean holds(String text) {
         AccessibilityNodeInfo f = focusedEditable();

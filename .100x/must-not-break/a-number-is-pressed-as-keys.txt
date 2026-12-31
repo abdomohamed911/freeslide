@@ -1,0 +1,13 @@
+Failure: the 16 minute timer run sat on Clock's timer screen for seventy seconds with "Timer for 0 seconds" in the setup
+field and no timer started. Nothing written into that field landed, because Clock's keypad is digit buttons, not a text
+field, so a text command goes nowhere and the run repeats itself until the no-progress guard ends it.
+Expected result: a number the owner names is pressed as keys. "keys 700" presses the button for each digit in order,
+reads the screen back and says what changed, and when the screen has no key for a digit it refuses out loud instead of
+pressing something else.
+Check: test/KeypadTest.java
+Failing run, 1.44.45 before the fix:
+Exception in thread "main" java.lang.AssertionError: 700 is three presses in order
+TESTS FAILED
+Passing run, 1.44.46:
+KeypadTest ok: 10 checks
+TESTS PASSED

@@ -38,6 +38,7 @@ public final class Actions {
                 return 1;
             case "type":
             case "enter":
+            case "keys":
             case "swipe":
             case "drag":
                 return 2;
@@ -614,6 +615,8 @@ public final class Actions {
                 return svc.type(id, text);
             case "enter":
                 return svc.enter();
+            case "keys":
+                return svc.pressKeys(arg);
             case "tap": {
                 int[] p = nums(arg);
                 // "tap search" names an element instead of a point. It is the same request as press, and

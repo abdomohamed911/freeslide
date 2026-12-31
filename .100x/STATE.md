@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.45 (code 112) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.46 (code 113) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,13 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+A named duration is pressed as keys (1.44.46). Clock's timer is a keypad of digit buttons, not a text field, so
+nothing written into it lands: the tester watched "Timer for 0 seconds" for seventy seconds with no timer started. The
+new command "keys 700" finds the button for each digit in the element list and presses them in order, then reads the
+screen back and says what changed, and refuses out loud when the screen has no key for a digit rather than pressing
+something else. The prompt now says to press keys rather than type a duration, and to read the number back before
+Start. Held by must-not-break/a-number-is-pressed-as-keys.txt (test/KeypadTest.java).
 
 The wizard opens the screen control switch itself (1.44.45). OPEN THE SWITCH on the "Let it see the screen" step
 landed on a page that was not the accessibility list, so screen control had to be granted by hand. It now opens the
