@@ -100,6 +100,26 @@ public final class Timers {
                 + " and say so: a timer of the wrong length is worse than none.";
     }
 
+    /**
+     * The seconds a goal asks the system to set, or 0 when this is not that kind of task.
+     *
+     * Only a timer the owner named. An alarm, a stopwatch, or a timer with no number in it is not this path.
+     */
+    public static int wanted(String goal) {
+        if (goal == null) return 0;
+        String g = goal.toLowerCase(Locale.US);
+        if (g.contains("alarm") || g.contains("stopwatch") || g.contains("stop watch")) return 0;
+        if (!g.contains("timer") && !g.contains("countdown") && !g.contains("count down")) return 0;
+        return asked(goal);
+    }
+
+    /** What to tell the model once the system has been asked, in one line. */
+    public static String told(int seconds) {
+        return "The timer was set through the system for " + words(seconds) + ", so do not set it again and do not "
+                + "touch the keypad. The Clock screen is in front: read the countdown, then write done with the "
+                + "number you read.";
+    }
+
     /** Seconds as the words a person reads: 7 minutes, 8 minutes 13 seconds. */
     public static String words(int seconds) {
         if (seconds <= 0) return "no time";

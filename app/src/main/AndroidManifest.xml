@@ -3,6 +3,9 @@
     package="com.freeslide">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Asking the system Clock for a timer the owner named, instead of tapping digits into a keypad that puts them
+         in the seconds column. A normal permission: no prompt. -->
+    <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.47 (code 114) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.48 (code 115) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,19 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+A named timer is asked of the system (1.44.48). Clock's keypad puts the digits in the seconds column, so a run asked
+for 7 minutes set "Timer for 7 seconds" and the screen looked right. When the goal names a timer with a duration, the app
+asks the system Clock for it with SET_TIMER, EXTRA_SKIP_UI false so the Clock screen comes up and the run reads the
+countdown back, and the done check still compares that number with the duration. An alarm, a stopwatch or a timer with no
+number is not this path, and a failed intent falls through to the screen path: it is never a success on its own. The
+manifest carries com.android.alarm.permission.SET_ALARM. Held by must-not-break/a-timer-comes-from-the-system.txt
+(test/ClockTimerTest.java).
+
+Android's own question no longer eats the budget (1.44.48). "Let app always run in background?" held a run for ninety
+seconds and it started with five steps left. The wait happens before the step is counted, nothing is pressed on the
+owner's behalf, and if it is still up after three minutes the task says so in plain words and stops instead of failing
+as if the agent had gone wrong.
 
 The notification list is the shade as it is now (1.44.47), held by must-not-break/the-shade-is-read-now.txt (test/ShadeNowTest.java). It was whatever the listener had collected since it
 connected, so a timer that was already running was invisible, a dismissed notification stayed in it, and any

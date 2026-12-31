@@ -639,6 +639,14 @@ public final class Runner implements Runnable {
                 end = Journal.State.FAILED;
                 return;
             }
+            // A timer the owner named is asked of the system, which cannot put the digits in the wrong column: the
+            // screen path set "Timer for 7 seconds" for a 7 minute task. The run still reads the countdown back and
+            // the done check compares it with the duration, so this is a different way to set it, not a way to
+            // skip checking it. A failed intent falls through to the screen path.
+            int timerSeconds = Timers.wanted(goal);
+            if (timerSeconds > 0 && ClockTimer.set(ctx(), timerSeconds)) {
+                msgs.add(new Msg("user", Timers.told(timerSeconds), null));
+            }
             while (!stop) {
                 if (Prefs.maxSteps() > 0 && step >= Prefs.maxSteps()) {
                     outcome = "stopped at the runaway ceiling of " + Prefs.maxSteps()
@@ -650,6 +658,20 @@ public final class Runner implements Runnable {
                     outcome = "stopped at the time ceiling of " + Prefs.maxMinutes() + " minutes.";
                     end = Journal.State.FAILED;
                     break;
+                }
+                // Android's own question is answered by the person, not by the run, and waiting on it used to eat
+                // the step budget: a run held for ninety seconds started with five steps left. The wait happens
+                // before the step is counted, so the task keeps the steps it was given.
+                if (androidAsksSomething()) {
+                    if (waitOutAndroidQuestion(180000L)) {
+                        // Still up after three minutes. That is not the agent's failure, and it is not something it
+                        // can answer for him, so the task says so instead of failing as if it had gone wrong.
+                        Actions.closing = "I could not start: Android is asking whether Freeslide may run in the "
+                                + "background, and only you can answer that. Answer it, then send the task again.";
+                        outcome = Actions.closing;
+                        end = Journal.State.STOPPED;
+                        break;
+                    }
                 }
                 step++;
                 Journal.step = step;
@@ -947,27 +969,6 @@ public final class Runner implements Runnable {
                 } else {
                     blanks = 0;
                 }
-                // Android's own questions are not screens to work in, and they can arrive before the first
-                // action of a run: the app has to notice them itself, or a run looks stuck while the phone
-                // waits for an answer only the person can give.
-                java.util.List<String> now = Screen.I == null ? null : Screen.I.snapshot();
-                if (Prompt.background(now == null ? "" : String.join("\n", now))) {
-                    Journal.line("waiting: Android is asking whether the app may run in the background");
-                    Overlay.showStatus(ctx(), "Answer Android: let the app run in the background, then it carries on");
-                    for (int i = 0; i < 60; i++) {
-                        java.util.List<String> again = Screen.I == null ? null : Screen.I.snapshot();
-                        if (!Prompt.background(again == null ? "" : String.join("\n", again))) {
-                            Journal.line("answered, so the run carries on");
-                            break;
-                        }
-                        try {
-                            Thread.sleep(500);
-                        } catch (InterruptedException ignored) {
-                            break;
-                        }
-                    }
-                }
-
                 // Off to the side, on the fastest model, while the planner is busy with the next step.
                 if (Decider.on()) {
                     String tail = ledger.isEmpty() ? "" : ledger.get(ledger.size() - 1);
@@ -1231,5 +1232,43 @@ public final class Runner implements Runnable {
      */
     private void trim() {
         Convo.trim(msgs, header);
+    }
+
+    /** True when what is on the screen is Android's own question, not an app. */
+    private static boolean androidAsksSomething() {
+        try {
+            java.util.List<String> now = Screen.I == null ? null : Screen.I.snapshot();
+            return Prompt.background(now == null ? "" : String.join("\n", now));
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
+     * Waits for the person to answer Android's question, without counting steps or spending the task's budget.
+     *
+     * True when it is still up after the wait. Nothing is pressed on his behalf: a permission the phone asks about
+     * is his to grant.
+     */
+    private static boolean waitOutAndroidQuestion(long maxMs) {
+        Journal.line("waiting: Android is asking whether the app may run in the background, and only the owner can answer");
+        Overlay.showStatus(SessionService.ctx(), "Answer Android: let the app run in the background, then it carries on");
+        long start = System.currentTimeMillis();
+        while (System.currentTimeMillis() - start < maxMs) {
+            if (!androidAsksSomething()) {
+                Journal.line("answered after " + ((System.currentTimeMillis() - start) / 1000) + "s, so the run carries on");
+                return false;
+            }
+            try {
+                Thread.sleep(500);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                return androidAsksSomething();
+            }
+            Runner r = current;
+            if (r != null && r.stop) return false;
+        }
+        Journal.line("still waiting on Android's question after " + (maxMs / 1000) + "s, so the task says so and stops");
+        return androidAsksSomething();
     }
 }

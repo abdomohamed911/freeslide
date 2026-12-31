@@ -1,0 +1,14 @@
+Failure: a run asked for a 7 minute timer typed the digits on Clock's keypad and the phone read "Timer for 7 seconds",
+because the keypad puts digits in the seconds column. The screen looked right and the number was wrong, which is worse
+than a failure.
+Expected result: when the goal names a timer with a duration, the app asks the system Clock for it (SET_TIMER with
+EXTRA_SKIP_UI false), the Clock screen comes up, the run reads the countdown back and the done check compares it with the
+duration. Only a timer: not an alarm, not a stopwatch, not a goal with no number. A failed intent falls through to the
+screen path and is never a success.
+Check: test/ClockTimerTest.java
+Failing run, 1.44.47 before the fix:
+Exception in thread "main" java.lang.AssertionError: a 7 minute timer is asked of the system
+TESTS FAILED
+Passing run, 1.44.48:
+ClockTimerTest ok: 10 checks
+TESTS PASSED

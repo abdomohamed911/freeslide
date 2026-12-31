@@ -1,0 +1,48 @@
+package com.freeslide;
+
+import android.provider.AlarmClock;
+import android.content.Context;
+import android.content.Intent;
+import android.os.Build;
+
+/**
+ * A timer, asked of the system instead of tapped into a keypad.
+ *
+ * Clock's timer is a keypad of digit buttons and the digits land in the seconds column: a run asked for 7 minutes
+ * put "Timer for 7 seconds" on the phone, which looks right and is wrong. Android can set the timer itself, and
+ * that is what this asks for. It is not a shortcut past the check: the Clock screen comes up, the run reads the
+ * countdown back, and the done check compares it with the duration the owner named.
+ *
+ * Only a timer the goal names. Not an alarm, not a stopwatch, and nothing at all when the intent fails: the screen
+ * path is the fallback, and a failed intent is never a success.
+ */
+public final class ClockTimer {
+
+    private ClockTimer() {
+    }
+
+    /**
+     * Asks the system Clock for a timer of that many seconds, with the Clock screen shown.
+     *
+     * EXTRA_SKIP_UI is false on purpose: the screen comes up so the run can read the timer back. True when the
+     * request was launched, false when this phone has nothing to answer it, and the caller falls back to the screen.
+     */
+    public static boolean set(Context c, int seconds) {
+        if (c == null || seconds <= 0) return false;
+        if (Build.VERSION.SDK_INT < 19) return false;
+        try {
+            Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    .putExtra(AlarmClock.EXTRA_MESSAGE, Timers.words(seconds))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            c.startActivity(i);
+            Journal.line("timer: asked the system Clock for " + Timers.words(seconds) + " (it opens the screen, so the "
+                    + "run reads the countdown back)");
+            return true;
+        } catch (Throwable t) {
+            Journal.line("timer: the system would not set it (" + Crash.firstLine(t) + "), so the run does it on the screen");
+            return false;
+        }
+    }
+}
