@@ -14,7 +14,7 @@ import java.util.Locale;
 /** What happened, as it happens: one place the screen, the overlay and the log all read. */
 public final class Journal {
 
-    public enum State { IDLE, RUNNING, WAITING, PAUSED, DONE, FAILED, STOPPED }
+    public enum State { IDLE, RUNNING, WAITING, PAUSED, DONE, FAILED, STOPPED, INTERRUPTED }
 
     private static final int KEEP = 400;
     private static final Deque<String> LINES = new ArrayDeque<>();

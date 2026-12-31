@@ -75,7 +75,12 @@ public final class Runner implements Runnable {
         String why = "";
         if (end == Journal.State.FAILED && !outcome.isEmpty() && !outcome.equalsIgnoreCase(said)) why = outcome;
         String ending = end == Journal.State.DONE ? "done" : end == Journal.State.STOPPED ? "stopped" : "failed";
-        return Report.build(said, lastChange, why, ending, acts);
+        // The evidence points at the row that answered, not at the first row that changed.
+        String evidence = lastChange;
+        if (end == Journal.State.DONE && Screen.I != null) {
+            evidence = Evidence.pick(said, Screen.I.snapshot(), lastChange);
+        }
+        return Report.build(said, evidence, why, ending, acts);
     }
 
     /**

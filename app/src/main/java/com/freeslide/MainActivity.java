@@ -37,6 +37,11 @@ public class MainActivity extends Activity {
 
     private EditText goal;
     private Button stop, setupBtn;
+    private Button setupTierFree, setupTierPaid;
+    private LinearLayout setupTier;
+    /** The note from a run that died with the process, kept so Resume can carry it on. */
+    private Checkpoint.Saved interrupted;
+    private boolean recovered;
     private android.widget.ImageButton clearGoal;
     private android.widget.ImageButton send, mic, live;
     private TextView chip, setupWarn, chatTitle;
@@ -92,6 +97,16 @@ public class MainActivity extends Activity {
         setupWarn = findViewById(R.id.setupWarn);
         ensureJumpButton();
         setupCard = findViewById(R.id.setupCard);
+        setupTier = findViewById(R.id.setupTier);
+        setupTierFree = findViewById(R.id.setupTierFree);
+        setupTierPaid = findViewById(R.id.setupTierPaid);
+        android.widget.TextView ask = findViewById(R.id.setupTierAsk);
+        if (ask != null) ask.setText(HomeCard.askText());
+        // The tier question has its own two buttons, on the card, on a fresh install, with no wizard in
+        // between. It used to sit inside the setup button, whose label belongs to screen control, so on a
+        // fresh install it was never on the screen at all.
+        if (setupTierFree != null) setupTierFree.setOnClickListener(v -> sayTier(Prices.Tier.FREE));
+        if (setupTierPaid != null) setupTierPaid.setOnClickListener(v -> sayTier(Prices.Tier.PAID));
         // The task card lives just above the setup card, in the same column as the input.
         taskCard = new LinearLayout(this);
         taskCard.setOrientation(LinearLayout.VERTICAL);
@@ -271,14 +286,8 @@ public class MainActivity extends Activity {
         mic.setOnClickListener(v -> talk());
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
         setupBtn.setOnClickListener(v -> {
-            // Unknown tier with a key saved: the one thing in the way is a single choice, so the button
-            // makes it instead of sending him into Settings to find it.
-            if (Prefs.hasKey() && Prefs.billingTier() == Prices.Tier.UNKNOWN) {
-                Prefs.setBillingTier(Prices.Tier.FREE);
-                Journal.line("billing: the owner said the key is on a Free project, from the chat");
-                render();
-                return;
-            }
+            // This button is the setup and screen-control path only. The tier question has its own two
+            // buttons on the card, so this label and this action can never disagree.
             int sc = Setup.state(this);
             if (sc != Setup.LIVE || !Prefs.hasKey()) {
                 // One page at a time, each with the one thing to do and a test that says pass or fail.
@@ -300,6 +309,7 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
         }
         render();
+        recover();
     }
 
     @Override
@@ -963,10 +973,59 @@ public class MainActivity extends Activity {
      * the mark its own words give it. Pause, Resume and Stop are the engine's own calls; Redirect is the
      * input box, so it is not a button here.
      */
+    /** One tap on the card answers the tier question, and the journal says who answered it. */
+    private void sayTier(Prices.Tier tier) {
+        Prefs.setBillingTier(tier);
+        Journal.line("billing: the owner said the key is on a " + (tier == Prices.Tier.FREE ? "Free" : "Paid")
+                + " project, from the home card");
+        render();
+    }
+
+    /**
+     * A run that died with the process leaves its note on the disk and nothing on the screen: the chat
+     * showed the request and no reply, and the chip was back to idle. This says what happened, in the
+     * chat and on the card, and leaves the one choice there is.
+     */
+    private void recover() {
+        if (recovered) return;
+        Checkpoint.Saved saved = CheckpointStore.read();
+        if (!Interrupted.worth(saved, Runner.running, System.currentTimeMillis())) return;
+        recovered = true;
+        interrupted = saved;
+        String chat = saved.chatId == null || saved.chatId.isEmpty() ? Chats.openId() : saved.chatId;
+        String line = Interrupted.line(saved);
+        boolean said = false;
+        for (Chats.Msg m : Journal.chat(chat, 8)) {
+            if (m != null && line.equals(m.text)) {
+                said = true;
+                break;
+            }
+        }
+        if (!said) Journal.said(chat, line);
+        Journal.line("recovery: " + line);
+        Journal.setState(Journal.State.INTERRUPTED, "interrupted at step " + saved.step);
+        render();
+    }
+
+    /** Carries on from the note on the disk: the runner reads it and looks at the screen before acting. */
+    private void resumeInterrupted() {
+        Checkpoint.Saved saved = interrupted;
+        if (saved == null) {
+            Journal.setState(Journal.State.IDLE, "ready");
+            render();
+            return;
+        }
+        String chat = saved.chatId == null || saved.chatId.isEmpty() ? Chats.openId() : saved.chatId;
+        Journal.line("recovery: the owner chose to carry on from step " + saved.step);
+        interrupted = null;
+        SessionService.start(this, saved.goal, "", chat);
+    }
+
     private void renderTaskCard() {
         if (taskCard == null) return;
         Journal.State s = Journal.state;
-        boolean active = s == Journal.State.RUNNING || s == Journal.State.WAITING || s == Journal.State.PAUSED;
+        boolean active = s == Journal.State.RUNNING || s == Journal.State.WAITING
+                || s == Journal.State.PAUSED || s == Journal.State.INTERRUPTED;
         Task t = Runner.task;
         boolean show = active || (t != null && t.state() != Task.State.RUNNING && !Journal.chat(1).isEmpty());
         if (!show) {
@@ -977,7 +1036,9 @@ public class MainActivity extends Activity {
         taskCard.removeAllViews();
 
         TextView goalLine = new TextView(this);
-        String goalText = t == null || t.goal().isEmpty() ? "This task" : t.goal();
+        Checkpoint.Saved dead = s == Journal.State.INTERRUPTED ? interrupted : null;
+        String goalText = dead != null ? dead.goal
+                : (t == null || t.goal().isEmpty() ? "This task" : t.goal());
         goalLine.setText(goalText.length() > 120 ? goalText.substring(0, 120) + "…" : goalText);
         goalLine.setTextSize(15f);
         goalLine.setTextColor(getColor(R.color.text));
@@ -996,6 +1057,15 @@ public class MainActivity extends Activity {
         stateLine.setTextColor(getColor(R.color.text_dim));
         stateLine.setPadding(0, dp(4), 0, dp(6));
         taskCard.addView(stateLine);
+
+        if (dead != null) {
+            TextView stopped = new TextView(this);
+            stopped.setText(Interrupted.cardLine(dead, Setup.screenOn(this) && Screen.I != null));
+            stopped.setTextSize(12f);
+            stopped.setTextColor(getColor(R.color.warn));
+            stopped.setPadding(0, dp(2), 0, dp(6));
+            taskCard.addView(stopped);
+        }
 
         List<String> steps = new ArrayList<>();
         for (Chats.Msg m : Journal.chat(40)) if ("step".equals(m.who)) steps.add(m.text);
@@ -1027,16 +1097,30 @@ public class MainActivity extends Activity {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(8), 0, 0);
         Button pauseBtn = new Button(this);
-        pauseBtn.setText(s == Journal.State.PAUSED ? "Resume" : "Pause");
-        pauseBtn.setContentDescription(s == Journal.State.PAUSED ? "Resume the task" : "Pause the task");
+        boolean canResume = s == Journal.State.PAUSED || s == Journal.State.INTERRUPTED;
+        pauseBtn.setText(canResume ? "Resume" : "Pause");
+        pauseBtn.setContentDescription(canResume ? "Resume the task" : "Pause the task");
         pauseBtn.setOnClickListener(v -> {
-            if (Journal.state == Journal.State.PAUSED) Runner.requestResume();
+            if (Journal.state == Journal.State.INTERRUPTED) resumeInterrupted();
+            else if (Journal.state == Journal.State.PAUSED) Runner.requestResume();
             else Runner.requestPause();
         });
         Button stopBtn = new Button(this);
         stopBtn.setText("Stop");
         stopBtn.setContentDescription("Stop the task");
-        stopBtn.setOnClickListener(v -> SessionService.stop(this));
+        stopBtn.setOnClickListener(v -> {
+            if (Journal.state == Journal.State.INTERRUPTED) {
+                // Leaving it there is a decision, so the note goes and the chat says so. Nothing else runs.
+                CheckpointStore.clear();
+                interrupted = null;
+                Journal.said("Stopped: left where it stopped. Nothing was resumed.");
+                Journal.line("recovery: the owner left the interrupted run where it stopped");
+                Journal.setState(Journal.State.STOPPED, "left where it stopped");
+                render();
+                return;
+            }
+            SessionService.stop(this);
+        });
         row.addView(pauseBtn);
         row.addView(stopBtn);
         taskCard.addView(row);
@@ -1065,6 +1149,9 @@ public class MainActivity extends Activity {
             case PAUSED:
                 color = getColor(R.color.warn);
                 break;
+            case INTERRUPTED:
+                color = getColor(R.color.warn);
+                break;
             default:
                 color = getColor(R.color.dim);
         }
@@ -1078,8 +1165,10 @@ public class MainActivity extends Activity {
         boolean on = sc != Setup.OFF;
         boolean live = sc == Setup.LIVE;
         boolean key = Prefs.hasKey();
-        boolean need = !on || !live || !key;
+        boolean askTier = HomeCard.askTier(key, Prefs.billingTier());
+        boolean need = !on || !live || !key || askTier;
         setupCard.setVisibility(need ? View.VISIBLE : View.GONE);
+        if (setupTier != null) setupTier.setVisibility(askTier ? View.VISIBLE : View.GONE);
         if (need) {
             boolean ar = Setup.arabic();
             StringBuilder sb = new StringBuilder();
@@ -1117,6 +1206,8 @@ public class MainActivity extends Activity {
                 return "failed";
             case STOPPED:
                 return "stopped";
+            case INTERRUPTED:
+                return "interrupted";
             default:
                 return "idle";
         }

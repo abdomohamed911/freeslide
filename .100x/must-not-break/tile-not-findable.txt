@@ -1,0 +1,12 @@
+Failure: the Quick Settings tile could not be verified on the phone. The shade showed no Freeslide entry and
+nothing said whether the tile was declared or simply not added, so the round could not tell a missing
+declaration from a missing tap.
+Expected result: the tile is declared, it is named after the app so it can be found in the shade, and
+Settings carries one control that asks Android to add it.
+Check: test/TileTest.java
+Failing run, 1.44.18 before the fix:
+Exception in thread "main" java.lang.AssertionError: the tile service is declared
+TESTS FAILED
+Passing run, 1.44.19:
+TileTest ok: 12 checks
+TESTS PASSED

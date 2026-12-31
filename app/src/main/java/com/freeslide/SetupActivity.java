@@ -322,6 +322,35 @@ public class SetupActivity extends Activity {
                 },
                 tier == Prices.Tier.FREE);
 
+        // The tile is declared, but Android adds tiles to the shade by hand, so the shade showed no
+        // Freeslide entry and nothing said whether one existed. One button asks Android to add it.
+        row("Quick Settings tile",
+                "One tap in the shade turns the live call on or off. Android adds it to the shade by hand,"
+                        + " so this button asks Android to put it there.",
+                "Add",
+                () -> {
+                    if (android.os.Build.VERSION.SDK_INT >= 33) {
+                        try {
+                            android.app.StatusBarManager sbm = getSystemService(android.app.StatusBarManager.class);
+                            if (sbm != null) {
+                                sbm.requestAddTileService(new android.content.ComponentName(this, VoiceTile.class),
+                                        "Freeslide voice",
+                                        android.graphics.drawable.Icon.createWithResource(this,
+                                                R.drawable.ic_launcher_foreground),
+                                        getMainExecutor(), r -> Journal.line("tile: the add prompt answered " + r));
+                                Journal.line("tile: asked Android to add the tile");
+                                return;
+                            }
+                        } catch (Throwable t) {
+                            Journal.line("tile: the add prompt failed: " + Crash.firstLine(t));
+                        }
+                    }
+                    Toast.makeText(this, "Open the shade, tap the pencil, and drag Freeslide voice in.",
+                            Toast.LENGTH_LONG).show();
+                    Journal.line("tile: this Android has no add prompt, so the shade is edited by hand");
+                },
+                true);
+
         // The messages say "Turn paid on in settings", so the switch has to be here. Off by default.
         boolean paid = Prefs.paidEnabled();
         row("Paid requests",

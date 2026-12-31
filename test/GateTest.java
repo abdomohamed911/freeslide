@@ -83,6 +83,17 @@ public class GateTest {
         ok(Gate.stillNotThere("open com.android.chrome", now) == null, "step 2: the app is confirmed");
         ok(Gate.foreground("tap", "540 1200", now, ownPkg) == null, "step 3: a tap is allowed");
 
+
+        // A window the phone names but cannot place is a wait, not a failure: the app that was just
+        // opened may not have a window yet, and the open itself did work. This is the line that made a
+        // working "open com.android.settings" log FAILED on 31 Dec.
+        ok(Gate.stillNotThere("open com.android.settings", unknown()).startsWith("soft:"),
+                "a named but unplaced front is a wait, not a failure");
+        ok(Gate.stillNotThere("open com.android.settings", null).startsWith("soft:"),
+                "no window at all is a wait");
+        ok(Gate.stillNotThere("open com.android.settings", own()).startsWith("hard:"),
+                "still on our own screen is a hard stop");
+
         System.out.println("GateTest ok: " + checks + " checks");
     }
 }

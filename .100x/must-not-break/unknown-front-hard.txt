@@ -1,0 +1,13 @@
+Failure: a working action was logged as FAILED. "open com.android.settings" did open Settings and the task
+finished, but the check after it called the front "unknown" and returned a hard reason, so the action line
+read "FAILED [other]" and the journal read "FAILED: hard: after open com.android.settings, no other app is
+in front".
+Expected result: an unknown front is a wait everywhere it is evaluated. A window the phone named but could
+not place is not a failure: the open looks again, and what it reports is uncertain, never FAILED.
+Check: test/GateTest.java
+Failing run, 1.44.18 before the fix:
+Exception in thread "main" java.lang.AssertionError: a named but unplaced front is a wait, not a failure
+TESTS FAILED
+Passing run, 1.44.19:
+GateTest ok: 35 checks
+TESTS PASSED

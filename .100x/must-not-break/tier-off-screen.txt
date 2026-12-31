@@ -1,0 +1,13 @@
+Failure: the one-tap tier was described as fixed and was never on a fresh install's screen: the card said
+"Turn on" for screen control, its button opened the accessibility page, the chat still sent the owner to
+Settings, and the only way to answer was the old Settings row. A branch inside the setup button's listener
+cannot be seen when that button's label belongs to something else.
+Expected result: with a key saved and the tier on Unknown the home card carries the question itself, with
+one button per answer, so the answer is reachable on a fresh install with no wizard step in between.
+Check: test/HomeCardTest.java
+Failing run, 1.44.18 before the fix:
+Exception in thread "main" java.lang.AssertionError: the card carries a Free button
+TESTS FAILED
+Passing run, 1.44.19:
+HomeCardTest ok: 13 checks
+TESTS PASSED

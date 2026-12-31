@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.17 (code 84) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.19 (code 86) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -37,10 +37,26 @@ Keyed device run (1.44.16, real key): three fixed and one open. Fixed: the tier 
 offered as one tap in the chat instead of a dead end; the credit line names the model and the basis under a
 direct answer as well as a searched one; the mic shows a stop icon and the field has a clear control; an
 unknown app in front is a wait, not a hard failure, and the foreground line is written once a minute.
-Open: the task report's "On screen:" line can quote the wrong row (it quoted the IMEI row for an Android
-version answer), because Report.build takes the strongest screen change rather than the row that answered.
+Fixed since: the task report's "On screen:" line now quotes the row that answered. Evidence.pick looks for
+the longest on-screen label whose own words appear in the answer and falls back to the screen change only
+when no row matches, so an Android version answer quotes the Android version row, not the IMEI row.
 
-Next step: B2 re-check the previous topic when he asks "is this correct?", and B3 a results-table source
+Fixed since: the one-tap tier was never on a fresh install's screen. It lived inside the setup button,
+whose label and listener belong to screen control, so the card said "Turn on" and the button opened the
+accessibility page; the chat then sent the owner to Settings. HomeCard.askTier decides the question and
+the card carries its own Free and Paid buttons, with a test that fails if the card loses them.
+Fixed since: a working "open com.android.settings" logged FAILED, because Gate.stillNotThere called a
+window the phone named but could not place a hard stop; every unknown front is a wait now, and the open
+looks again for a second and a half before it reports anything.
+Fixed since: a run killed with the process left no trace. The checkpoint on disk is read at startup and
+the chat says "Interrupted", the card says where it stopped, and Resume or Stop is the one choice left.
+Fixed since: the Quick Settings tile was declared but nameless in the shade ("Voice") and nothing asked
+Android to add it. It is "Freeslide voice" now and Settings has one button that asks Android to add it.
+
+Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
+notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
+lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a
+prerelease each time. Then B2 re-check the previous topic when he asks "is this correct?", and B3 a results-table source
 for last and next match. B1 and B4 are done. Then the owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",
 then a general question, a code question, and airplane mode. Then the visual accessibility sweep on a screen, at font scale 2.0, 320 dp wide, in
 landscape, with the keyboard open, and with TalkBack in use, then fill the screenshot column of the
@@ -103,6 +119,10 @@ FREESLIDE_KEYSTORE set. The GitHub token lives in /tmp/ghtok and is revoked at t
 ## Must not break this pass
 
 Pass P1: the state file, the record, the drawer's empty chat list, and the grounded search call. Evidence for each guarded
-failure is one file per kind under .100x/must-not-break/: stale-state.txt, drawer-empty.txt, unaccounted-call.txt. Each one
-holds the failure, the expected result, the check that guards it, and the failing run followed by the
-passing run. The checks are test/StateDocTest.java, test/MustNotBreakTest.java and test/DrawerTest.java.
+failure is one file per kind under .100x/must-not-break/: stale-state.txt, drawer-empty.txt, unaccounted-call.txt.
+
+Pass P2, from the first device round: tier-off-screen.txt (the one-tap tier was never on a fresh install's
+screen, guarded by test/HomeCardTest.java), unknown-front-hard.txt (a working open logged FAILED, guarded by
+test/GateTest.java) and tile-not-findable.txt (the tile could not be verified from the shade, guarded by
+test/TileTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+failing run followed by the passing run.

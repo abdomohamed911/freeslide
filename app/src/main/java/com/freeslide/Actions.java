@@ -618,6 +618,17 @@ public final class Actions {
                 // Opening is not proof that the app is in front: the phone may have refused, or shown a
                 // chooser. It is confirmed here, before any other command is allowed to run.
                 String notThere = Gate.stillNotThere("open " + text, svc.where());
+                // A window the phone has not placed yet is a wait, not a failure: the open did work and the
+                // app is still coming up. Look again for a second and a half before saying anything, so a
+                // working open is reported as one.
+                for (int i = 0; i < 6 && notThere != null && notThere.startsWith("soft:"); i++) {
+                    try {
+                        Thread.sleep(250);
+                    } catch (InterruptedException ignored) {
+                        break;
+                    }
+                    notThere = Gate.stillNotThere("open " + text, svc.where());
+                }
                 if (notThere != null) {
                     Journal.line("open: " + text + " -> " + opened + "; " + notThere);
                     return notThere;

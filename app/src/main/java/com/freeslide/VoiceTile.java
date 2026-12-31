@@ -36,7 +36,7 @@ public class VoiceTile extends TileService {
             Tile t = getQsTile();
             if (t == null) return;
             t.setState(Live.active ? Tile.STATE_ACTIVE : Tile.STATE_INACTIVE);
-            t.setLabel(Live.active ? "Voice on" : "Voice");
+            t.setLabel(Live.active ? "Freeslide voice on" : "Freeslide voice");
             t.setIcon(Icon.createWithResource(this, R.drawable.ic_launcher_foreground));
             t.updateTile();
         } catch (Throwable ignored) {
