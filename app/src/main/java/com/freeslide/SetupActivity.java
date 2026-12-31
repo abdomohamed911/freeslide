@@ -231,6 +231,7 @@ public class SetupActivity extends Activity {
         save = findViewById(R.id.save);
         test = findViewById(R.id.test);
         testResult = findViewById(R.id.testResult);
+        keepSaveInView();
         relaySwitch = findViewById(R.id.relaySwitch);
         relayUrl = findViewById(R.id.relayUrl);
         relayKey = findViewById(R.id.relayKey);
@@ -287,6 +288,26 @@ public class SetupActivity extends Activity {
             Journal.line("relay cut off and the AI key replaced");
             Toast.makeText(this, "Cut off. The old key stops working, a new one is on screen.", Toast.LENGTH_LONG).show();
             renderMachine();
+        });
+    }
+
+    /**
+     * Keeps the Save button where he can reach it.
+     *
+     * The key is long and the keyboard covers the bottom of the page, so Save went off screen and the key only
+     * saved after he closed the keyboard with system back. When the key box takes focus, the page scrolls until
+     * Save is above the keyboard.
+     */
+    private void keepSaveInView() {
+        final android.view.View save = findViewById(R.id.save);
+        if (save == null) return;
+        key.setOnFocusChangeListener((v, has) -> {
+            if (!has) return;
+            save.postDelayed(() -> {
+                save.requestRectangleOnScreen(
+                        new android.graphics.Rect(0, 0, save.getWidth(), save.getHeight()), false);
+                Journal.line("settings: the page moved so Save is above the keyboard");
+            }, 350);
         });
     }
 

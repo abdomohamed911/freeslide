@@ -163,12 +163,25 @@ public final class Setup {
 
     /** The page that has this service's own toggle, not the long list. */
     public static void openScreenDetail(Context c) {
+        String component = new ComponentName(c, Screen.class).flattenToString();
+        Intent i = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS");
+        i.putExtra(Intent.EXTRA_COMPONENT_NAME, component);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // Ask whether anything can answer it before starting it, and say why when nothing can. The catch here used
+        // to swallow the reason, so the wizard landed on the accessibility list twice with nothing in the journal
+        // saying why, and the only way to tell was to guess.
         try {
-            Intent i = new Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS");
-            i.putExtra(Intent.EXTRA_COMPONENT_NAME, new ComponentName(c, Screen.class).flattenToString());
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            if (c.getPackageManager() != null && i.resolveActivity(c.getPackageManager()) == null) {
+                Journal.line("screen control: nothing answers the detail page for " + component
+                        + ", so the accessibility list is opened instead");
+                openScreen(c);
+                return;
+            }
             c.startActivity(i);
+            Journal.line("screen control: opened the detail page for " + component);
         } catch (Throwable t) {
+            Journal.line("screen control: the detail page for " + component + " did not open ("
+                    + Crash.firstLine(t) + "), so the accessibility list is opened instead");
             openScreen(c);
         }
     }

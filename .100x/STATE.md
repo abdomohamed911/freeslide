@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.50 (code 117) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.51 (code 118) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,13 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The wizard's switch page says why it fell back, and Save stays reachable (1.44.51). OPEN THE SWITCH landed on the
+accessibility list again on 1.44.50 after working on 1.44.45, and the catch in openScreenDetail swallowed the reason, so
+there was nothing to read. The detail intent is now resolved before it is started and the journal names the component
+and either the page it opened or the exception that stopped it. In Settings the key box taking focus scrolls the page
+until Save is above the keyboard: the key is long, the keyboard covered Save, and it only saved after he closed the
+keyboard with system back.
 
 The notification reader answers from the shade now, and a finish is not uncertain (1.44.50). The run's notifications
 command returned the list seeded at connect, not the shade, so the same answer came back with a timer running and after
