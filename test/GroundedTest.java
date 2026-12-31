@@ -91,13 +91,20 @@ public class GroundedTest {
         ok(stream.contains("sink.onText(all.toString())"), "every fragment is handed on as it arrives");
 
         // The gate: grounded answers may not be shown without their search suggestions.
-        ok(!Grounded.SUGGESTIONS_RENDERED,
-                "the grounded path is off while the search suggestions are not drawn with the answer");
+        ok(Grounded.SUGGESTIONS_RENDERED,
+                "the grounded path is on, because the suggestions are drawn with the answer");
         String modelFile = Files.readString(Path.of("app/src/main/java/com/freeslide/Model.java"), StandardCharsets.UTF_8);
         String groundedBody = modelFile.substring(modelFile.indexOf("public static Ground grounded(String question, String history, Grounded.Sink sink)"),
                 modelFile.indexOf("private static int groundedCount("));
         ok(groundedBody.contains("Grounded.SUGGESTIONS_RENDERED"),
                 "Model.grounded checks the gate before it does anything else");
+        String main = Files.readString(Path.of("app/src/main/java/com/freeslide/MainActivity.java"), StandardCharsets.UTF_8);
+        ok(main.contains("setJavaScriptEnabled(false)"), "the suggestion WebView has JavaScript off");
+        ok(main.contains("shouldOverrideUrlLoading"), "and its links leave for the browser");
+        String entryResponse = "{\"candidates\":[{\"groundingMetadata\":{\"searchEntryPoint\":"
+                + "{\"renderedContent\":\"<div>Search</div>\"}}}]}";
+        ok(Grounded.entry(entryResponse).equals("<div>Search</div>"), "the suggestion block is read unmodified");
+        ok(Grounded.entry("{\"candidates\":[]}").isEmpty(), "and there is none when Google sends none");
 
         // The call itself: one reserve, the scrub first, the key only in the header.
         String model = Files.readString(Path.of("app/src/main/java/com/freeslide/Model.java"), StandardCharsets.UTF_8);

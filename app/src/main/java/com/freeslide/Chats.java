@@ -27,7 +27,6 @@ public final class Chats {
         public final String who;   // you, agent, step
         public final String text;
         public final long at;
-
         Msg(String who, String text, long at) {
             this.who = who;
             this.text = text;
@@ -132,6 +131,9 @@ public final class Chats {
 
     public static synchronized void add(String chatId, String who, String text) {
         if (text == null) return;
+        // Only text is ever written: Google's suggestions and its links are drawn live and not stored.
+        text = Stored.onlyText(text);
+        if (text.isEmpty()) return;
         Chat c = find(chatId);
         if (c == null) c = open();
         if (c == null) {
@@ -226,6 +228,10 @@ public final class Chats {
             File f = file;
             if (f == null || !f.exists()) return;
             String body = new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8);
+            // A build before this one stored Google's suggestion blocks with the message. They are not
+            // text, so the file is rewritten once without them: a migration, not only a change of habit.
+            boolean hadSuggestions = body.contains("\"search\"") || body.contains("<div");
+            long now = System.currentTimeMillis();
             JSONObject root = new JSONObject(body);
             JSONArray arr = root.optJSONArray("chats");
             if (arr == null) return;
@@ -242,12 +248,20 @@ public final class Chats {
                     for (int j = 0; j < ms.length(); j++) {
                         JSONObject mo = ms.optJSONObject(j);
                         if (mo == null) continue;
-                        c.msgs.add(new Msg(mo.optString("who", "agent"), mo.optString("text", ""), mo.optLong("at", c.created)));
+                        long at = mo.optLong("at", c.created);
+                        // The terms give two years for grounded text kept as chat history, so an older
+                        // message is dropped on read rather than kept for ever.
+                        if (Stored.expired(at, now)) continue;
+                        c.msgs.add(new Msg(mo.optString("who", "agent"), Stored.onlyText(mo.optString("text", "")), at));
                     }
                 }
                 ALL.add(c);
             }
             openId = root.optString("open", "");
+            if (hadSuggestions) {
+                save();
+                Journal.line("chats: dropped stored search suggestions, which are never written");
+            }
         } catch (Throwable ignored) {
         }
     }

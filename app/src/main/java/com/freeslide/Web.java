@@ -69,14 +69,19 @@ public final class Web {
         // Newest first, undated last: a feed hands back whatever it likes, and a two-year-old headline
         // with no date reads exactly like today's.
         NewsDate.sortNewestFirst(hits, h -> h.published);
-        fillBodies(hits, 2);
+        fillBodies(hits, q);
         return hits;
     }
 
     /** The readable text of a page, so a question a headline cannot answer gets the article itself. */
     static String pageText(String url, int max) {
+        return pageText(url, max, 8000, 12000);
+    }
+
+    /** The same, inside a time budget: a page that cannot answer within it is skipped. */
+    static String pageText(String url, int max, int connectMs, int readMs) {
         try {
-            String html = get(url);
+            String html = get(url, connectMs, readMs);
             if (html == null || html.isEmpty()) return "";
             String t = html.replaceAll("(?is)<script.*?</script>", " ")
                     .replaceAll("(?is)<style.*?</style>", " ")
@@ -90,18 +95,71 @@ public final class Web {
         }
     }
 
-    /** Fills in the page text for the first few results that have a real address, and no more than that. */
-    static void fillBodies(List<Hit> hits, int howMany) {
-        int done = 0;
+    /** How long one page gets before it is dropped. */
+    static final int PAGE_BUDGET_MS = 4000;
+    /** How many pages are read at once. */
+    static final int PAGES = 5;
+
+    /**
+     * Fills in the page text for up to five results, all at the same time, each with four seconds.
+     *
+     * They used to be read one after another, so five slow pages cost the answer a minute before the
+     * model had even been called. A page slower than the budget is skipped and its headline stands
+     * alone, and only the parts that mention something the query asked about are kept.
+     */
+    static void fillBodies(List<Hit> hits, String query) {
+        if (hits == null || hits.isEmpty()) return;
+        List<Hit> todo = new ArrayList<>();
         for (Hit h : hits) {
-            if (done >= howMany) break;
+            if (todo.size() >= PAGES) break;
             if (h == null || h.url == null || h.url.isEmpty()) continue;
-            String text = pageText(h.url, 1200);
-            if (text.length() > 120) {
-                h.body = text;
-                done++;
+            todo.add(h);
+        }
+        List<Thread> threads = new ArrayList<>();
+        for (Hit h : todo) {
+            Thread t = new Thread(() -> {
+                String text = pageText(h.url, 1600, PAGE_BUDGET_MS, PAGE_BUDGET_MS);
+                if (text.length() > 120) h.body = keepRelevantPart(text, query);
+            }, "page");
+            t.setDaemon(true);
+            threads.add(t);
+            t.start();
+        }
+        long until = System.currentTimeMillis() + PAGE_BUDGET_MS + 800L;
+        for (Thread t : threads) {
+            long left = until - System.currentTimeMillis();
+            if (left <= 0) break;
+            try {
+                t.join(left);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+                break;
             }
         }
+    }
+
+    /** The sentences of a page that mention something the query asked about, or the opening of it. */
+    static String keepRelevantPart(String text, String query) {
+        if (text == null || text.isEmpty()) return "";
+        List<String> words = new ArrayList<>();
+        if (query != null) {
+            for (String w : query.toLowerCase(java.util.Locale.US).split("[^\\p{L}\\p{N}]+")) {
+                if (w.length() >= 3) words.add(w);
+            }
+        }
+        if (words.isEmpty()) return text;
+        StringBuilder sb = new StringBuilder();
+        for (String sentence : text.split("(?<=[.!?])\\s+")) {
+            String low = sentence.toLowerCase(java.util.Locale.US);
+            for (String w : words) {
+                if (low.contains(w)) {
+                    sb.append(sentence.trim()).append(' ');
+                    break;
+                }
+            }
+            if (sb.length() > 1200) break;
+        }
+        return sb.length() >= 40 ? sb.toString().trim() : text.substring(0, Math.min(400, text.length()));
     }
 
     /**
@@ -303,6 +361,11 @@ public final class Web {
     }
 
     private static String get(String url) throws Exception {
+        return get(url, 8000, 12000);
+    }
+
+    /** The same, with the time each hop may take: a page slower than the budget is not worth waiting for. */
+    private static String get(String url, int connectMs, int readMs) throws Exception {
         String current = url;
         // Five hops is enough for the redirects real pages use, and a loop that never ends is not.
         for (int hop = 0; hop < 5; hop++) {
@@ -316,8 +379,8 @@ public final class Web {
             }
             HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
             c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(12000);
+            c.setConnectTimeout(connectMs);
+            c.setReadTimeout(readMs);
             c.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android 14) Freeslide/1.24");
             c.setRequestProperty("Accept-Language", "en,ar;q=0.8");
             try {

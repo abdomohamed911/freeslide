@@ -275,8 +275,8 @@ public final class Model {
     public static String talk(String question, String facts, String recent) {
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system",
-                "You are Freeslide, an assistant living on the owner's own phone. Answer his message yourself, in his "
-                        + "language: lead with the direct answer, then only what is needed to support it. Write as long as "
+                "You are Freeslide, an assistant living on the owner's own phone.\n\n" + Rules.TEXT + "\n\n"
+                        + "Answer his message yourself, in his language: lead with the direct answer, then only what is needed to support it. Write as long as "
                         + "the question needs - a short question gets a short answer, a real question gets the full answer - "
                         + "and a list is allowed when a list is the answer. No preamble, no restating the question, no "
                         + "describing how you would find out. Say plainly when you are not sure of something.", null));
@@ -289,7 +289,9 @@ public final class Model {
             public void onNote(String s) { }
             public boolean stopped() { return false; }
         };
-        Result r = send(msgs, quiet, Prefs.answerChain());
+        List<String> chain = Prefs.answerChain();
+        if (chain.size() > 2) chain = new ArrayList<>(chain.subList(0, 2));
+        Result r = send(msgs, quiet, chain);
         String t = r == null || r.text == null ? "" : r.text.trim();
         return t.isEmpty() ? "I could not reach the model just now. Ask me again in a moment." : t;
     }
@@ -318,7 +320,7 @@ public final class Model {
         }
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system",
-                "You answer the owner's question in the language they used. Lead with the direct answer, then only what "
+                Rules.TEXT + "\n\nYou answer the owner's question in the language they used. Lead with the direct answer, then only what "
                         + "is needed to support it: as long as the question needs, and a list is allowed when a list is the "
                         + "answer. Use only the numbered search results below, as evidence: reason over "
                         + "them and answer in your own words, the way you would answer a friend. Do not list the results "
@@ -350,7 +352,9 @@ public final class Model {
             public void onNote(String s) { }
             public boolean stopped() { return false; }
         };
-        Result r = send(msgs, quiet, Prefs.answerChain());
+        List<String> chain = Prefs.answerChain();
+        if (chain.size() > 2) chain = new ArrayList<>(chain.subList(0, 2));
+        Result r = send(msgs, quiet, chain);
         return r == null || r.text == null ? "" : r.text.trim();
     }
 
@@ -360,6 +364,8 @@ public final class Model {
         public String sources = "";
         public String why = "";
         public boolean entryPoint;
+        /** Google's search suggestions, unmodified, when the answer came with them. */
+        public String entry = "";
 
         public boolean ok() {
             return !Grounded.shouldFallback(200, text);
@@ -379,9 +385,23 @@ public final class Model {
 
     /** The same, streamed into the sink as the words arrive. A null sink means one request, one answer. */
     public static Ground grounded(String question, String history, Grounded.Sink sink) {
+        return grounded(question, history, sink, null, null);
+    }
+
+    /** The grounded answer, with the deadline this answer has and the Stop that can end it. */
+    public static Ground grounded(String question, String history, Grounded.Sink sink,
+                                  Progress progress, Grounded.Stop stop) {
         // Off until the search suggestions are drawn with the answer, as Google's terms require.
         if (!Grounded.SUGGESTIONS_RENDERED) return null;
         if (!Prefs.hasKey()) return null;
+        if (progress != null) {
+            long now = System.currentTimeMillis();
+            if (progress.callTimeout(now) <= 0) {
+                Ground g = new Ground();
+                g.why = "the answer took too long";
+                return g;
+            }
+        }
         if (!Prefs.baseUrl().contains("generativelanguage.googleapis.com")) return null;
         if (Prefs.billingTier() != Prices.Tier.FREE) return null;
         if (Quota.hasRoom(Grounded.MODEL) == false) {
@@ -411,13 +431,15 @@ public final class Model {
             g.why = ledger.note();
             return g;
         }
+        int budget = progress == null ? 20000 : (int) Math.max(500L, progress.callTimeout(System.currentTimeMillis()));
         Grounded.Result r = sink == null
-                ? Grounded.ask(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()))
-                : Grounded.askStream(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), sink);
+                ? Grounded.ask(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), budget, stop)
+                : Grounded.askStream(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), budget, sink, stop);
         Ground g = new Ground();
         g.text = r.body;
         g.sources = r.grounding.isEmpty() ? Grounded.sources(r.body) : Grounded.sources(r.grounding);
         g.entryPoint = Grounded.hasEntryPoint(r.body);
+        g.entry = Grounded.entry(r.grounding.isEmpty() ? r.body : r.grounding);
         g.why = r.why;
         if (r.status == 200 && !g.text.isEmpty()) {
             long actual = Prices.costMicroUsd(Grounded.MODEL, g.text.length(), 0, Prefs.billingTier(),

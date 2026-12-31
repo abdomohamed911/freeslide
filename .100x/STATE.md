@@ -7,21 +7,18 @@ screenshots assume a web app it can start and photograph, which a native Android
 of that is used here. The harness fails if this file is older than the last commit that changed the
 app, or if it loses its Stage, its Next step or its risks.
 
-Stage: the grounded path is built, tested and streamed, and it is switched off. Google's terms say a
+Stage: the grounded path is on. Questions go to gemini-2.5-flash-lite with the google_search tool, streamed,
+with Google's search suggestions drawn unmodified under the live answer, and with a 45 second ceiling, real
+steps and a Stop. Only the answer text is stored. Google's terms say a
 grounded result may only be shown together with its search suggestions, up to five, unmodified, and this
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.10 (code 77) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.11 (code 78) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
-Next step: draw the search suggestions with a grounded answer, then flip Grounded.SUGGESTIONS_RENDERED.
-The minimum is Google's own renderedContent snippet, drawn verbatim: it is HTML, so the only faithful way
-without modifying it is a small Android WebView showing that string, up to five links beside it. The open
-decision is storage: a grounded answer saved in the chat is shown again on reopen, and Google's terms
-allow storing the grounded text as chat history but not the suggestions, so either the snippet is stored
-with the message or the answer is re-run when the chat is opened. Then run the owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",
+Next step: run the owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",
 then a general question, a code question, and airplane mode. Then the visual accessibility sweep on a screen, at font scale 2.0, 320 dp wide, in
 landscape, with the keyboard open, and with TalkBack in use, then fill the screenshot column of the
 two tables in docs/UI_REFERENCE.md and docs/UI_AUDIT.md from what the screens actually show. That is
@@ -60,10 +57,19 @@ FREESLIDE_KEYSTORE set. The GitHub token lives in /tmp/ghtok and is revoked at t
 - Grounding on gemini-2.5-flash-lite is free of charge up to 500 RPD on the Free tier, shared with
   Flash (Google's pricing page, read 31 Dec 2026). The app counts it in the credit ledger but reserves
   no dollars; if that limit is ever exceeded the call 429s and the answer falls back, saying so.
-- The search suggestions are a requirement, not a courtesy. Gemini API terms, Grounding with Google
-  Search: "will only display the Grounded Results with the associated Search Suggestion(s)", "up to a
-  maximum of 5 Search Suggestions", and "will not modify, or intersperse any other content with" them.
-  The grounded path is therefore off until the snippet is drawn, and the old feed path is what answers.
+- The search suggestions are a requirement, not a courtesy: Gemini API Additional Terms, section
+  "Grounding with Google Search" (https://ai.google.dev/gemini-api/docs/terms, read 31 December 2026),
+  "will only display the Grounded Results with the associated Search Suggestion(s)", "up to a maximum of
+  5 Search Suggestions", and "will not modify, or intersperse any other content with" them. They are
+  drawn unmodified in a WebView with JavaScript off, live only.
+- Storage, his decision at 6:38 on 31 December 2026, which he can overturn: only the answer text is
+  written, with no links and no suggestions, so a reopened chat shows the text and its date and runs no
+  new search. The terms' own limit is applied: the same section allows storing the text of a Grounded
+  Result "for up to two (2) years" in the end user's chat history, so Stored.KEEP_MS is two years and a
+  message older than that is dropped when the file is read. A build before this one stored suggestion
+  blocks; Chats.load rewrites the file once when it finds one, so those are deleted, not only stopped.
+- What a reader loses on an old grounded answer: the source line and Google's suggestions are display
+  only, so coming back to the answer later shows the words and the date and no links at all.
 - The grounded call streams (streamGenerateContent?alt=sse, one bubble that grows, the finished answer
   replaces it and only the finished answer is stored). The feed fallback does not stream: it has no
   stream to read.

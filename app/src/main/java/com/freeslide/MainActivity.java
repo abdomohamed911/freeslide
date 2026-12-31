@@ -56,6 +56,8 @@ public class MainActivity extends Activity {
     private String lastQuery = "";
     /** The bubble the answer is being written into while it streams, or null when nothing streams. */
     private TextView liveAnswer;
+    /** Set by the Stop chip while an answer is being written. */
+    private volatile boolean stopAnswer = false;
     private String pendingGoal = "";
     private String pendingChat = "";
 
@@ -498,18 +500,55 @@ public class MainActivity extends Activity {
             lp.gravity = Gravity.START;
             lp.topMargin = dp(7);
             chatList.addView(liveAnswer, lp);
+            TextView stopNow = new TextView(this);
+            stopNow.setText("Stop");
+            stopNow.setContentDescription("Stop this answer");
+            stopNow.setTextSize(12f);
+            stopNow.setTextColor(getColor(R.color.danger));
+            stopNow.setBackgroundResource(R.drawable.bg_chip);
+            int sp = dp(10);
+            stopNow.setPadding(sp, sp / 2, sp, sp / 2);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            slp.gravity = Gravity.START;
+            slp.topMargin = dp(4);
+            stopNow.setOnClickListener(v -> {
+                stopAnswer = true;
+                Journal.line("answer: stopped by the owner");
+                clearLiveAnswer();
+                render();
+            });
+            chatList.addView(stopNow, slp);
+            liveStop = stopNow;
         }
         Markup.Rendered rich = Markup.render(soFar);
-        liveAnswer.setText(rich.text);
+        android.text.SpannableStringBuilder drawn = new android.text.SpannableStringBuilder(rich.text);
+        boolean links = false;
+        for (Markup.Span sp : rich.spans) {
+            if (sp.end <= sp.start) continue;
+            if (sp.kind == Markup.BOLD) {
+                drawn.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                        sp.start, sp.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (sp.kind == Markup.LINK) {
+                links = true;
+                drawn.setSpan(new android.text.style.URLSpan(sp.url), sp.start, sp.end,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        liveAnswer.setText(drawn);
+        if (links) liveAnswer.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         if (Markup.isRtl(rich.text)) liveAnswer.setTextDirection(View.TEXT_DIRECTION_RTL);
         if (chatScroll != null) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
     /** Takes the streaming bubble away: what is stored is the finished answer, never the half of it. */
+    private TextView liveStop;
+
     private void clearLiveAnswer() {
-        if (liveAnswer == null) return;
-        if (chatList != null) chatList.removeView(liveAnswer);
+        if (liveAnswer != null && chatList != null) chatList.removeView(liveAnswer);
+        if (liveStop != null && chatList != null) chatList.removeView(liveStop);
         liveAnswer = null;
+        liveStop = null;
     }
 
     /** The last ten messages of this chat as real turns, for a follow-up to mean what he meant. */
@@ -572,15 +611,21 @@ public class MainActivity extends Activity {
     /** The search and the answer, with the fallbacks. Called inside a try, because it can throw. */
     private void answerWithSearch(String chatId, String question, String q) {
         final String history = historyFor(chatId);
+        final Progress progress = new Progress(System.currentTimeMillis());
+        stopAnswer = false;
         runOnUiThread(() -> {
             Journal.setState(Journal.State.IDLE, "searching");
+            showLiveAnswer("Thinking");
             render();
         });
         // The grounded call first: the model searches and reads for itself, so an old headline cannot
         // pass for today's news. It is only available on Google's own endpoint with a Free project.
         // Streamed: the words are drawn as they arrive, in a bubble of their own that the final message
         // replaces, so nothing half-written is ever stored as the answer.
-        final Model.Ground g = Model.grounded(question, history, soFar -> runOnUiThread(() -> showLiveAnswer(soFar)));
+        final Model.Ground g = Model.grounded(question, history, soFar -> runOnUiThread(() -> {
+            progress.step("Writing", "", System.currentTimeMillis());
+            showLiveAnswer(soFar);
+        }), progress, () -> stopAnswer);
         runOnUiThread(this::clearLiveAnswer);
         if (g != null && g.ok()) {
             String first = "";
@@ -596,11 +641,19 @@ public class MainActivity extends Activity {
             return;
         }
         boolean unavailable = g != null;
+        progress.step("Searching the web", q, System.currentTimeMillis());
+        runOnUiThread(() -> showLiveAnswer("Searching the web: " + q));
+        if (stopAnswer) {
+            runOnUiThread(() -> { clearLiveAnswer(); Journal.setState(Journal.State.IDLE, "stopped"); render(); });
+            return;
+        }
         List<Web.Hit> hits = new ArrayList<>();
         if (hits.isEmpty()) {
             hits = Web.search(q);
             Journal.line("web search: " + hits.size() + " result(s)");
         }
+        progress.step("Checking dates", hits.size() + " result(s)", System.currentTimeMillis());
+        runOnUiThread(() -> showLiveAnswer("Checking dates"));
         String answer = Model.answer(question, hits, Device.facts(this), history);
         String body = answer == null ? "" : answer.trim();
         String source = "";
@@ -635,8 +688,12 @@ public class MainActivity extends Activity {
         }
         final String bodyF = body;
         final String srcF = source;
+        final String entry = g != null && g.entry != null ? g.entry : "";
+        final String worked = progress.summary(System.currentTimeMillis());
         runOnUiThread(() -> {
-            showAnswer(chatId, bodyF, srcF);
+            showAnswer(chatId, bodyF, srcF, entry, worked);
+            // The answer text is stored; the source line and Google's suggestions are drawn here and
+            // are never written down.
             Journal.setState(Journal.State.IDLE, "ready");
             render();
         });
@@ -644,6 +701,11 @@ public class MainActivity extends Activity {
 
     /** The answer goes in the chat, with the source under it when there is one. */
     private void showAnswer(String chatId, String answer, String fallbackSource) {
+        showAnswer(chatId, answer, fallbackSource, "", "");
+    }
+
+    /** The same, with Google's suggestions drawn live and never stored, and the line the steps collapse into. */
+    private void showAnswer(String chatId, String answer, String fallbackSource, String suggestionBlock, String worked) {
         String body = answer == null ? "" : answer.trim();
         String source = "";
         boolean saidNone = false;
@@ -656,7 +718,18 @@ public class MainActivity extends Activity {
         if (source.isEmpty() && !saidNone) source = fallbackSource;
         if (saidNone) source = "";
         if (body.isEmpty()) body = "I could not find an answer to that.";
-        Chats.add(chatId, "agent", source.isEmpty() ? body : body + "\n\nSource: " + source);
+        // Stored: the answer text and the collapsed timing line, which is the app's own words. The
+        // source line and Google's suggestions are display only, so a reopened chat shows the text and
+        // its date and no links at all.
+        String stored = worked == null || worked.isEmpty() ? body : body + "\n\n" + worked;
+        Chats.add(chatId, "agent", stored);
+        if (!source.isEmpty() || (suggestionBlock != null && !suggestionBlock.isEmpty())) {
+            showLiveAnswer(body + (source.isEmpty() ? "" : "\n\nSource: " + source));
+            if (suggestionBlock != null && !suggestionBlock.isEmpty()) {
+                chatList.addView(suggestions(suggestionBlock));
+            }
+            if (chatScroll != null) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+        }
     }
 
     /** Everything the run needs, taken here, so nothing stops it in the middle. */
@@ -1045,7 +1118,18 @@ public class MainActivity extends Activity {
             chatList.addView(emptyState());
             return;
         }
-        for (Chats.Msg m : msgs) chatList.addView(bubble(m));
+        for (Chats.Msg m : msgs) {
+            chatList.addView(bubble(m));
+            if (!"you".equals(m.who) && m.at > 0) {
+                TextView when = new TextView(this);
+                when.setText(new java.text.SimpleDateFormat("d MMM, HH:mm", Locale.US).format(new java.util.Date(m.at)));
+                when.setTextColor(getColor(R.color.dim));
+                when.setTextSize(10f);
+                int wp = dp(4);
+                when.setPadding(wp, 0, wp, 0);
+                chatList.addView(when);
+            }
+        }
         // The dots say one thing only: the owner has spoken, the run is still going, and no text has
         // come back yet. Nothing else is ever shown in their place.
         Chats.Msg last = msgs.get(msgs.size() - 1);
@@ -1147,6 +1231,42 @@ public class MainActivity extends Activity {
             box.addView(card);
         }
         return box;
+    }
+
+    /**
+     * Google's search suggestions for an answer, drawn exactly as Google sent them.
+     *
+     * The terms say they must be shown with the grounded result, up to five, and must not be modified,
+     * so this is their own HTML in a small WebView with JavaScript off and every link going out to the
+     * browser. It is drawn again when the chat is reopened, because the block is stored with the message.
+     */
+    private View suggestions(String html) {
+        android.webkit.WebView w = new android.webkit.WebView(this);
+        w.getSettings().setJavaScriptEnabled(false);
+        w.getSettings().setAllowFileAccess(false);
+        w.getSettings().setAllowContentAccess(false);
+        w.setBackgroundColor(android.graphics.Color.TRANSPARENT);
+        w.setVerticalScrollBarEnabled(false);
+        w.setHorizontalScrollBarEnabled(false);
+        w.setFocusable(false);
+        w.setWebViewClient(new android.webkit.WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(android.webkit.WebView v, String url) {
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)));
+                } catch (Throwable ignored) {
+                }
+                return true;
+            }
+        });
+        w.loadDataWithBaseURL("https://www.google.com/", html, "text/html", "UTF-8", null);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, dp(64));
+        lp.gravity = Gravity.START;
+        lp.topMargin = dp(2);
+        w.setLayoutParams(lp);
+        w.setContentDescription("Search suggestions from Google");
+        return w;
     }
 
     private TextView bubble(Chats.Msg m) {

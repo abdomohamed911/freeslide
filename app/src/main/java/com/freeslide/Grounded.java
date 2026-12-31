@@ -33,12 +33,24 @@ public final class Grounded {
      * question goes down the feed path instead. Turning this on without drawing the suggestions would
      * display grounded results without them, which the terms do not allow.
      */
-    public static final boolean SUGGESTIONS_RENDERED = false;
+    public static final boolean SUGGESTIONS_RENDERED = true;
 
     /** How much of the chat goes with the question. The last ten messages, capped. */
     public static final int MAX_HISTORY = 4000;
 
+    /** Tests point this at a local socket; the app never sets it. */
+    public static volatile String endpointOverride = "";
+
+    private static String endpoint() {
+        return endpointOverride == null || endpointOverride.isEmpty() ? ENDPOINT : endpointOverride;
+    }
+
     private Grounded() {
+    }
+
+    /** Something that can be stopped from the chat: Stop, or the deadline. */
+    public interface Stop {
+        boolean stopped();
     }
 
     /** One call's outcome: the HTTP status, the raw body, and a plain reason when there is one. */
@@ -84,7 +96,8 @@ public final class Grounded {
     /** The instruction: today, the owner's language, the direct answer first, dates, history, doubts. */
     static String instruction(String today) {
         return "You are Freeslide, an assistant living on the owner's own phone, and you are talking to him "
-                + "in a chat. Today is " + today + ". Answer like a capable chat assistant, in the language he "
+                + "in a chat. Today is " + today + ".\n\n" + Rules.TEXT + "\n\n"
+                + "Answer like a capable chat assistant, in the language he "
                 + "used: lead with the direct answer in the first sentence, then only what is needed to "
                 + "support it. Use Google Search for anything that can change - a match, a result, a score, a "
                 + "lineup, a price, a schedule, a role, the news - and give the newest result you find with its "
@@ -186,6 +199,15 @@ public final class Grounded {
         return out;
     }
 
+    /**
+     * Google's search suggestions for this answer, exactly as it sent them: the renderedContent string
+     * from groundingMetadata.searchEntryPoint. It is drawn unmodified, because the terms require it.
+     */
+    public static String entry(String json) {
+        List<String> all = strings(json, "renderedContent");
+        return all.isEmpty() ? "" : all.get(0);
+    }
+
     /** The answer: every text part of the first candidate, joined in order. */
     public static String text(String json) {
         List<String> parts = strings(json, "text");
@@ -240,6 +262,12 @@ public final class Grounded {
      * would have returned.
      */
     public static Result askStream(String key, String question, String history, String today, Sink sink) {
+        return askStream(key, question, history, today, 20000, sink, null);
+    }
+
+    /** The streamed call, with its own time budget and the same way to stop it. */
+    public static Result askStream(String key, String question, String history, String today,
+                                   int timeoutMs, Sink sink, Stop stop) {
         Result r = new Result();
         if (key == null || key.trim().isEmpty()) {
             r.why = "no key";
@@ -249,11 +277,12 @@ public final class Grounded {
         StringBuilder all = new StringBuilder();
         StringBuilder grounding = new StringBuilder();
         try {
-            String url = ENDPOINT + MODEL + ":streamGenerateContent?alt=sse";
+            String url = endpoint() + MODEL + ":streamGenerateContent?alt=sse";
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(90000);
+            int budget = Math.max(500, timeoutMs);
+            conn.setConnectTimeout(Math.min(15000, budget));
+            conn.setReadTimeout(budget);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             conn.setRequestProperty("x-goog-api-key", key.trim());
@@ -274,6 +303,10 @@ public final class Grounded {
                     new java.io.InputStreamReader(conn.getInputStream(), "UTF-8"));
             String line;
             while ((line = in.readLine()) != null) {
+                if (stop != null && stop.stopped()) {
+                    r.why = "stopped";
+                    break;
+                }
                 String data = sseData(line);
                 if (data == null) continue;
                 if (data.equals("[DONE]")) break;
@@ -308,6 +341,11 @@ public final class Grounded {
 
     /** One POST, with the key in the header and nothing else about the owner in it. */
     public static Result ask(String key, String question, String history, String today) {
+        return ask(key, question, history, today, 20000, null);
+    }
+
+    /** The same, with the time this call may take and a way to stop it. */
+    public static Result ask(String key, String question, String history, String today, int timeoutMs, Stop stop) {
         Result r = new Result();
         if (key == null || key.trim().isEmpty()) {
             r.why = "no key";
@@ -315,11 +353,12 @@ public final class Grounded {
         }
         HttpURLConnection conn = null;
         try {
-            String url = ENDPOINT + MODEL + ":generateContent";
+            String url = endpoint() + MODEL + ":generateContent";
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(15000);
-            conn.setReadTimeout(60000);
+            int budget = Math.max(500, timeoutMs);
+            conn.setConnectTimeout(Math.min(15000, budget));
+            conn.setReadTimeout(budget);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             conn.setRequestProperty("x-goog-api-key", key.trim());
