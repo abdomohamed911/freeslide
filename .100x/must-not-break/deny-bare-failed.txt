@@ -1,0 +1,12 @@
+Failure: a Deny ended the run as a bare "failed" chip with no sentence. The bar asked "Delete this?" with
+Allow once and Deny, Deny worked and the alarm stayed, and the chat said "failed" and nothing else, which a
+person reads as a crash rather than as their own decision.
+Expected result: a no ends the run as a stop with a sentence saying what did not happen, in the same shape
+for every ask: "Stopped: you said no, so nothing was deleted."
+Check: test/AskTest.java
+Failing run, 1.44.22 before the fix:
+Exception in thread "main" java.lang.AssertionError: a no reads as a stop, not a failure: null
+TESTS FAILED
+Passing run, 1.44.23:
+AskTest ok: 22 checks
+TESTS PASSED

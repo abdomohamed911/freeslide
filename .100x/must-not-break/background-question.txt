@@ -1,0 +1,11 @@
+Failure: Android's "Let app always run in background?" dialog dropped over the screen right after a task
+started and the run waited for it, with nothing said, as if the phone had stalled.
+Expected result: that dialog is recognised as the phone's own question, the bar says the person has to answer
+it, and the run waits rather than pressing on it; the wizard's background step is where it is asked properly.
+Check: test/PromptTest.java
+Failing run, 1.44.22 before the fix:
+Exception in thread "main" java.lang.AssertionError: the background question is recognised
+TESTS FAILED
+Passing run, 1.44.23:
+PromptTest ok: 7 checks
+TESTS PASSED

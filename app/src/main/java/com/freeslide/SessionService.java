@@ -239,6 +239,7 @@ public class SessionService extends Service {
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(clip(title, 40))
                 .setContentText(clip(Journal.status, 60))
+                .setStyle(new Notification.BigTextStyle().bigText(Journal.status == null ? "" : Journal.status))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)

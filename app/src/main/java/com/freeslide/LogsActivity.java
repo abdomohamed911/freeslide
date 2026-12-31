@@ -39,7 +39,13 @@ public class LogsActivity extends Activity {
         findViewById(R.id.back).setOnClickListener(v -> finish());
         findViewById(R.id.copyReply).setOnClickListener(v -> copy(Journal.lastReply, "the last reply"));
         findViewById(R.id.copyPrompt).setOnClickListener(v -> copy(Journal.systemPrompt, "the instructions"));
-        findViewById(R.id.copyLog).setOnClickListener(v -> copy(log.getText().toString(), "the log"));
+        findViewById(R.id.copyLog).setOnClickListener(v -> {
+            // The whole run, not the part that happens to be on screen: a log nobody can read in full is
+            // not a log. The count is said out loud so a truncated paste can be told from a short run.
+            StringBuilder all = new StringBuilder();
+            for (String s : Journal.tail(400)) all.append(s).append('\n');
+            copy(all.toString().trim(), "the log, " + all.length() + " characters");
+        });
         findViewById(R.id.copyRuns).setOnClickListener(v -> copy(runsText(), "the runs"));
         render();
     }

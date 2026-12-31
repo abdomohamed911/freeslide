@@ -40,6 +40,16 @@ public class AskTest {
         String rec = Ask.journal(q, device);
         ok(rec.startsWith("ask: ") && rec.contains("id=delete_button"), "the journal keeps the raw reason");
 
+        // A no used to end the run as a bare "failed" chip, which reads as a crash.
+        String refused = com.freeslide.Ask.refused(q);
+        ok(refused.startsWith("Stopped: you said no"), "a no reads as a stop, not a failure: " + refused);
+        ok(refused.contains("nothing was deleted"), "a no says what did not happen");
+        ok(com.freeslide.Ask.refused("Send this?").contains("nothing was sent"), "the send shape");
+        ok(com.freeslide.Ask.refused("Pay this?").contains("nothing was paid"), "the pay shape");
+        ok(com.freeslide.Ask.refused("Call this?").contains("no call was made"), "the call shape");
+        ok(com.freeslide.Ask.refused("Do this?").contains("nothing was done"), "the fallback shape");
+        ok(!refused.contains("failed"), "the word failed never appears in it");
+
         System.out.println("AskTest ok: " + checks + " checks");
     }
 }

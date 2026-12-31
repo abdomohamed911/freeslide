@@ -112,17 +112,25 @@
                     android:textColor="@color/accent"
                     android:textSize="13sp" />
 
-                <TextView
-                    android:id="@+id/log"
+                <ScrollView
+                    android:id="@+id/logScroll"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
+                    android:layout_height="340dp"
                     android:layout_marginTop="10dp"
                     android:background="@drawable/bg_row"
-                    android:padding="12dp"
-                    android:fontFamily="monospace"
-                    android:textSize="11sp"
-                    android:textColor="@color/dim"
-                    android:lineSpacingExtra="3dp" />
+                    android:fillViewport="true">
+
+                    <TextView
+                        android:id="@+id/log"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:padding="12dp"
+                        android:fontFamily="monospace"
+                        android:textSize="11sp"
+                        android:textColor="@color/dim"
+                        android:lineSpacingExtra="3dp"
+                        android:textIsSelectable="true" />
+                </ScrollView>
             </LinearLayout>
 
             <LinearLayout

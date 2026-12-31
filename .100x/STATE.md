@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.22 (code 89) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.23 (code 90) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -74,6 +74,17 @@ same question with Allow once and Deny so tapping the notification lands on it. 
 the waiting question from either surface.
 Fixed since: reading notifications is asked once in the wizard (its own page, after the notification
 permission), not left as a Settings row.
+
+Fixed since: a Deny ended the run as a bare "failed" chip, which reads as a crash. Ask.refused turns the
+question into the sentence the chat gets instead ("Stopped: you said no, so nothing was deleted."), Actions
+records the no, and Runner ends the run STOPPED with that sentence.
+Fixed since: Android's "Let app always run in background?" question dropped over the screen mid-task and the
+run waited on it. Prompt.background recognises it, the bar says it is the person's question to answer, and
+the run waits up to 30s instead of pressing on it; the wizard's background step is where it belongs.
+Fixed since: the Logs box could not be scrolled and Copy log pasted a truncated run. The log sits in its own
+ScrollView, the text is selectable, and Copy log copies the whole run and says how many characters it took.
+Fixed since: the shade showed only the first 60 characters of the question; the notification carries the
+whole sentence as its big text now.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
@@ -150,5 +161,8 @@ test/TileTest.java) and cursor-never-drawn.txt (the pointer was never on the scr
 test/CursorLayerTest.java) and ask-machine-words.txt (the approval read as an element dump, guarded by
 test/AskTest.java), cursor-invisible-again.txt (the pointer was drawn for 220 ms from a thread that could
 not add a window, guarded by test/CursorLayerTest.java) and ask-not-in-app.txt (the question was only in the
-shade, guarded by test/AskSurfaceTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+shade, guarded by test/AskSurfaceTest.java), deny-bare-failed.txt (a no ended as "failed", guarded by
+test/AskTest.java), background-question.txt (Android's own dialog stalled the run, guarded by
+test/PromptTest.java) and logs-unreadable.txt (the log could not be scrolled or copied whole, guarded by
+test/LogsBoxTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.

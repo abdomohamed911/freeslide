@@ -1,0 +1,11 @@
+Failure: the Logs box could not be scrolled and could not be copied in full: about 130 characters reached the
+accessibility tree, drag and scroll did nothing, and Copy log pasted a truncated run.
+Expected result: the log scrolls inside its own box, its text can be selected, and Copy log takes the whole
+run and says how many characters it copied.
+Check: test/LogsBoxTest.java
+Failing run, 1.44.22 before the fix:
+Exception in thread "main" java.lang.AssertionError: the log has its own scroll box
+TESTS FAILED
+Passing run, 1.44.23:
+LogsBoxTest ok: 7 checks
+TESTS PASSED

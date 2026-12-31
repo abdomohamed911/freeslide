@@ -58,6 +58,26 @@ public final class Ask {
         }
     }
 
+    /**
+     * What the chat says when the owner says no.
+     *
+     * A no used to end the run as a bare "failed" chip, which reads as a crash. It is not a failure: the
+     * run stopped because he decided, and the sentence says what did not happen.
+     */
+    public static String refused(String question) {
+        String q = question == null ? "" : question.trim().toLowerCase(Locale.ROOT);
+        String what;
+        if (q.startsWith("delete")) what = "nothing was deleted";
+        else if (q.startsWith("send")) what = "nothing was sent";
+        else if (q.startsWith("pay")) what = "nothing was paid";
+        else if (q.startsWith("call")) what = "no call was made";
+        else if (q.startsWith("uninstall")) what = "nothing was uninstalled";
+        else if (q.startsWith("install")) what = "nothing was installed";
+        else if (q.startsWith("allow")) what = "no permission was given";
+        else what = "nothing was done";
+        return "Stopped: you said no, so " + what + ".";
+    }
+
     /** The record line: the question a person saw, and the raw reason the gate gave. */
     public static String journal(String question, String reason) {
         return "ask: " + question + " [" + (reason == null ? "" : reason.trim()) + "]";

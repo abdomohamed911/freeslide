@@ -893,6 +893,13 @@ public final class Runner implements Runnable {
             // The reading, the nodes and any touch in flight are let go when the run ends.
             Screen s = Screen.I;
             if (s != null) s.release();
+            // A no from the owner is not a failure of the app: the run stopped because he decided, and the
+            // chat says what did not happen instead of showing a bare "failed".
+            if (Actions.refused != null && !Actions.refused.isEmpty()) {
+                end = Journal.State.STOPPED;
+                outcome = Actions.refused;
+                Actions.refused = "";
+            }
             Journal.setState(end, outcome);
             // The task is over, one way or the other, so the note that would restart it is not left behind.
             CheckpointStore.clear();

@@ -85,6 +85,9 @@ public final class Actions {
      */
     static volatile String unknownPending = "";
 
+    /** What the chat says when the owner said no to the ask: read and cleared when the run ends. */
+    static volatile String refused = "";
+
     /** The action being run, and the last one that ended, for the journal and the checkpoint. */
     static volatile Action last = null;
 
@@ -152,6 +155,11 @@ public final class Actions {
             }
         }
         return out;
+    }
+
+    /** The screen's own words as one block, for a check that reads them rather than counts them. */
+    private static String text(java.util.List<String> lines) {
+        return lines == null ? "" : String.join("\n", lines);
     }
 
     private static void log(String shown, String result) {
@@ -261,6 +269,27 @@ public final class Actions {
         }
         String text = unquote(arg);
 
+        // Android's own "Let app always run in background?" question drops over the screen the moment a
+        // task starts on some phones. A run that treats it as a screen to work in presses the wrong thing
+        // or stalls with nothing said; it is the person's question, so the bar says so and the run waits.
+        java.util.List<String> screenNow = svc.snapshot();
+        if (Prompt.background(screenNow == null ? "" : String.join("\n", screenNow))) {
+            Journal.line("waiting: Android is asking whether the app may run in the background");
+            Overlay.showStatus(svc, "Answer Android: let the app run in the background, then it carries on");
+            for (int i = 0; i < 60 && Prompt.background(text(svc.snapshot())); i++) {
+                try {
+                    Thread.sleep(500);
+                } catch (InterruptedException ignored) {
+                    break;
+                }
+            }
+            boolean still = Prompt.background(text(svc.snapshot()));
+            Journal.line(still
+                    ? "still on screen after 30s, so the run stops rather than pressing on it"
+                    : "answered, so the run carries on");
+            if (still) return "stopped: Android's background question is on the screen and was not answered";
+        }
+
         if (count >= MAX_ACTIONS) return "error: action limit for this session reached";
         count++;
 
@@ -301,6 +330,7 @@ public final class Actions {
             // "stopped" here is what made voice refuse every risky action instead of asking.
             if (!Runner.running && !Live.active) return "stopped";
             if (!ok) {
+                refused = Ask.refused(askWords);
                 String r = "denied by the owner: " + reason;
                 log(shown(cmd, text), r);
                 end(a, r, "BLOCKED", Action.State.BLOCKED);
