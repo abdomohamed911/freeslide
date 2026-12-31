@@ -668,8 +668,16 @@ public final class Model {
         return o == null ? 0 : Usage.tokensFrom(o.toString());
     }
 
+    /** The end of the answer being written, in milliseconds, or 0 for a task run, which keeps its own rules. */
+    public static volatile long deadline = 0;
+
     private static Attempt once(String model, List<Msg> msgs, Cb cb, boolean stream) {
         Attempt a = new Attempt();
+        long now = System.currentTimeMillis();
+        if (Deadline.expired(deadline, now)) {
+            a.reason = "the answer ran out of time";
+            return a;
+        }
         HttpURLConnection conn = null;
         StringBuilder got = new StringBuilder();
         try {
@@ -683,8 +691,17 @@ public final class Model {
             conn = (HttpURLConnection) url.openConnection();
             current = conn;
             conn.setRequestMethod("POST");
-            conn.setConnectTimeout(20000);
-            conn.setReadTimeout(100000);
+            int connectMs = 20000, readMs = 100000;
+            if (deadline > 0) {
+                connectMs = Deadline.budget(deadline, System.currentTimeMillis(), connectMs);
+                readMs = Deadline.budget(deadline, System.currentTimeMillis(), readMs);
+                if (connectMs == 0 || readMs == 0) {
+                    a.reason = "the answer ran out of time";
+                    return a;
+                }
+            }
+            conn.setConnectTimeout(connectMs);
+            conn.setReadTimeout(readMs);
             conn.setDoOutput(true);
             conn.setRequestProperty("Content-Type", "application/json");
             conn.setRequestProperty("Authorization", "Bearer " + Prefs.apiKey());

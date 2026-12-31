@@ -365,6 +365,8 @@ public class MainActivity extends Activity {
     }
 
     private void begin(String chatId, String g) {
+        // A phone task keeps the agent's own retry rules: the answer deadline is not for it.
+        Model.deadline = 0;
         pendingChat = chatId;
         if (Journal.state == Journal.State.PAUSED && Runner.current() != null) {
             SessionService.resume(this);
@@ -455,6 +457,8 @@ public class MainActivity extends Activity {
 
     /** Asks the model whether this is a task or just talk, so a greeting never becomes a run. */
     private void think(final String chatId, final String t) {
+        // One deadline for the whole answer: the deciding call, the search and the writing all read it.
+        Model.deadline = System.currentTimeMillis() + Deadline.ANSWER_MS;
         Journal.setState(Journal.State.IDLE, "reading that");
         render();
         new Thread(() -> {
@@ -611,6 +615,7 @@ public class MainActivity extends Activity {
     /** The search and the answer, with the fallbacks. Called inside a try, because it can throw. */
     private void answerWithSearch(String chatId, String question, String q) {
         final String history = historyFor(chatId);
+        Model.deadline = System.currentTimeMillis() + Deadline.ANSWER_MS;
         final Progress progress = new Progress(System.currentTimeMillis());
         stopAnswer = false;
         runOnUiThread(() -> {
@@ -688,6 +693,7 @@ public class MainActivity extends Activity {
         }
         final String bodyF = body;
         final String srcF = source;
+        Model.deadline = 0;
         final String entry = g != null && g.entry != null ? g.entry : "";
         final String worked = progress.summary(System.currentTimeMillis());
         runOnUiThread(() -> {
