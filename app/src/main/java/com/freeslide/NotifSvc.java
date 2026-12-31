@@ -48,15 +48,49 @@ public class NotifSvc extends NotificationListenerService {
     /** One line for a notification: the app's name, then what it says. */
     private static String lineOf(StatusBarNotification sbn) {
         try {
-            CharSequence title = sbn.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
-            CharSequence text = sbn.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT);
-            String line = (title == null ? "" : title.toString().trim());
-            String body = (text == null ? "" : text.toString().trim());
-            if (!body.isEmpty()) line = line.isEmpty() ? body : line + ": " + body;
-            return line.isEmpty() ? "" : sbn.getPackageName() + "  " + clip(line, 120);
+            String line = words(sbn.getNotification());
+            // A running timer is often a custom layout with no title and no text at all. Dropping it is how a
+            // question about a timer answered "no new notifications" with one counting down on the screen.
+            if (line.isEmpty()) line = "(no words in it)";
+            return sbn.getPackageName() + "  " + clip(line, 120);
         } catch (Throwable t) {
             return "";
         }
+    }
+
+    /** Everything a notification says, from every place it can keep its words. */
+    private static String words(Notification n) {
+        if (n == null) return "";
+        StringBuilder sb = new StringBuilder();
+        CharSequence title = n.extras.getCharSequence(Notification.EXTRA_TITLE);
+        CharSequence text = n.extras.getCharSequence(Notification.EXTRA_TEXT);
+        CharSequence sub = n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT);
+        CharSequence big = n.extras.getCharSequence(Notification.EXTRA_BIG_TEXT);
+        if (title != null) sb.append(title.toString().trim());
+        if (text != null && text.length() > 0) {
+            if (sb.length() > 0) sb.append(": ");
+            sb.append(text.toString().trim());
+        }
+        if (big != null && big.length() > 0 && !sb.toString().contains(big.toString().trim())) {
+            if (sb.length() > 0) sb.append(": ");
+            sb.append(big.toString().trim());
+        }
+        if (sub != null && sub.length() > 0 && !sb.toString().contains(sub.toString().trim())) {
+            if (sb.length() > 0) sb.append(": ");
+            sb.append(sub.toString().trim());
+        }
+        CharSequence[] lines = n.extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES);
+        if (lines != null) {
+            for (CharSequence l : lines) {
+                if (l == null || l.length() == 0) continue;
+                String t = l.toString().trim();
+                if (t.isEmpty() || sb.toString().contains(t)) continue;
+                if (sb.length() > 0) sb.append(": ");
+                sb.append(t);
+            }
+        }
+        if (sb.length() == 0 && n.tickerText != null) sb.append(n.tickerText.toString().trim());
+        return sb.toString();
     }
 
     @Override
@@ -80,6 +114,15 @@ public class NotifSvc extends NotificationListenerService {
         }
     }
 
+    @Override
+    public void onNotificationRemoved(StatusBarNotification sbn) {
+        if (sbn == null || sbn.getNotification() == null) return;
+        String line = lineOf(sbn);
+        synchronized (RECENT) {
+            RECENT.remove(line);
+        }
+    }
+
     private static String clip(String s, int n) {
         return s.length() <= n ? s : s.substring(0, n) + "...";
     }
@@ -95,14 +138,46 @@ public class NotifSvc extends NotificationListenerService {
         }
     }
 
+    /**
+     * What is on the shade right now.
+     *
+     * The list used to be whatever the listener had collected since it connected, so a timer that was already
+     * running was invisible and a notification that had been dismissed was still in it. The question is about the
+     * phone now, so the shade is read now, and the collected list is only the fallback when the service is not
+     * connected.
+     */
+    public static List<String> live() {
+        List<String> out = new ArrayList<>();
+        NotifSvc s = I;
+        if (s != null) {
+            try {
+                StatusBarNotification[] live = s.getActiveNotifications();
+                if (live != null) {
+                    for (StatusBarNotification sbn : live) {
+                        if (sbn == null || sbn.getNotification() == null) continue;
+                        if (s.getPackageName().equals(sbn.getPackageName())) continue;
+                        out.add(lineOf(sbn));
+                    }
+                }
+            } catch (Throwable t) {
+                Journal.line("notifications: the shade could not be read: " + Crash.firstLine(t));
+            }
+        }
+        if (out.isEmpty()) {
+            synchronized (RECENT) {
+                out.addAll(RECENT);
+            }
+        }
+        return out;
+    }
+
     /** The newest few, for answering a question about what just arrived. */
     public static String digest(int n) {
-        synchronized (RECENT) {
-            if (RECENT.isEmpty()) return "(nothing yet)";
-            StringBuilder sb = new StringBuilder();
-            for (int i = 0; i < RECENT.size() && i < n; i++) sb.append(RECENT.get(i)).append('\n');
-            return sb.toString().trim();
-        }
+        java.util.List<String> now = live();
+        if (now.isEmpty()) return "(nothing on the shade right now)";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < now.size() && i < n; i++) sb.append(now.get(i)).append('\n');
+        return sb.toString().trim();
     }
 
     public static String dump() {

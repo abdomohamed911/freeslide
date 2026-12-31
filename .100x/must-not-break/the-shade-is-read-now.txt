@@ -1,0 +1,13 @@
+Failure: a question about notifications answered with an alarm and a Play Services update while a Clock timer was
+counting down. The list was whatever the notification listener had collected since it connected: a timer that was
+already running was never seen, a dismissed notification stayed in it, and any notification with no title and no text
+was dropped, which is what a custom timer layout looks like.
+Expected result: the list is the shade as it is at the moment of the question, read from getActiveNotifications(),
+with dismissed ones gone and a notification that has no words listed as "(no words in it)" rather than vanishing.
+Check: test/ShadeNowTest.java
+Failing run, 1.44.46 before the fix:
+Exception in thread "main" java.lang.AssertionError: the shade is read at the moment of the question
+TESTS FAILED
+Passing run, 1.44.47:
+ShadeNowTest ok: 4 checks
+TESTS PASSED
