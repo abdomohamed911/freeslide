@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.42 (code 109) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.43 (code 110) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,14 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+STOP ends the run from any state (1.44.43). A run was force-stopped at 18:59:55, the app reopened, and the card came
+back "RUNNING" with PAUSE and STOP: taps on STOP did nothing and the run carried on. Two causes, both fixed. The task
+card was rebuilt on every journal line and made new Button objects each time, so a tap landed DOWN on a button that
+was gone before UP: the two buttons are now made once and only relabelled. And the stop is taken in the card itself as
+well as in the service, clears the recovery note, and sets STOPPED whatever the card came back in, so it cannot depend
+on a worker that may not exist. A card that says running with no run behind it is no longer treated as a live run.
+Held by must-not-break/stop-is-dead-on-a-restored-card.txt (test/StopFromAnyStateTest.java).
 
 The drawer is reachable when the corner is covered (1.44.42). A heads-up notification sits over the menu button:
 a Clock alarm at 6:40 covered it and the drawer could not be opened until the alarm was stopped. A swipe from the left

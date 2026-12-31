@@ -1,0 +1,13 @@
+Failure: the tester force-stopped the app during a 7 minute timer task at 18:59:55, reopened it, and the card came
+back as "RUNNING" with PAUSE and STOP instead of an interrupted card. Taps on STOP did nothing at all, the phone went
+home, and the run carried on; a second force stop was what ended it.
+Expected result: STOP ends the run from any state, including a card that came back after a kill. The card's buttons are
+made once, so a re-render cannot eat the tap; the stop clears the recovery note and sets STOPPED without depending on a
+worker; and a card that says running with no run behind it is not a live run.
+Check: test/StopFromAnyStateTest.java
+Failing run, 1.44.42 before the fix:
+Exception in thread "main" java.lang.AssertionError: the card's stop button is made once, not on every render
+TESTS FAILED
+Passing run, 1.44.43:
+StopFromAnyStateTest ok: 6 checks
+TESTS PASSED

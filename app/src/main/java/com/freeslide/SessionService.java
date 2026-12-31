@@ -122,6 +122,16 @@ public class SessionService extends Service {
         String action = intent == null ? "" : String.valueOf(intent.getAction());
         if (ACTION_STOP.equals(action)) {
             Runner.stop();
+            // Whatever the service thinks, the owner's stop ends the run and leaves no note for recovery to
+            // bring back: a stop is a decision, not an interruption.
+            try {
+                com.freeslide.CheckpointStore.clear();
+            } catch (Throwable ignored) {
+            }
+            if (!Runner.running) {
+                Journal.setState(Journal.State.STOPPED, "stopped by the owner");
+                Journal.line("stop: the service was asked to stop with no run behind it, so the state is stopped");
+            }
             stopSelf();
             return START_NOT_STICKY;
         }

@@ -54,6 +54,9 @@ public class MainActivity extends Activity {
     private View drawer, scrim;
     private String chatLines = "";
     private boolean drawerOpen = false;
+    /** The task card's two buttons, made once so a re-render cannot eat a tap on them. */
+    private Button cardPause;
+    private Button cardStop;
     /** What the drawer showed when it was last built, so a journal line does not rebuild it under a finger. */
     private String drawerSignature = "";
     private boolean thinking = false;
@@ -1071,6 +1074,12 @@ public class MainActivity extends Activity {
     private void recover() {
         if (recovered) return;
         recovered = true;
+        // A card that says running with no run behind it is a run that did not survive the app. Left alone it
+        // came back live with a STOP that had nothing to stop, which is the worst state to hand the owner.
+        if (!Runner.running && (Journal.state == Journal.State.RUNNING || Journal.state == Journal.State.WAITING)) {
+            Journal.line("recovery: the card said running but no run was behind it, so it is not a live run");
+            Journal.setState(Journal.State.IDLE, "ready");
+        }
         Checkpoint.Saved saved = CheckpointStore.read();
         // Every way of finding nothing is said out loud in the journal. A recovery that silently does
         // nothing is indistinguishable from a recovery that was never wired, and that is what the device
@@ -1199,7 +1208,12 @@ public class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setPadding(0, dp(8), 0, 0);
-        Button pauseBtn = new Button(this);
+        // The card is rebuilt on every journal line, and during a run that is every step: the buttons used to
+        // be new objects each time, so a tap landed DOWN on a button that was gone before UP and STOP did
+        // nothing at all. These two are made once and only relabelled.
+        if (cardPause == null) cardPause = new Button(this);
+        if (cardStop == null) cardStop = new Button(this);
+        Button pauseBtn = cardPause;
         boolean canResume = s == Journal.State.PAUSED || s == Journal.State.INTERRUPTED;
         pauseBtn.setText(canResume ? "Resume" : "Pause");
         pauseBtn.setContentDescription(canResume ? "Resume the task" : "Pause the task");
@@ -1208,7 +1222,7 @@ public class MainActivity extends Activity {
             else if (Journal.state == Journal.State.PAUSED) Runner.requestResume();
             else Runner.requestPause();
         });
-        Button stopBtn = new Button(this);
+        Button stopBtn = cardStop;
         stopBtn.setText("Stop");
         stopBtn.setContentDescription("Stop the task");
         stopBtn.setOnClickListener(v -> {
@@ -1227,7 +1241,16 @@ public class MainActivity extends Activity {
                 render();
                 return;
             }
+            // STOP ends the run from any state, including a card that came back after the app was killed and
+            // looked live with nothing running behind it. The stop is taken here as well as in the service, so
+            // it cannot depend on a worker that may not exist.
+            Runner.stop();
+            CheckpointStore.clear();
+            interrupted = null;
+            Journal.setState(Journal.State.STOPPED, "stopped by the owner");
+            Journal.line("stop: pressed on the task card, so the run is over");
             SessionService.stop(this);
+            render();
         });
         row.addView(pauseBtn);
         row.addView(stopBtn);
