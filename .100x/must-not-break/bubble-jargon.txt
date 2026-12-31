@@ -8,5 +8,5 @@ Failing run, 1.44.38 before the fix:
 Exception in thread "main" java.lang.AssertionError: no verdict words in the bubble
 TESTS FAILED
 Passing run, 1.44.39:
-InterruptedTest ok: 27 checks
+InterruptedTest ok: 28 checks
 TESTS PASSED

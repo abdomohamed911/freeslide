@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.39 (code 106) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.40 (code 107) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -204,6 +204,14 @@ to the run's own chat now and says he stopped it.
 Tried since: a run starts on the strongest allowlisted model instead of the lite one (Routing.runChain), because
 the lite model could not find the plus button in Clock. The rest of the chain stays behind it, a paid tier keeps
 the owner's own order, and the journal names the model the run is on.
+
+Fixed since: a 503 from the strongest model dropped the run straight to the weakest. The chain walks by strength
+now: every allowlisted model that is not a lite one is tried before any lite one, and the journal names each
+refusal, so the round can see which models answer.
+Fixed since: the run went looking for an add button on a screen that already showed preset chips and Start. The
+instructions say the screen in front of it is the truth and a named control that does the job is used rather than
+one it expects the app to have, with the Clock Timers case named.
+Fixed since: the interrupted bubble had a doubled period when the goal ended with one.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

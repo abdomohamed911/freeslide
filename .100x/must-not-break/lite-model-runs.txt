@@ -8,5 +8,5 @@ Failing run, 1.44.38 before the fix:
 Exception in thread "main" java.lang.AssertionError: the strongest allowlisted model leads the run
 TESTS FAILED
 Passing run, 1.44.39:
-RunModelTest ok: 9 checks
+RunModelTest ok: 13 checks
 TESTS PASSED

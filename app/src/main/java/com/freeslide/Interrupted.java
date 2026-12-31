@@ -32,7 +32,7 @@ public final class Interrupted {
                     .append(plain(saved.pending));
         }
         sb.append(". Resume carries on from there; Stop leaves it where it is.");
-        return sb.toString();
+        return sb.toString().replace("..", ".").replace(" .", ".");
     }
 
     /** The line under the goal on the card: where it stopped, and what has to be true before resuming. */

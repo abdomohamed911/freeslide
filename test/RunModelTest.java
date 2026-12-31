@@ -49,6 +49,18 @@ public class RunModelTest {
         ok(Routing.runChain(new ArrayList<>(), Prices.Tier.FREE, google).isEmpty(), "an empty chain stays empty");
         ok(Routing.runChain(null, Prices.Tier.FREE, google).isEmpty(), "a null chain is handled");
 
+
+        // A 503 from the strongest must not send the chain to the weakest: every stronger allowlisted model is
+        // tried first, and lite is where it lands when they have all refused.
+        List<String> mixed = chain("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-helium",
+                "gemini-3.1-flash-lite", "gemini-4-hydrogen");
+        List<String> walked = Routing.runChain(mixed, Prices.Tier.FREE, google);
+        ok(walked.indexOf("gemini-3.6-flash") < walked.indexOf("gemini-helium"), "the stronger one comes first");
+        ok(walked.indexOf("gemini-helium") < walked.indexOf("gemini-4-hydrogen"), "then the next strongest");
+        ok(walked.indexOf("gemini-4-hydrogen") < walked.indexOf("gemini-3.5-flash-lite"),
+                "and lite only after every stronger one: " + walked);
+        ok(walked.size() == mixed.size(), "nothing is lost by walking by strength");
+
         System.out.println("RunModelTest ok: " + checks + " checks");
     }
 }

@@ -87,6 +87,11 @@ public class InterruptedTest {
         ok(withVerdict.equals("Open the Clock app and start a 7 minute timer."), "no verdict words in the bubble: " + withVerdict);
         ok(!withVerdict.contains("observation"), "no observation number either");
 
+
+        // The bubble had a doubled period, because the goal ends with one.
+        Checkpoint.Saved dot = saved("Open the Clock app and start a 7 minute timer.", "", "", 3, now - 1000);
+        ok(!Interrupted.line(dot).contains(".."), "no doubled period in the bubble: " + Interrupted.line(dot));
+
         System.out.println("InterruptedTest ok: " + checks + " checks");
     }
 }

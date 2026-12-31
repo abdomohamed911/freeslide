@@ -26,20 +26,20 @@ public final class Routing {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (chain == null || chain.isEmpty()) return out;
         if (tier != Prices.Tier.FREE) return new java.util.ArrayList<>(chain);
-        String strong = "";
+        java.util.List<String> strong = new java.util.ArrayList<>();
+        java.util.List<String> lite = new java.util.ArrayList<>();
         for (String m : chain) {
             if (m == null || m.trim().isEmpty()) continue;
             String id = m.trim();
-            if (!Prices.costsNothing(id, endpoint, tier)) continue;
-            if (id.contains("lite")) continue;
-            strong = id;
-            break;
+            if (Prices.costsNothing(id, endpoint, tier) && !id.contains("lite")) strong.add(id);
+            else lite.add(id);
         }
         if (strong.isEmpty()) return new java.util.ArrayList<>(chain);
-        out.add(strong);
-        for (String m : chain) {
-            if (m != null && !m.trim().isEmpty() && !m.trim().equals(strong)) out.add(m.trim());
-        }
+        // Every stronger allowlisted model is tried before any lite one. A 503 from the strongest is not a
+        // reason to drop to the weakest: the picker holds several allowlisted models and the next strongest
+        // is untried. Lite is where the chain lands when they have all refused.
+        out.addAll(strong);
+        out.addAll(lite);
         return out;
     }
 
