@@ -425,7 +425,7 @@ public class SetupActivity extends Activity {
         boolean key = Prefs.hasKey();
         row(Prefs.providerLabel() + " key",
                 key ? "saved on this phone, encrypted with the Android keystore"
-                        : "not set. Paste it in the key box above and Save",
+                        : "not set. The key box is further down; paste it there, then Save",
                 null, null, key);
 
         int cap = Prefs.maxSteps();
