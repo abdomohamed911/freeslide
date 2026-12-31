@@ -16,6 +16,47 @@ public class NotifSvc extends NotificationListenerService {
     @Override
     public void onListenerConnected() {
         I = this;
+        // A notification that was already on the shade when the app started was never "posted" to this
+        // listener, so a question about the phone answered "there are no new notifications" with a live
+        // timer sitting on the lock screen. The shade is read as it is now, at the moment it connects.
+        seedFromShade();
+    }
+
+    /** Fills the list from what is on the shade right now. */
+    private void seedFromShade() {
+        try {
+            StatusBarNotification[] live = getActiveNotifications();
+            if (live == null) return;
+            int added = 0;
+            for (StatusBarNotification sbn : live) {
+                if (sbn == null || getPackageName().equals(sbn.getPackageName())) continue;
+                String line = lineOf(sbn);
+                if (line.isEmpty()) continue;
+                synchronized (RECENT) {
+                    if (RECENT.contains(line)) continue;
+                    RECENT.add(line);
+                    added++;
+                    while (RECENT.size() > 12) RECENT.remove(RECENT.size() - 1);
+                }
+            }
+            Journal.line("notifications: " + added + " already on the shade when the listener connected");
+        } catch (Throwable t) {
+            Journal.line("notifications: the shade could not be read at connect: " + Crash.firstLine(t));
+        }
+    }
+
+    /** One line for a notification: the app's name, then what it says. */
+    private static String lineOf(StatusBarNotification sbn) {
+        try {
+            CharSequence title = sbn.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
+            CharSequence text = sbn.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT);
+            String line = (title == null ? "" : title.toString().trim());
+            String body = (text == null ? "" : text.toString().trim());
+            if (!body.isEmpty()) line = line.isEmpty() ? body : line + ": " + body;
+            return line.isEmpty() ? "" : sbn.getPackageName() + "  " + clip(line, 120);
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     @Override
