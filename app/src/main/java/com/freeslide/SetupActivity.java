@@ -280,11 +280,22 @@ public class SetupActivity extends Activity {
         boolean apiOn = HttpApi.running();
         if (apiSwitch.isChecked() != apiOn) apiSwitch.setChecked(apiOn);
         if (apiLan.isChecked() != Prefs.apiLan()) apiLan.setChecked(Prefs.apiLan());
+        // The HyperOS tip is only for HyperOS: on a Pixel it was advice about a system that is not there.
+        android.view.View hyper = findViewById(R.id.hyperosTip);
+        if (hyper != null) {
+            String maker = (android.os.Build.MANUFACTURER + " " + android.os.Build.BRAND).toLowerCase(java.util.Locale.US);
+            boolean hyperOs = maker.contains("xiaomi") || maker.contains("redmi") || maker.contains("poco");
+            hyper.setVisibility(hyperOs ? android.view.View.VISIBLE : android.view.View.GONE);
+        }
         apiToken.setText(Prefs.apiToken());
         String host = Prefs.apiLan() ? "the phone's Wi-Fi address" : "127.0.0.1";
         apiHint.setText(apiOn
-                ? "Listening on http://" + host + ":" + Prefs.apiPort() + " with the token above"
-                : "Off. On, another app on this phone can read the screen and act, with this token");
+                ? (Prefs.apiLan()
+                        ? "Listening on http://" + host + ":" + Prefs.apiPort() + " for other devices on this network, with the token above"
+                        : "Listening on http://" + host + ":" + Prefs.apiPort() + " for this phone only, with the token above")
+                : (Prefs.apiLan()
+                        ? "Off. On, another device on this network can read the screen and act, with this token"
+                        : "Off. On, another app on this phone can read the screen and act, with this token"));
     }
 
     private int dp(int v) {

@@ -264,12 +264,6 @@
             style="@style/Heading"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="Control from another app" />
-
-        <TextView
-            style="@style/Heading"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
             android:text="Privacy" />
 
             <LinearLayout
@@ -365,11 +359,13 @@
                 android:text="Revoke AI access" />
         </LinearLayout>
         <TextView
+            android:id="@+id/hyperosTip"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:textColor="@color/dim"
             android:textSize="12sp"
+            android:visibility="gone"
             android:text="On HyperOS also set battery to unrestricted and turn Autostart on for Freeslide, or the system can kill the session mid task." />
     </LinearLayout>
 </ScrollView>
