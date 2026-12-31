@@ -18,7 +18,9 @@ grounded call ready to use). The ChatGPT-style redesign is complete in code. At
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
-Next step: run the owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",
+Next step: B1 one deadline through triage, search and answer; B2 re-check the previous topic on "is this
+correct?"; B3 a results-table source for last and next match; B4 icon buttons on the main screen. Then the
+owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",
 then a general question, a code question, and airplane mode. Then the visual accessibility sweep on a screen, at font scale 2.0, 320 dp wide, in
 landscape, with the keyboard open, and with TalkBack in use, then fill the screenshot column of the
 two tables in docs/UI_REFERENCE.md and docs/UI_AUDIT.md from what the screens actually show. That is

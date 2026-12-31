@@ -312,7 +312,7 @@ public final class Model {
         for (Web.Hit h : hits) {
             sb.append(i++).append(". ").append(h.line());
             String when = NewsDate.spoken(h.published);
-            if (!when.isEmpty()) sb.append("  (").append(when).append(')');
+            if (!when.isEmpty()) sb.append("  (article published ").append(when).append(')');
             sb.append('\n');
             if (!h.snippet.isEmpty()) sb.append("   ").append(h.snippet).append('\n');
             // The article itself, when the app could fetch it: a headline cannot answer a lineup.
@@ -326,7 +326,7 @@ public final class Model {
                         + "them and answer in your own words, the way you would answer a friend. Do not list the results "
                         + "and do not say \"according to the search\".\n\n"
                         + "Today is " + NewsDate.day(System.currentTimeMillis()) + ". Each result that carries a date says "
-                        + "so; prefer the newest dated result for anything that changes, and say its date in the answer.\n\n"
+                        + "so; prefer the newest dated result for anything that changes, That is when the article was PUBLISHED, not when an event happened: give an event date only if the text itself states it.\n\n"
                         + "If the question is about something that changes - a lineup, a score, a match, news, a price, a "
                         + "schedule, a time, who holds a role right now - answer with the best you have: what the results "
                         + "show, and what you know yourself, marked as such. If the results are thin, that is not a reason "

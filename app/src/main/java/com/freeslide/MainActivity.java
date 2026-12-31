@@ -649,7 +649,7 @@ public class MainActivity extends Activity {
         }
         List<Web.Hit> hits = new ArrayList<>();
         if (hits.isEmpty()) {
-            hits = Web.search(q);
+            hits = Web.search(q, System.currentTimeMillis() + 15000);
             Journal.line("web search: " + hits.size() + " result(s)");
         }
         progress.step("Checking dates", hits.size() + " result(s)", System.currentTimeMillis());

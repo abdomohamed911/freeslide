@@ -43,6 +43,9 @@ public final class Web {
         }
     }
 
+    /** The end of the whole search, in milliseconds, or 0 when no deadline was set. */
+    private static volatile long deadline = 0;
+
     private static final Pattern ITEM = Pattern.compile("<item>(.*?)</item>", Pattern.DOTALL);
     private static final Pattern TITLE = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL);
     private static final Pattern LINK = Pattern.compile("<link>(.*?)</link>", Pattern.DOTALL);
@@ -51,6 +54,16 @@ public final class Web {
     private static final Pattern SOURCE = Pattern.compile("<source\\s+url=\"([^\"]*)\"[^>]*>(.*?)</source>", Pattern.DOTALL);
     private static final Pattern WIKI = Pattern.compile("\"title\":\"([^\"]+)\".*?\"snippet\":\"(.*?)\"", Pattern.DOTALL);
     private static final String NEWS_WRAPPER = "news.google.com/rss/articles/";
+
+    /** The search as a whole, with a deadline: when the time is up, the fetch stops instead of waiting. */
+    public static List<Hit> search(String query, long endMs) {
+        deadline = endMs;
+        try {
+            return search(query);
+        } finally {
+            deadline = 0;
+        }
+    }
 
     public static List<Hit> search(String query) {
         if (query == null || query.trim().isEmpty()) return new ArrayList<>();
@@ -367,6 +380,16 @@ public final class Web {
     /** The same, with the time each hop may take: a page slower than the budget is not worth waiting for. */
     private static String get(String url, int connectMs, int readMs) throws Exception {
         String current = url;
+        // The deadline the whole search was given. With less than half a second left there is no point
+        // starting a fetch, so it throws instead; otherwise the two timeouts are clamped to what is left.
+        long left = deadline - System.currentTimeMillis();
+        if (deadline > 0 && left < 500L) {
+            throw new java.net.SocketTimeoutException("search time is up");
+        }
+        if (deadline > 0) {
+            connectMs = (int) Math.max(200L, Math.min(connectMs, left));
+            readMs = (int) Math.max(200L, Math.min(readMs, left));
+        }
         // Five hops is enough for the redirects real pages use, and a loop that never ends is not.
         for (int hop = 0; hop < 5; hop++) {
             // HTTPS only, and every hop checked: a redirect that drops to http is refused rather than
