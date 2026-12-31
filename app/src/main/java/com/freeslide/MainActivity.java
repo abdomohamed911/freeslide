@@ -176,9 +176,9 @@ public class MainActivity extends Activity {
                         if (edgeDone || edgeDownX < 0f) break;
                         float dx = e.getRawX() - edgeDownX;
                         float dy = e.getRawY() - edgeDownY;
-                        if (!drawerOpen && EdgeSwipe.opensDrawer(edgeDownX, dx, dy, dp(24), dp(56))) {
+                        if (!drawerOpen && EdgeSwipe.opensDrawer(dx, dy, dp(96))) {
                             edgeDone = true;
-                            Journal.line("drawer: opened by a swipe from the left edge");
+                            Journal.line("drawer: opened by a sideways swipe in the chat");
                             openDrawer(true);
                         }
                         break;
@@ -499,6 +499,15 @@ public class MainActivity extends Activity {
         }
         InputMethodManager im = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
         if (im != null) im.hideSoftInputFromWindow(goal.getWindowToken(), 0);
+        // The note goes down the moment he sends, before a permission check, a service start or a model call:
+        // a kill at nine seconds used to leave nothing to recover because the note was written later.
+        try {
+            CheckpointStore.write(new Checkpoint.Saved(Checkpoint.VERSION, Chats.openId(), g, "", "", "", "", 0,
+                    System.currentTimeMillis()));
+            Journal.line("checkpoint: the note went down when he sent, before anything else ran");
+        } catch (Throwable t) {
+            Journal.line("checkpoint: the note could not be written at send: " + Crash.firstLine(t));
+        }
         pendingGoal = g;
         permissionsThenStart();
     }

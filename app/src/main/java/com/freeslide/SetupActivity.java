@@ -183,13 +183,20 @@ public class SetupActivity extends Activity {
         if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_FOCUS_KEY, false)) {
             getIntent().removeExtra(EXTRA_FOCUS_KEY);
             final android.view.View box = findViewById(R.id.key);
+            final android.view.View root = findViewById(R.id.root);
             if (box != null) {
-                box.post(() -> {
-                    box.requestFocus();
+                // Scroll first, focus after: focusing raises the keyboard, and a page scrolled under an open
+                // keyboard leaves the owner on a screen he cannot swipe because the swipe starts on the keys.
+                box.postDelayed(() -> {
                     box.requestRectangleOnScreen(
                             new android.graphics.Rect(0, 0, box.getWidth(), box.getHeight()), false);
+                    if (root instanceof android.widget.ScrollView) {
+                        int y = box.getTop() + ((android.view.View) box.getParent()).getTop();
+                        ((android.widget.ScrollView) root).smoothScrollTo(0, Math.max(0, y - dp(24)));
+                    }
                     Journal.line("settings: opened at the key box");
-                });
+                    box.postDelayed(() -> box.requestFocus(), 350);
+                }, 250);
             }
         }
     }

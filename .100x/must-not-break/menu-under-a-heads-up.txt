@@ -1,11 +1,12 @@
 Failure: a Clock alarm rang at 6:40 and its heads-up card sat over the app's menu button in the top-left corner.
 Taps on the button went to the card, so the drawer could not be opened and the journal could not be read until the
 alarm was stopped. Any heads-up notification does the same on a real phone.
-Expected result: the drawer opens from the body of the screen too, by a swipe from the left edge, so a covered corner
-never makes the log unreachable. A vertical scroll that starts near the edge stays a scroll.
+Expected result: the drawer opens from the body of the screen by a sideways swipe, so a covered corner never makes the
+log unreachable. The swipe must not start at the left edge: Android 16 gives that edge to the system Back gesture,
+and three swipes from x=2 moved nothing. A vertical scroll stays a scroll.
 Check: test/EdgeSwipeTest.java
 Failing run, 1.44.41 before the fix:
-Exception in thread "main" java.lang.AssertionError: a swipe from the left edge opens it
+Exception in thread "main" java.lang.AssertionError: a sideways swipe in the body opens it
 TESTS FAILED
 Passing run, 1.44.42:
 EdgeSwipeTest ok: 7 checks

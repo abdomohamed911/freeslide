@@ -36,6 +36,12 @@ line and the journal now say which basis was used.
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
 
+A run killed in its first seconds is recoverable (1.44.43). The note went down when the service started, which was
+after the permission check: a kill at nine seconds left only the owner's message, no card and no note, while a kill at
+twenty-two seconds came back as a live run. The note is now written the moment he sends, before anything else runs, so
+the earliest kill has something to recover. The wizard's key landing scrolls the page to the key box first and focuses
+the field after, because focusing first raised the keyboard and left the page under the keys.
+
 STOP ends the run from any state (1.44.43). A run was force-stopped at 18:59:55, the app reopened, and the card came
 back "RUNNING" with PAUSE and STOP: taps on STOP did nothing and the run carried on. Two causes, both fixed. The task
 card was rebuilt on every journal line and made new Button objects each time, so a tap landed DOWN on a button that
@@ -43,6 +49,13 @@ was gone before UP: the two buttons are now made once and only relabelled. And t
 well as in the service, clears the recovery note, and sets STOPPED whatever the card came back in, so it cannot depend
 on a worker that may not exist. A card that says running with no run behind it is no longer treated as a live run.
 Held by must-not-break/stop-is-dead-on-a-restored-card.txt (test/StopFromAnyStateTest.java).
+
+The drawer's second way in is a swipe anywhere in the chat (1.44.43). The left edge is Android 16's Back gesture, so
+the edge swipe of 1.44.42 never reached the app: three swipes from x=2 to 400, 700 and 800 moved nothing. A sideways
+swipe of at least 96 dp anywhere in the body of the chat opens the drawer, and a vertical scroll stays a scroll. The
+menu button stays where it is. A duration the owner asked for is typed as he said it: the system prompt now says the
+status bar clock is the time of day, never a duration, because a run asked for 7 minutes typed the time it read there
+and set 8 minutes 13 seconds.
 
 The drawer is reachable when the corner is covered (1.44.42). A heads-up notification sits over the menu button:
 a Clock alarm at 6:40 covered it and the drawer could not be opened until the alarm was stopped. A swipe from the left
