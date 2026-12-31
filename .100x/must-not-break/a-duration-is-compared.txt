@@ -1,0 +1,14 @@
+Failure: the run asked for a 7 minute timer and the phone got 8 minutes 13 seconds, and it passed, because the done
+check only asked that the answer carried some value. On another run the Clock setup field read "Timer for 7 seconds"
+for a 7 minute task and that would have passed too. A duration the owner will rely on without checking was never
+compared with what the screen showed.
+Expected result: the duration the goal names is compared with the countdown on the screen. A countdown reads at or
+below what was set, minus the time the run has already taken, so a screen above what was asked, or below it by more
+than the run has taken, is refused with the two numbers in words and a request to set it again and read it back.
+Check: test/TimersTest.java
+Failing run, 1.44.45 before the fix:
+Exception in thread "main" java.lang.AssertionError: 8m 13s for a 7 minute timer is refused
+TESTS FAILED
+Passing run, 1.44.46:
+TimersTest ok: 15 checks
+TESTS PASSED

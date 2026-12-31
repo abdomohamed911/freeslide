@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.46 (code 113) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.47 (code 114) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,17 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The notification list is the shade as it is now (1.44.47), held by must-not-break/the-shade-is-read-now.txt (test/ShadeNowTest.java). It was whatever the listener had collected since it
+connected, so a timer that was already running was invisible, a dismissed notification stayed in it, and any
+notification with no title and no text was dropped, which is what a custom timer layout looks like. The list is read
+from getActiveNotifications() at the moment of the question, dismissed ones leave, and a notification with no words is
+listed as "(no words in it)" instead of vanishing.
+
+A duration is compared, not counted as present (1.44.46). Report.check only asked that the answer carried a value, so a
+run asked for 7 minutes passed with 8 minutes 13 seconds on the screen, and another passed with 7 seconds. Timers reads
+the duration the goal names and the countdown the screen shows, and refuses when the screen is above what was asked or
+below it by more than the run has already taken. Held by must-not-break/a-duration-is-compared.txt (test/TimersTest.java).
 
 A named duration is pressed as keys (1.44.46). Clock's timer is a keypad of digit buttons, not a text field, so
 nothing written into it lands: the tester watched "Timer for 0 seconds" for seventy seconds with no timer started. The

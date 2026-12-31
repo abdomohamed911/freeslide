@@ -1,0 +1,121 @@
+package com.freeslide;
+
+import java.util.Locale;
+
+/**
+ * The duration the owner asked for, against the timer that is on the screen.
+ *
+ * A run was asked for 7 minutes and set 8 minutes 13 seconds, and it passed, because the check only asked that
+ * the answer carried some value. Another set 7 seconds instead of 7 minutes, and the screen looked right. A
+ * duration is a number the owner will rely on without checking, so it is compared, not counted as present.
+ *
+ * Plain Java, no Android: the parsing and the comparison are what is worth testing.
+ */
+public final class Timers {
+
+    private Timers() {
+    }
+
+    /** True when the goal asks for a timer or a countdown. */
+    public static boolean asks(String goal) {
+        if (goal == null) return false;
+        String g = goal.toLowerCase(Locale.US);
+        return g.contains("timer") || g.contains("countdown") || g.contains("count down");
+    }
+
+    /** The seconds the owner asked for, or 0 when the goal names no duration. */
+    public static int asked(String goal) {
+        if (!asks(goal)) return 0;
+        String g = goal.toLowerCase(Locale.US);
+        int seconds = 0;
+        seconds += part(g, "hours?|hrs?|h", 3600);
+        seconds += part(g, "minutes?|mins?|m", 60);
+        seconds += part(g, "seconds?|secs?|s", 1);
+        return seconds;
+    }
+
+    /** One "<number> <unit>" in the text, in seconds, or 0. */
+    private static int part(String text, String units, int each) {
+        // One family of words per unit, so "7 minute" is counted once and not again as "7 min".
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(\\d{1,4})\\s*(?:" + units + ")\\b").matcher(text);
+        int total = 0;
+        while (m.find()) {
+            try {
+                total += Integer.parseInt(m.group(1)) * each;
+            } catch (Throwable ignored) {
+            }
+        }
+        return total;
+    }
+
+    /**
+     * The countdown shown on the screen, in seconds, or 0 when the screen shows none.
+     *
+     * It reads the two shapes a countdown takes: h:mm:ss or m:ss, and "N seconds"/"N minutes" in a sentence like
+     * Clock's "Timer for 7 seconds".
+     */
+    public static int shown(String screenText) {
+        if (screenText == null || screenText.isEmpty()) return 0;
+        java.util.regex.Matcher clock = java.util.regex.Pattern
+                .compile("(\\d{1,2}):(\\d{2})(?::(\\d{2}))?").matcher(screenText);
+        int best = 0;
+        while (clock.find()) {
+            try {
+                int a = Integer.parseInt(clock.group(1));
+                int b = Integer.parseInt(clock.group(2));
+                int c = clock.group(3) == null ? -1 : Integer.parseInt(clock.group(3));
+                int secs = c >= 0 ? a * 3600 + b * 60 + c : a * 60 + b;
+                if (secs > best) best = secs;
+            } catch (Throwable ignored) {
+            }
+        }
+        if (best > 0) return best;
+        String lower = screenText.toLowerCase(Locale.US);
+        int secs = 0;
+        secs += part(lower, "hours?|hrs?|h", 3600);
+        secs += part(lower, "minutes?|mins?|m", 60);
+        secs += part(lower, "seconds?|secs?|s", 1);
+        return secs;
+    }
+
+    /**
+     * What is wrong with the timer on screen, in plain words, or empty when it matches or there is nothing to check.
+     *
+     * A countdown only ever reads at or below what was set, minus whatever has already run, so the value on screen
+     * has to sit between "the duration minus the run so far" and "the duration". Eight minutes thirteen for seven
+     * minutes is above it and seven seconds is below it, and both are refused.
+     */
+    public static String problem(String goal, String screenText, int elapsedSec) {
+        int want = asked(goal);
+        if (want <= 0) return "";
+        int got = shown(screenText);
+        if (got <= 0) return "";
+        int high = want + 5;
+        int low = Math.max(0, want - Math.max(0, elapsedSec) - 30);
+        if (got <= high && got >= low) return "";
+        return "The owner asked for " + words(want) + " and the screen shows " + words(got)
+                + ". That is not the duration he asked for. Set it again so the timer reads what he asked for, read"
+                + " the number back, and only then start it. If the app cannot be made to take the number, write fail"
+                + " and say so: a timer of the wrong length is worse than none.";
+    }
+
+    /** Seconds as the words a person reads: 7 minutes, 8 minutes 13 seconds. */
+    public static String words(int seconds) {
+        if (seconds <= 0) return "no time";
+        int h = seconds / 3600;
+        int m = (seconds % 3600) / 60;
+        int s = seconds % 60;
+        StringBuilder sb = new StringBuilder();
+        if (h > 0) sb.append(h).append(h == 1 ? " hour" : " hours");
+        if (m > 0) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(m).append(m == 1 ? " minute" : " minutes");
+        }
+        if (s > 0) {
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(s).append(s == 1 ? " second" : " seconds");
+        }
+        return sb.toString();
+    }
+}

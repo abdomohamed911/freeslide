@@ -93,6 +93,18 @@ public final class Report {
      * The screen text is the numbered element list as it is right now.
      */
     public static String check(String closing, String goal, String screenText) {
+        return check(closing, goal, screenText, 0);
+    }
+
+    /**
+     * The same check, with how long the run has taken.
+     *
+     * A timer the owner asked for is compared against the countdown on the screen, because a value that is present
+     * is not a value that is right: 7 minutes was answered with 8 minutes 13 seconds and passed.
+     */
+    public static String check(String closing, String goal, String screenText, int elapsedSec) {
+        String timer = Timers.problem(goal, screenText, elapsedSec);
+        if (!timer.isEmpty()) return timer;
         // A search is finished when the results are on the screen. Typing the words and pressing enter is
         // an input, and a page that is still loading is not a result.
         if (Search.isSearch(goal) && !Search.confirmedInText(queryOf(goal), screenText)) {

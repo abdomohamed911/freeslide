@@ -879,7 +879,8 @@ public final class Runner implements Runnable {
                 if (Actions.finished) {
                     // The screen is checked before the owner is told it is done, and the line has to carry
                     // the result: a value read off the screen when a value was asked for, never a bare "done".
-                    String problem = Report.check(Actions.closing, goal, screenText());
+                    String problem = Report.check(Actions.closing, goal, screenText(),
+                            (int) ((System.currentTimeMillis() - startedAt) / 1000L));
                     if (!problem.isEmpty() && doneChecks < 2) {
                         doneChecks++;
                         Journal.line("done refused: " + (Report.bare(Actions.closing) ? "the line said nothing" : "no value in it"));
