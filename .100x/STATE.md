@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.34 (code 101) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.35 (code 102) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -166,6 +166,17 @@ Fixed since: the done card read "done: ... SUCCESS 4, UNCERTAIN 11, FAILED 3". T
 person reads now; the counts stay in the log.
 Fixed since: saving a key reset the billing tier to Unknown and sent the owner back to a question he had already
 answered. The declaration is kept across a key save.
+
+Fixed since: the instructions let a run wander. "A different app that does the same job" was the fifth of six
+equal ways, with nothing saying to stay in the app the task names, which is how a timer task went to Chrome and
+the app drawer. The instructions now say the named app is where the work happens, the browser is not a way to
+learn how to use an app, and a different app is only for a job the named app cannot do at all.
+Narrowed since: the tier is kept across a key save only when the key itself is the same one the declaration was
+made for; a different key asks again, because that is the money case.
+Fixed since: a run killed in its first second left nothing at all. The note goes down when the run starts, before
+the first action, so the interrupted card always has something to show.
+Fixed since: Android's background question is noticed by the run itself, not only when an action runs, because it
+can arrive before the first action and then the run looks stuck.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

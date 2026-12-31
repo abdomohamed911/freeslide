@@ -488,12 +488,14 @@ public final class Prefs {
         String slot = prov.equals(PROVIDER_OPENROUTER) ? "or_key"
                 : prov.equals(PROVIDER_CUSTOM) ? "custom_key" : "api_key";
         String after = v == null ? "" : v.trim();
-        // What the owner already answered about his project is kept when he saves a key. He answered that
-        // question once; a key save is not an answer to it, and sending him back to it reads as the app
-        // forgetting what he said.
+        // What the owner already answered about his project is kept when the key is the same one it was
+        // answered for: saving the same key again, or a first save after the wizard asked, must not send him
+        // back to a question he answered. A different key voids it, because the declaration was about the old
+        // key and the new one may sit on a different project.
         Prices.Tier declared = billingTier();
+        boolean sameKey = apiKey().equals(after);
         applyPolicyChange(KeyChange.plan(apiKey(), after, declared != Prices.Tier.UNKNOWN, Live.active));
-        if (declared != Prices.Tier.UNKNOWN) setBillingTier(declared);
+        if (sameKey && declared != Prices.Tier.UNKNOWN) setBillingTier(declared);
         p().edit().putString(slot, encrypt(after)).apply();
     }
 

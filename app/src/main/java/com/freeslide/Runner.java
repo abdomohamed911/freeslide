@@ -31,7 +31,7 @@ public final class Runner implements Runnable {
             "the launcher: search for the app there, or use apps text",
             "inside the app or Settings: use the search field at the top",
             "the screen in front of you: press the element number, or tap its coordinates",
-            "a different app that does the same job",
+            "a different app, and only when the named app cannot do the job at all",
             "ask the owner one question with say, then fail"
     };
 
@@ -374,9 +374,14 @@ public final class Runner implements Runnable {
                     + "screen and pick a different element.\n"
                     + "- You have six ways to get something done, in this order: 1 the app itself, open PACKAGE or its deep "
                     + "link; 2 the launcher, search there or use apps text; 3 the app's own search field, or Settings search; "
-                    + "4 the screen in front of you, press the element number or tap its coordinates; 5 a different app that "
-                    + "does the same job; 6 ask the owner one question with say and write fail. Start at 1. When a way fails "
-                    + "twice, move to the next and say which one you are on.\n"
+                    + "4 the screen in front of you, press the element number or tap its coordinates; 5 a different app, and "
+                    + "only when the named app cannot do the job at all; 6 ask the owner one question with say and write fail. "
+                    + "Start at 1. When a way fails twice, move to the next and say which one you are on.\n"
+                    + "- The app the task names is where the work happens. Open it and stay in it. Do not open the browser to "
+                    + "look up how to do something inside an app, and do not walk the app drawer to explore: the control you "
+                    + "need is on the screen in front of you, and leaving the app is how a two-step task becomes eleven "
+                    + "actions in the wrong places. If no app is named, use apps text once to find the right one, then open "
+                    + "it and stay there.\n"
                     + "- Never run the same command twice on the same screen. It is refused, and it wastes a step.\n"
                     + "- The goal is the owner's exact request. Before every command ask yourself whether it serves that goal. "
                     + "Do nothing extra, nothing that only looks related, and nothing left over from an earlier task.\n"
@@ -512,6 +517,9 @@ public final class Runner implements Runnable {
         Actions.chatId = chatId;
         Actions.goal = goal;
         task = new Task("run-" + System.currentTimeMillis() + "|" + chatId, goal);
+        // The note goes down before the first action, not only after one. A run killed in its first second
+        // left nothing at all on the phone: no note, no card, no interrupted chip, no explanation.
+        Actions.saveCheckpoint("", "");
         Journal.clear();
         Journal.maxStep = Prefs.maxSteps();
         Journal.setState(Journal.State.RUNNING, "starting");
@@ -870,6 +878,27 @@ public final class Runner implements Runnable {
                 } else {
                     blanks = 0;
                 }
+                // Android's own questions are not screens to work in, and they can arrive before the first
+                // action of a run: the app has to notice them itself, or a run looks stuck while the phone
+                // waits for an answer only the person can give.
+                java.util.List<String> now = Screen.I == null ? null : Screen.I.snapshot();
+                if (Prompt.background(now == null ? "" : String.join("\n", now))) {
+                    Journal.line("waiting: Android is asking whether the app may run in the background");
+                    Overlay.showStatus(ctx(), "Answer Android: let the app run in the background, then it carries on");
+                    for (int i = 0; i < 60; i++) {
+                        java.util.List<String> again = Screen.I == null ? null : Screen.I.snapshot();
+                        if (!Prompt.background(again == null ? "" : String.join("\n", again))) {
+                            Journal.line("answered, so the run carries on");
+                            break;
+                        }
+                        try {
+                            Thread.sleep(500);
+                        } catch (InterruptedException ignored) {
+                            break;
+                        }
+                    }
+                }
+
                 // Off to the side, on the fastest model, while the planner is busy with the next step.
                 if (Decider.on()) {
                     String tail = ledger.isEmpty() ? "" : ledger.get(ledger.size() - 1);
