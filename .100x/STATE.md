@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.40 (code 107) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.41 (code 108) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -27,6 +27,16 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The run never observes itself (1.44.41). Held by must-not-break/run-observes-itself.txt (test/SendBackTest.java). Windows.pick leaves this app's own windows out, so on a screen that was
+ours the front app read "unknown" and the screenshot showed the run its own chat: steps 2, 4, 5 and 5 of one run
+were "open com.google.android.deskclock" on a phone that was already in Clock, and two frames a minute apart showed
+this app's chat with the keyboard up. Now Screen.ownInFront() asks the same window list whether this app is in
+front, the capture leaves for the last app that was not ours and captures again, and if it cannot leave, the
+observation is refused out loud instead of counted. Every step writes "front: <app> at step N" to the journal, and
+our own screen coming back between steps sends the run back to where it was working, three times at most. The chat
+field never takes focus mid-run (the voice path is guarded by !Runner.running), and a busy model no longer holds the
+chain: a retry wait is capped at two seconds because the chain has other models to try.
 
 Outside audit (1.44.14, 475d50f) applied: three Activities were undeclared and now are, with a harness
 guard (evidence in .100x/must-not-break/manifest-activities.txt); the Control API now passes Safety for

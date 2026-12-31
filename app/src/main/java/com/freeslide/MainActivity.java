@@ -965,7 +965,9 @@ public class MainActivity extends Activity {
                     }
                     goal.setText(said);
                     goal.setSelection(goal.getText().length());
-                    goal.requestFocus();
+                    // Never mid-run: a run works on another app, and the chat field taking focus raises this
+                    // screen and the keyboard over the app the run is working in.
+                    if (!Runner.running) goal.requestFocus();
                 });
             }, "voice").start();
             return;

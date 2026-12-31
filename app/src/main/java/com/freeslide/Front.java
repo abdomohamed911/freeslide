@@ -24,6 +24,18 @@ public final class Front {
     }
 
     /** True when the package in front is this app. */
+    /**
+     * True when the run should be sent back to the app it was working in.
+     *
+     * Our own screen in front between steps means the next observation is of ourselves. The run goes back to
+     * the app it was in, a limited number of times, so a phone that insists on showing the app cannot loop.
+     */
+    public static boolean sendBack(String front, String ownPkg, String lastOther, int attempts) {
+        if (lastOther == null || lastOther.trim().isEmpty()) return false;
+        if (attempts >= 3) return false;
+        return own(front, ownPkg);
+    }
+
     public static boolean own(String pkg, String ownPkg) {
         String p = pkg == null ? "" : pkg.trim().toLowerCase(java.util.Locale.ROOT);
         String o = ownPkg == null ? "" : ownPkg.trim().toLowerCase(java.util.Locale.ROOT);

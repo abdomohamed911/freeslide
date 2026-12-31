@@ -1,0 +1,14 @@
+Failure: the run took screenshots of its own chat and spent steps trying to open the app it was already in. Two
+frames a minute apart, step 5 of 30 both times, showed this app's chat with the keyboard up; at 5:58 the action was
+"open com.google.android.deskclock" while Clock's timers were already in front. Windows.pick leaves this app's own
+windows out, so on our own screen the front app read "unknown" and the capture went ahead.
+Expected result: a capture taken while this app is the screen in front is not an observation. The run leaves for the
+app it was working in and captures again, and if it cannot leave, the observation is refused out loud instead of
+counted. Our own screen coming back between steps sends the run back, three times at most.
+Check: test/SendBackTest.java
+Failing run, 1.44.40 before the fix:
+Exception in thread "main" java.lang.AssertionError: our own screen sends the run back
+TESTS FAILED
+Passing run, 1.44.41:
+SendBackTest ok: 5 checks
+TESTS PASSED

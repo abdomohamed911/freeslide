@@ -22,6 +22,10 @@ public final class Runner implements Runnable {
     private volatile boolean stop = false;
     private volatile boolean resume = false;
     private int step = 0;
+    /** The last app that was in front that was not ours: where the run is actually working. */
+    private String lastOtherApp = "";
+    /** How many times our own screen has been brought back during this run, so a bounce cannot loop. */
+    private int ownBounces = 0;
     private int blanks = 0;
     /** Which way it is trying, 0 first. Moves down the list when a way stops working. */
     private int route = 0;
@@ -220,6 +224,28 @@ public final class Runner implements Runnable {
             if (isScreenAction(t)) acts[0]++;
             String before = here;
             String res = Actions.exec(t);
+            // The run works on another app. If our own screen comes forward between steps, the next observation
+            // is of ourselves, and the model spends the run trying to reopen the app it was already in: that is
+            // the "open Clock" twice in four steps on a screen that was already Clock. Every step's front is in
+            // the journal, and our own screen is sent back where the run was working.
+            try {
+                Screen svc = Screen.I;
+                if (svc != null) {
+                    String front = svc.foreground();
+                    boolean mine = Front.own(front, svc.ownPackage());
+                    Journal.line("front: " + (front.isEmpty() ? "nothing" : AppNames.human(front))
+                            + " at step " + step);
+                    if (mine && !lastOtherApp.isEmpty() && ownBounces < 3) {
+                        ownBounces++;
+                        Journal.line("front: our own screen came forward mid-run, so going back to "
+                                + AppNames.human(lastOtherApp) + " (" + ownBounces + " of 3)");
+                        svc.openApp(lastOtherApp);
+                    } else if (!front.isEmpty() && !mine) {
+                        lastOtherApp = front;
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
             tried.put(key, res);
             if (Repeat.stopBatch(before, sig())) {
                 // The elements the rest of this reply was written against are gone. Pressing the next
@@ -924,7 +950,29 @@ public final class Runner implements Runnable {
                 if (Actions.pendingShot) {
                     Actions.pendingShot = false;
                     Screen s = Screen.I;
-                    shot = s == null ? null : s.screenshotJpeg(900, 60, true);
+                    // A capture of our own window is not an observation: it shows the run its own chat, and the
+                    // step it writes next is "open the app that is already open". Leave the screen first, and
+                    // if it will not leave, the step fails out loud instead of counting.
+                    if (s != null && s.ownInFront()) {
+                        Journal.line("shot: this app was the screen in front, so leaving it before the capture");
+                        if (!lastOtherApp.isEmpty()) s.openApp(lastOtherApp);
+                        for (int i = 0; i < 10 && s.ownInFront(); i++) {
+                            try {
+                                Thread.sleep(100);
+                            } catch (InterruptedException ignored) {
+                                break;
+                            }
+                        }
+                    }
+                    if (s != null && s.ownInFront()) {
+                        Journal.line("shot refused: this app is still in front, so a capture would show itself");
+                        Actions.OBS.append("the screenshot was not taken: this app was the screen in front, so the"
+                                + " picture would have shown this app instead of the phone. Go back to the app the"
+                                + " task is about, then look again.\n");
+                        shot = null;
+                    } else {
+                        shot = s == null ? null : s.screenshotJpeg(900, 60, true);
+                    }
                 }
                 trim();
             }

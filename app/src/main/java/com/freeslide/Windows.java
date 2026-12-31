@@ -91,6 +91,24 @@ public final class Windows {
      * @param ownPkg  this app's package, which is never the app in front
      * @param lastPkg the last app seen, used only when no window answers
      */
+    /**
+     * True when this app's own window is the one in front.
+     *
+     * {@link #pick} leaves our own windows out, so on a screen that is ours it answers "unknown". That is
+     * right for naming the front app and wrong for a screenshot: a capture taken then shows this app to
+     * itself, and the run spends its steps trying to open the app it is already in.
+     */
+    public static boolean ownInFront(List<Win> windows, String ownPkg) {
+        if (windows == null) return false;
+        for (Win w : windows) {
+            if (w == null) continue;
+            if (w.type != TYPE_APPLICATION) continue;
+            if (!w.active && !w.focused) continue;
+            if (Front.own(w.pkg, ownPkg)) return true;
+        }
+        return false;
+    }
+
     public static String pick(List<Win> windows, String ownPkg, String lastPkg) {
         if (windows != null) {
             for (Win w : windows) {

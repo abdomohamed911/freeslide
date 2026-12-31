@@ -246,6 +246,18 @@ public class Screen extends AccessibilityService {
         return picked;
     }
 
+    /**
+     * True when this app's own window is in front, so a screenshot would be of itself.
+     *
+     * The run works on another app. Its own screen in front means the next thing it sees is itself, and the
+     * next step it writes is "open the app that is already open".
+     */
+    public synchronized boolean ownInFront() {
+        java.util.List<Windows.Win> list = new java.util.ArrayList<>();
+        collectWindows(list);
+        return Windows.ownInFront(list, ownPackage());
+    }
+
     /** When the unknown-front line was last written, so it is not written on every call. */
     private long lastUnknownLog = 0;
 

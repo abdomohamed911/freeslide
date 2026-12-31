@@ -212,7 +212,8 @@ public final class SetupWizardActivity extends Activity {
                 }
                 if (!Prefs.hasKey()) {
                     result.setText("No key yet. Open Settings and paste one, then come back and test it.");
-                    startActivity(new Intent(this, SetupActivity.class));
+                    startActivity(new Intent(this, SetupActivity.class)
+                            .putExtra(SetupActivity.EXTRA_FOCUS_KEY, true));
                     return;
                 }
                 result.setText("Testing with one short call to the cheapest model...");

@@ -696,7 +696,11 @@ public final class Model {
                 if (a.modelProblem) Prefs.markBad(model);
                 if (a.modelProblem) break;
                 if (attempt < 2) {
-                    long wait = a.retryAfterMs > 0 ? Math.min(a.retryAfterMs, 30000L) : (long) (900 * Math.pow(3, attempt));
+                    // Waiting on a busy model is the run standing still: the tester measured one step every five
+                    // minutes while a 503 retried underneath a chain that had other models to try. Two seconds is
+                    // enough for a blip; past that the next model is the better use of the step.
+                    long wait = a.retryAfterMs > 0 ? Math.min(a.retryAfterMs, 2000L)
+                            : Math.min(2000L, (long) (900 * Math.pow(3, attempt)));
                     cb.onNote(model + " " + a.reason + ", trying again in " + Math.max(1, wait / 1000) + "s");
                     if (!pause(wait, cb)) break;
                 }

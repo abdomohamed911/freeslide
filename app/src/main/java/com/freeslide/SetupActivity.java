@@ -176,6 +176,25 @@ public class SetupActivity extends Activity {
     }
 
     @Override
+    protected void onStart() {
+        super.onStart();
+        // The wizard's "Test the key" sent him here for a key. The key box is below the fold on a default
+        // display, so the screen opens at the box instead of at the top of Settings.
+        if (getIntent() != null && getIntent().getBooleanExtra(EXTRA_FOCUS_KEY, false)) {
+            getIntent().removeExtra(EXTRA_FOCUS_KEY);
+            final android.view.View box = findViewById(R.id.key);
+            if (box != null) {
+                box.post(() -> {
+                    box.requestFocus();
+                    box.requestRectangleOnScreen(
+                            new android.graphics.Rect(0, 0, box.getWidth(), box.getHeight()), false);
+                    Journal.line("settings: opened at the key box");
+                });
+            }
+        }
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         build();
@@ -264,11 +283,25 @@ public class SetupActivity extends Activity {
         });
     }
 
+    /** Set by the wizard when it sends him here for a key: the screen opens at the key box, not at the top. */
+    static final String EXTRA_FOCUS_KEY = "focus_key";
+
     private void saveSettings() {
         Prefs.setBaseUrl(baseUrl.getText().toString());
         Prefs.setModel(model.getText().toString());
         String k = key.getText().toString().trim();
-        if (!k.isEmpty() && !k.equals("saved")) Prefs.setApiKey(k);
+        if (!k.isEmpty() && !k.equals("saved")) {
+            Prices.Tier declared = Prefs.billingTier();
+            Prefs.setApiKey(k);
+            // The owner says Free, then saves the key that Free is about. The key is new to the app, so the
+            // change resets the declaration and he is asked the same question again: "it had to be said
+            // twice". A declaration made on this screen stands for the key saved on this screen.
+            if (declared != Prices.Tier.UNKNOWN && Prefs.billingTier() == Prices.Tier.UNKNOWN) {
+                Prefs.setBillingTier(declared);
+                Journal.line("kept the billing tier " + (declared == Prices.Tier.FREE ? "free" : "paid")
+                        + " across the key saved on the same screen");
+            }
+        }
         key.setText(Prefs.hasKey() ? "saved" : "");
         Toast.makeText(this, "Saved.", Toast.LENGTH_SHORT).show();
         build();
