@@ -451,6 +451,15 @@ public final class Prefs {
         return p().getBoolean("clean", false);
     }
 
+    /** Diagnostics: off until seven taps on the version line in Settings, and it stays on until turned off. */
+    public static boolean diagnostics() {
+        return p().getBoolean("diagnostics", false);
+    }
+
+    public static void setDiagnostics(boolean on) {
+        p().edit().putBoolean("diagnostics", on).apply();
+    }
+
     public static void setClean(boolean on) {
         p().edit().putBoolean("clean", on).apply();
     }

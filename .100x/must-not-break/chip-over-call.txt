@@ -1,0 +1,11 @@
+Failure: the floating chip sat over the top of the call screen and covered the first line of the transcript,
+on a screen that already has PAUSE, STOP and END CALL of its own.
+Expected result: the call screen puts the floating bar away for as long as it is up, and the bar comes back
+when the call closes; a status line cannot re-add it while the call is showing.
+Check: test/PolishTest.java
+Failing run, 1.44.27 before the fix:
+Exception in thread "main" java.lang.AssertionError: the bar can be put away for a call
+TESTS FAILED
+Passing run, 1.44.28:
+PolishTest ok: 12 checks
+TESTS PASSED

@@ -135,6 +135,23 @@ public class SetupActivity extends Activity {
                 about.setTextSize(15f);
                 about.setTextColor(getColor(R.color.text));
                 about.setContentDescription("Freeslide version " + Version.line());
+                // Seven taps on the version line, the Android convention: nobody who is not looking for it
+                // meets the diagnostics, and a test phone can reach them in ten seconds.
+                final int[] taps = {0};
+                about.setOnClickListener(v -> {
+                    taps[0]++;
+                    if (taps[0] >= 7) {
+                        taps[0] = 0;
+                        Prefs.setDiagnostics(!Prefs.diagnostics());
+                        Journal.line("settings: diagnostics " + (Prefs.diagnostics() ? "on" : "off"));
+                        Toast.makeText(this, Prefs.diagnostics()
+                                ? "Diagnostics on. The ledger card is at the bottom of this screen."
+                                : "Diagnostics off.", Toast.LENGTH_LONG).show();
+                        build();
+                    } else if (taps[0] >= 4) {
+                        Toast.makeText(this, (7 - taps[0]) + " more taps for diagnostics", Toast.LENGTH_SHORT).show();
+                    }
+                });
                 rows.addView(about);
             }
         } catch (Throwable t) {
@@ -383,6 +400,7 @@ public class SetupActivity extends Activity {
                 },
                 true);
 
+        if (Prefs.diagnostics()) {
         row("Credit ledger diagnostic",
                 CreditStore.diagnose(),
                 "Copy",
@@ -400,6 +418,18 @@ public class SetupActivity extends Activity {
                     }
                 },
                 CreditStore.get() != null);
+
+        row("Diagnostics",
+                "On. The ledger card above is here only while this is on, and seven taps on the version line"
+                        + " at the bottom of this screen turn it back on.",
+                "Turn off",
+                () -> {
+                    Prefs.setDiagnostics(false);
+                    Journal.line("settings: diagnostics turned off from its own row");
+                    build();
+                },
+                true);
+        }
 
         // Only when the ledger is refused: an explicit way out that keeps the old files. Nothing here
         // runs by itself, so the fail-closed rule is intact and the reset is his decision, not a guess.

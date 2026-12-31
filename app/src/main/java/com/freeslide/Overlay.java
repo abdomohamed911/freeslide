@@ -38,6 +38,9 @@ public final class Overlay {
     private static LinearLayout replyRow;
     private static Button deny;
 
+    /** True while the call screen is up: the call has its own controls, so the floating bar goes. */
+    private static volatile boolean mutedForCall = false;
+
     private static android.view.WindowManager wm;
     private static float downX, downY;
     private static int startX, startY;
@@ -105,6 +108,8 @@ public final class Overlay {
 
     private static boolean ensure(Context given) {
         if (given == null) return false;
+        // The call screen is a screen of its own: a bar over it covers the first line of the transcript.
+        if (mutedForCall) return false;
         if (root != null) return true;
         // TYPE_ACCESSIBILITY_OVERLAY can only be added by the accessibility service itself. Adding it
         // from the task service threw BadTokenException on every journal line.
@@ -517,6 +522,19 @@ public final class Overlay {
         MAIN.post(() -> {
             if (askBox != null) askBox.setVisibility(View.GONE);
         });
+    }
+
+    /** The call screen is up, so the floating bar goes until it closes. */
+    public static void muteForCall() {
+        mutedForCall = true;
+        hide();
+        Journal.line("overlay: the call screen is up, so the floating bar is away");
+    }
+
+    /** The call closed: the bar may come back on the next line the run has to say. */
+    public static void unmuteAfterCall() {
+        mutedForCall = false;
+        Journal.line("overlay: the call closed, so the floating bar is back");
     }
 
     /** The question a run is waiting on, in the same words the card shows, or null when nothing waits. */

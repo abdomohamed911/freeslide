@@ -79,11 +79,15 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
     protected void onResume() {
         super.onResume();
         showing = this;
+        // The call has PAUSE, STOP and END CALL of its own, and a floating bar over it covers the first
+        // line of the transcript. The bar goes for as long as this screen is up.
+        Overlay.muteForCall();
     }
 
     @Override
     protected void onPause() {
         if (showing == this) showing = null;
+        Overlay.unmuteAfterCall();
         super.onPause();
     }
 

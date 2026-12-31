@@ -1,0 +1,11 @@
+Failure: Settings showed a raw "Credit ledger diagnostic" card, with internal file paths and a truncated JSON
+dump, to every person who opened it.
+Expected result: it sits behind a diagnostics switch that seven taps on the version line unlock, a row inside
+that section turns it off, and the state persists. A person who is not looking for it never meets it.
+Check: test/PolishTest.java
+Failing run, 1.44.27 before the fix:
+Exception in thread "main" java.lang.AssertionError: diagnostics is a stored flag
+TESTS FAILED
+Passing run, 1.44.28:
+PolishTest ok: 12 checks
+TESTS PASSED
