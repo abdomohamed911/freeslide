@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.15 (code 82) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.16 (code 83) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -27,6 +27,11 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+Outside audit (1.44.14, 475d50f) applied: three Activities were undeclared and now are, with a harness
+guard (evidence in .100x/must-not-break/manifest-activities.txt); the Control API now passes Safety for
+tap, press, long, type, enter, swipe, drag and key, so a send or a press in a chat app is refused over
+HTTP; and a task only the quick check calls finished now ends FAILED with "could not verify".
 
 Next step: B2 re-check the previous topic when he asks "is this correct?", and B3 a results-table source
 for last and next match. B1 and B4 are done. Then the owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",

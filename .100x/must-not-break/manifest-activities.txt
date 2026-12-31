@@ -1,0 +1,13 @@
+Failure: an Activity class is written and never declared in the manifest, so opening it throws
+ActivityNotFoundException and the screen crashes. Three were missing at once: Recap, the voice picker and
+the introduction, which is why the outside audit rated it P0.
+Expected result: test.sh fails, naming every Activity class the manifest does not declare, and passes
+when they are all there.
+Check: test.sh (the "every Activity is declared" section)
+
+--- failing run: the guard against the manifest as it was at 475d50f, before the fix ---
+  FAIL  these Activities are not declared, so opening them crashes: OnboardingActivity RecapActivity VoicePickerActivity
+
+--- passing run: the same guard on the fixed manifest, bash test.sh ---
+== every Activity is declared in the manifest
+  ok    every Activity class is declared in the manifest

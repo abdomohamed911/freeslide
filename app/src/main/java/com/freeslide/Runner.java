@@ -636,8 +636,11 @@ public final class Runner implements Runnable {
                         // Only end it on the second opinion when the planner is already stuck; otherwise
                         // just tell it, so a wrong call cannot close a task that is still moving.
                         if (blanks > 0 || sameSig >= 2 || Actions.noChange >= 1) {
-                            outcome = say.why.isEmpty() ? "done, according to the quick check" : say.why;
-                            end = Journal.State.DONE;
+                            // The planner never wrote done: only the quick check claims it finished. A
+                            // task that cannot be verified is not a task that worked, so it ends FAILED
+                            // and says why, instead of reporting a success nobody saw.
+                            outcome = "It looks finished, but I could not verify it. " + say.why;
+                            end = Journal.State.FAILED;
                             break;
                         }
                         hint = "the quick check thinks the task is finished. If it is, write done now.\n";

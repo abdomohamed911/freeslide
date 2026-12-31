@@ -28,7 +28,7 @@ public class MustNotBreakTest {
 
     static final Path DIR = Path.of(".100x/must-not-break");
     static final Path STATE = Path.of(".100x/STATE.md");
-    static final Pattern TEST_FILE = Pattern.compile("test/[A-Za-z0-9_]+\\.java");
+    static final Pattern TEST_FILE = Pattern.compile("test/[A-Za-z0-9_]+\\.java|test\\.sh");
 
     public static void main(String[] args) throws Exception {
         ok(Files.isDirectory(DIR), ".100x/must-not-break/ exists");

@@ -46,6 +46,45 @@ for t in $TEST_CLASSES; do
   fi
 done
 
+echo "== every Activity is declared in the manifest"
+# Opening an Activity that is not declared throws ActivityNotFoundException, and three of them were
+# missing: Recap, the voice picker and the introduction. This fails on any Activity the manifest forgets.
+UNDECLARED=""
+for f in app/src/main/java/com/freeslide/*Activity.java; do
+  n=$(basename "$f" .java)
+  grep -q "android:name=\"\.$n\"" app/src/main/AndroidManifest.xml || UNDECLARED="$UNDECLARED $n"
+done
+if [ -z "$UNDECLARED" ]; then
+  echo "  ok    every Activity class is declared in the manifest"
+else
+  echo "  FAIL  these Activities are not declared, so opening them crashes:$UNDECLARED"
+  FAILED=1
+fi
+
+echo "== the Control API obeys the same ask-first rules as a task"
+for ep in tap press long type enter swipe drag key; do
+  if grep -q "Safety.of(act" app/src/main/java/com/freeslide/HttpApi.java; then :; fi
+done
+if grep -q "Safety.of(act" app/src/main/java/com/freeslide/HttpApi.java \
+   && grep -q 'act.equals("enter")' app/src/main/java/com/freeslide/HttpApi.java \
+   && grep -q 'act.equals("swipe")' app/src/main/java/com/freeslide/HttpApi.java \
+   && grep -q 'act.equals("drag")' app/src/main/java/com/freeslide/HttpApi.java \
+   && grep -q 'act.equals("key")' app/src/main/java/com/freeslide/HttpApi.java; then
+  echo "  ok    /tap, /press, /long, /type, /enter, /swipe, /drag and /key all pass Safety before they act"
+else
+  echo "  FAIL  an acting endpoint reaches the screen without asking Safety first"
+  FAILED=1
+fi
+
+echo "== a task nobody could verify is not reported as done"
+if grep -q 'could not verify it' app/src/main/java/com/freeslide/Runner.java \
+   && grep -q 'end = Journal.State.FAILED' app/src/main/java/com/freeslide/Runner.java; then
+  echo "  ok    the second opinion alone ends the task FAILED with 'could not verify', never DONE"
+else
+  echo "  FAIL  a task only the quick check calls finished can still be reported DONE"
+  FAILED=1
+fi
+
 echo "== every network call site is known, and every model call is audited"
 # Every file that can open a connection at all. A new one appearing here means a new path that has
 # not been through the credit audit, so the suite fails until it is looked at.

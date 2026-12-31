@@ -186,12 +186,14 @@ public final class HttpApi {
             }
             String act = path.startsWith("/") ? path.substring(1) : path;
             boolean presses = act.equals("press") || act.equals("long") || act.equals("type");
-            if (presses || act.equals("tap")) {
-                if (presses) s.dump();
-                String label;
+            boolean acts = presses || act.equals("tap") || act.equals("enter")
+                    || act.equals("swipe") || act.equals("drag") || act.equals("key");
+            if (acts) {
+                String label = "";
                 if (presses) {
+                    s.dump();
                     label = s.label(in.optInt("id", 0));
-                } else {
+                } else if (act.equals("tap")) {
                     // A tap by coordinates used to reach the gate with an empty label, so tapping the
                     // Delete account button at its position was allowed while pressing its number was
                     // not. Read what is at the point first, then ask the same question.
@@ -201,6 +203,13 @@ public final class HttpApi {
                 Guard.Decision d = Guard.check(label, s.foreground());
                 if (d.verdict != Guard.Verdict.OK) {
                     return err("blocked: " + d.category + " (" + d.what + "). Nothing is watching this screen, so a headless call cannot do it. Run it as a task in the app, where it can ask.");
+                }
+                // The same ask-first rules a task obeys. Nothing is watching this screen, so anything
+                // that would need a yes is refused here instead of being done without one. That is
+                // deliberate: a press in a chat app, a send, or Enter is refused over HTTP.
+                Safety.Verdict sv = Safety.of(act, s.foreground(), label, in.optString("text", ""));
+                if (sv.group != Safety.Group.FREE) {
+                    return err("blocked: " + sv.category + ". This needs your approval, and nothing is watching this screen. Run it as a task in the app, where it can ask.");
                 }
             }
             if (path.equals("/tap")) return done("tap", s.tap(in.optInt("x"), in.optInt("y")));
