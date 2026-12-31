@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.35 (code 102) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.36 (code 103) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -177,6 +177,13 @@ Fixed since: a run killed in its first second left nothing at all. The note goes
 the first action, so the interrupted card always has something to show.
 Fixed since: Android's background question is noticed by the run itself, not only when an action runs, because it
 can arrive before the first action and then the run looks stuck.
+
+Fixed since: the first command after an answered ask was refused by the old expiry check, and only the
+re-issue got through, which put a "denied" in the log of a run that was approved. When the app and the control are
+the ones the question named, the answer stands and nothing expires it.
+Fixed since: a run killed in its first second still left nothing. The note is written when the service is asked to
+start the run, before the worker exists, and the journal says so; recovery also prints the note's age and goal
+length, so the next round can see which branch it took.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

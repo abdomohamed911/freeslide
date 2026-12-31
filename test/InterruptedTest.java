@@ -19,7 +19,7 @@ public class InterruptedTest {
                 last, pending, group, step, at));
     }
 
-    public static void main(String[] a) {
+    public static void main(String[] a) throws Exception {
         long now = 1_800_000_000_000L;
 
         ok(Interrupted.worth(saved("opened com.android.settings", "", "", 3, now - 60_000), false, now),
@@ -52,6 +52,19 @@ public class InterruptedTest {
         ok(card.contains("Screen control is off"), "the card says screen control needs turning back on");
         String on = Interrupted.cardLine(saved("opened com.android.settings", "", "", 2, now), true);
         ok(!on.contains("Screen control is off"), "with the screen control on, the card does not nag");
+
+        // A run killed in its first second left nothing: the note must exist before the worker starts.
+        String service = java.nio.file.Files.readString(
+                java.nio.file.Path.of("app/src/main/java/com/freeslide/SessionService.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        int note = service.indexOf("the note went down when the run was asked for");
+        int worker = service.indexOf("worker = new Thread(new Runner");
+        ok(note > 0 && worker > note, "the note is written before the worker starts");
+        ok(service.contains("CheckpointStore.write("), "and it is written there, not only in the run");
+        String runner = java.nio.file.Files.readString(
+                java.nio.file.Path.of("app/src/main/java/com/freeslide/Runner.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        ok(runner.contains("the note was cleared because the run ended"), "clearing the note says why in the journal");
 
         System.out.println("InterruptedTest ok: " + checks + " checks");
     }

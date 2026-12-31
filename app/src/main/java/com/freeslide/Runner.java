@@ -941,6 +941,7 @@ public final class Runner implements Runnable {
             Journal.setState(end, outcome);
             // The task is over, one way or the other, so the note that would restart it is not left behind.
             CheckpointStore.clear();
+            Journal.line("checkpoint: the note was cleared because the run ended " + end);
             // The run's actions by verdict, in one line, so a run can be checked without reading prose.
             String tally = Journal.outcomeLine();
             if (!tally.isEmpty()) Journal.line("outcomes: " + tally);

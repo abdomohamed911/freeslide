@@ -351,7 +351,15 @@ public final class Actions {
             // this, that case came back as "the approval expired", the run stalled, and the phone sat idle.
             String nowPkg = svc.foreground();
             boolean returned = false;
-            if (!nowPkg.equals(askedPackage) && !askedPackage.isEmpty()) {
+            // The owner answered, and the app and the control are the ones the question named: that is the
+            // approval, and no screen fingerprint is allowed to expire it. Before this, the expiry check still
+            // ran on the first command after the answer, refused it, and only the re-issue got through.
+            if (nowPkg.equals(askedPackage)
+                    && (id <= 0 || askedLabel.isEmpty() || askedLabel.equals(svc.label(id)))) {
+                returned = true;
+                Journal.line("ask: the app and the control are the ones the question named, so the answer stands");
+            }
+            if (!returned && !nowPkg.equals(askedPackage) && !askedPackage.isEmpty()) {
                 // The owner answered in the app, so the app the question was about is no longer in front.
                 // One tap, one action: the yes covers this one command in this one app, so the app goes back
                 // itself and carries it out, without asking a second time.

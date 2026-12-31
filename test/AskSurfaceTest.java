@@ -70,11 +70,14 @@ public class AskSurfaceTest {
         String actions = Files.readString(Path.of("app/src/main/java/com/freeslide/Actions.java"),
                 StandardCharsets.UTF_8);
         ok(actions.contains("String askedPackage = svc.foreground();"), "the app the ask was about is recorded");
-        ok(actions.contains("if (!nowPkg.equals(askedPackage) && !askedPackage.isEmpty())"),
-                "a different screen is noticed");
+        ok(actions.contains("if (!returned && !nowPkg.equals(askedPackage) && !askedPackage.isEmpty())"),
+                "a different screen is noticed when the answer has not already settled it");
         ok(actions.contains("so going back to "), "the app goes back to the app the question was about");
         ok(actions.contains("still the one asked about"), "and checks the control is the same one");
         ok(actions.contains("returned = true"), "one tap, one action: no second ask");
+        // The expiry check still refused the first command after the answer, and only the re-issue got through.
+        ok(actions.contains("so the answer stands"), "an answer with the same app and control is never expired");
+        ok(actions.contains("if (nowPkg.equals(askedPackage)"), "the app the question named is compared");
         ok(actions.contains("so nothing was pressed"), "and it is not treated as a refusal");
         ok(actions.contains("ask: raised for "), "the raise is journaled");
         ok(actions.contains("ask: the answer came back "), "the answer is journaled");

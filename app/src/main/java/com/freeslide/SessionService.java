@@ -145,6 +145,15 @@ public class SessionService extends Service {
             final String g = goal.trim();
             final String pl = plan == null ? "" : plan;
             final String ch = chat == null || chat.isEmpty() ? Chats.openId() : chat;
+            // The note goes down here, before the worker exists, so a run killed in its first second still
+            // leaves the goal on the disk. It is written again once the run knows its task id.
+            try {
+                com.freeslide.CheckpointStore.write(new Checkpoint.Saved(Checkpoint.VERSION, ch, g, "", "", "",
+                        "", 0, System.currentTimeMillis()));
+                Journal.line("checkpoint: the note went down when the run was asked for");
+            } catch (Throwable t) {
+                Journal.line("checkpoint: the note could not be written at the start: " + Crash.firstLine(t));
+            }
             worker = new Thread(new Runner(ch, g, pl), "run");
             worker.start();
             return START_STICKY;

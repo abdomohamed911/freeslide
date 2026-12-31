@@ -1046,6 +1046,9 @@ public class MainActivity extends Activity {
             Journal.line("recovery: the note is from an earlier day, so it is not picked up");
             return;
         }
+        Journal.line("recovery: a note is on disk from step " + saved.step + ", goal "
+                + saved.goal.length() + " characters, "
+                + ((System.currentTimeMillis() - saved.savedAtMs) / 1000) + "s old");
         interrupted = saved;
         String chat = saved.chatId == null || saved.chatId.isEmpty() ? Chats.openId() : saved.chatId;
         String line = Interrupted.line(saved);
