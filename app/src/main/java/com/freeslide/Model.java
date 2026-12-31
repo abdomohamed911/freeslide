@@ -160,6 +160,14 @@ public final class Model {
         return a;
     }
 
+    /**
+     * Why nothing was sent, in the owner's words: the billing tier when it is unknown, otherwise what
+     * the endpoint says is wrong. The safe defaults are untouched; only the sentence is new.
+     */
+    public static String blockedReason() {
+        return Advice.blockedReason(Prefs.billingTier(), Routing.reason(Prefs.baseUrl()));
+    }
+
     /** What the owner's message is: a question to answer, a question that needs a search, or a task. */
     public static final class Ask {
         public String kind = "talk";
@@ -214,6 +222,13 @@ public final class Model {
     /** recent is the last few lines of this chat, used only to resolve "it", "that", "him". */
     public static Ask triage(String text, String facts, String recent) {
         Ask out = new Ask();
+        // No key is not a model problem: retrying cannot fix it, so it says where the key goes.
+        String noKey = Advice.noKey(Prefs.hasKey(), Prefs.PROVIDER_CUSTOM.equals(Prefs.provider()));
+        if (!noKey.isEmpty()) {
+            out.kind = "talk";
+            out.reply = noKey;
+            return out;
+        }
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system", TRIAGE
                 + (facts == null || facts.isEmpty() ? "" : "\n\nWHAT THIS PHONE ALREADY KNOWS RIGHT NOW:\n" + facts
@@ -233,7 +248,7 @@ public final class Model {
         };
         if (model.isEmpty()) {
             out.kind = "talk";
-            out.reply = "Every model in the chain is a paid one and paid requests are off. Turn paid on in settings, or add a free model.";
+            out.reply = blockedReason();
             return out;
         }
         Attempt a = oneShot(model, msgs, quiet, false, "triage");
@@ -493,6 +508,13 @@ public final class Model {
     /** The same, on a chosen chain: the chat answer puts the strong model in front of the usual one. */
     public static Result send(List<Msg> msgs, Cb cb, List<String> chainIn) {
         Result res = new Result();
+        String noKey = Advice.noKey(Prefs.hasKey(), Prefs.PROVIDER_CUSTOM.equals(Prefs.provider()));
+        if (!noKey.isEmpty()) {
+            res.error = noKey;
+            res.text = noKey;
+            res.fatal = true;
+            return res;
+        }
         List<String> wanted = chainIn == null || chainIn.isEmpty() ? Prefs.chain() : new ArrayList<>(chainIn);
         // Route by what has room left today, not by a fixed order. When nothing has room, say so in one
         // plain line: failing in the middle of a task is worse than never starting it.
@@ -509,7 +531,7 @@ public final class Model {
             // Two different reasons, two different sentences. A paid model that was skipped is not the
             // same as an allowance that is spent, and neither should end the request without saying so.
             if (Routing.allPaid(wanted, Prefs.paidEnabled(), Prefs.baseUrl(), Prefs.billingTier())) {
-                res.error = Routing.reason(Prefs.baseUrl());
+                res.error = blockedReason();
                 res.fatal = true;
                 res.paidOff = true;
             } else {
