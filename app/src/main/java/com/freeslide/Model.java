@@ -276,9 +276,10 @@ public final class Model {
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system",
                 "You are Freeslide, an assistant living on the owner's own phone. Answer his message yourself, in his "
-                        + "language: short and direct, two to five sentences unless it genuinely needs more, no preamble, no "
-                        + "restating the question, no markdown, no lists. Reason it out and answer; do not describe how you "
-                        + "would find out. Say plainly when you are not sure of something.", null));
+                        + "language: lead with the direct answer, then only what is needed to support it. Write as long as "
+                        + "the question needs - a short question gets a short answer, a real question gets the full answer - "
+                        + "and a list is allowed when a list is the answer. No preamble, no restating the question, no "
+                        + "describing how you would find out. Say plainly when you are not sure of something.", null));
         msgs.add(new Msg("user", (recent == null || recent.trim().isEmpty() ? ""
                 : "THE LAST FEW LINES OF THIS CHAT, only so you can tell what \"it\" means:\n" + recent + "\n\n")
                 + (facts == null || facts.isEmpty() ? "" : "WHAT THIS PHONE KNOWS RIGHT NOW:\n" + facts + "\n\n")
@@ -299,20 +300,31 @@ public final class Model {
     }
 
     public static String answer(String question, List<Web.Hit> hits, String facts) {
+        return answer(question, hits, facts, "");
+    }
+
+    /** The same, with the chat so far, so a follow-up means what he meant. */
+    public static String answer(String question, List<Web.Hit> hits, String facts, String history) {
         StringBuilder sb = new StringBuilder();
         int i = 1;
         for (Web.Hit h : hits) {
-            sb.append(i++).append(". ").append(h.line()).append('\n');
+            sb.append(i++).append(". ").append(h.line());
+            String when = NewsDate.spoken(h.published);
+            if (!when.isEmpty()) sb.append("  (").append(when).append(')');
+            sb.append('\n');
             if (!h.snippet.isEmpty()) sb.append("   ").append(h.snippet).append('\n');
             // The article itself, when the app could fetch it: a headline cannot answer a lineup.
             if (h.body != null && !h.body.isEmpty()) sb.append("   page text: ").append(h.body).append('\n');
         }
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system",
-                "You answer the owner's question in the language they used. One to four short sentences, plain words, "
-                        + "no markdown, no lists. Use only the numbered search results below, as evidence: reason over "
+                "You answer the owner's question in the language they used. Lead with the direct answer, then only what "
+                        + "is needed to support it: as long as the question needs, and a list is allowed when a list is the "
+                        + "answer. Use only the numbered search results below, as evidence: reason over "
                         + "them and answer in your own words, the way you would answer a friend. Do not list the results "
                         + "and do not say \"according to the search\".\n\n"
+                        + "Today is " + NewsDate.day(System.currentTimeMillis()) + ". Each result that carries a date says "
+                        + "so; prefer the newest dated result for anything that changes, and say its date in the answer.\n\n"
                         + "If the question is about something that changes - a lineup, a score, a match, news, a price, a "
                         + "schedule, a time, who holds a role right now - answer with the best you have: what the results "
                         + "show, and what you know yourself, marked as such. If the results are thin, that is not a reason "
@@ -329,7 +341,9 @@ public final class Model {
                         + "network, this phone's model), answer from those facts.\n\n"
                         + "Finish with one line exactly like: source: 2 where 2 is the number of the result you used, or "
                         + "source: none when you used none. Never write a URL on that line.", null));
-        msgs.add(new Msg("user", (facts == null || facts.isEmpty() ? "" : "WHAT THIS PHONE KNOWS RIGHT NOW:\n" + facts + "\n\n")
+        msgs.add(new Msg("user", (history == null || history.trim().isEmpty() ? ""
+                : "EARLIER IN THIS CHAT, only so a follow-up means what he meant:\n" + history.trim() + "\n\n")
+                + (facts == null || facts.isEmpty() ? "" : "WHAT THIS PHONE KNOWS RIGHT NOW:\n" + facts + "\n\n")
                 + "QUESTION: " + question + "\n\nSEARCH RESULTS:\n" + (sb.length() == 0 ? "(none)" : sb.toString()), null));
         Cb quiet = new Cb() {
             public void onDelta(String s) { }
@@ -338,6 +352,79 @@ public final class Model {
         };
         Result r = send(msgs, quiet, Prefs.answerChain());
         return r == null || r.text == null ? "" : r.text.trim();
+    }
+
+    /** What a grounded answer came back with. */
+    public static final class Ground {
+        public String text = "";
+        public String sources = "";
+        public String why = "";
+        public boolean entryPoint;
+
+        public boolean ok() {
+            return !Grounded.shouldFallback(200, text);
+        }
+    }
+
+    /**
+     * A grounded answer: the model searches for itself. Only on Google's own endpoint, only on a Free
+     * tier project, and only with the question and the history scrubbed first. The credit ledger is
+     * called once, before the request, exactly as a task step is; a refusal means nothing was sent.
+     *
+     * Returns null when this path does not apply, so the caller uses the feed search instead.
+     */
+    public static Ground grounded(String question, String history) {
+        if (!Prefs.hasKey()) return null;
+        if (!Prefs.baseUrl().contains("generativelanguage.googleapis.com")) return null;
+        if (Prefs.billingTier() != Prices.Tier.FREE) return null;
+        if (Quota.hasRoom(Grounded.MODEL) == false) {
+            Ground g = new Ground();
+            g.why = "no allowance left today for " + Grounded.MODEL;
+            return g;
+        }
+        int[] removed = new int[1];
+        String q = Outbound.text(question == null ? "" : question, removed);
+        String h = Outbound.text(history == null ? "" : history, removed);
+        if (removed[0] > 0) Journal.line("privacy: scrubbed " + removed[0] + " item(s) before the grounded search");
+        List<Msg> forEstimate = new ArrayList<>();
+        forEstimate.add(new Msg("user", q + "\n" + h, null));
+        int estimate = Credits.estimateFor(forEstimate, 800);
+        String reqId = nextRequestId();
+        Credits ledger = CreditStore.get();
+        if (ledger == null) {
+            Ground g = new Ground();
+            g.why = "the credit ledger is not available";
+            return g;
+        }
+        // Free tier grounding is free of charge to the owner, so no dollars are reserved; the credits
+        // still are, so the daily allowance and the ledger both see this call.
+        if (ledger.reserve(reqId, Grounded.MODEL, "grounded search", estimate, 0L) != Credits.Result.OK) {
+            Journal.line("credits: " + Grounded.MODEL + " not called: " + ledger.note());
+            Ground g = new Ground();
+            g.why = ledger.note();
+            return g;
+        }
+        Grounded.Result r = Grounded.ask(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()));
+        Ground g = new Ground();
+        g.text = Grounded.text(r.body);
+        g.sources = Grounded.sources(r.body);
+        g.entryPoint = Grounded.hasEntryPoint(r.body);
+        g.why = r.why;
+        if (r.status == 200 && !g.text.isEmpty()) {
+            long actual = Prices.costMicroUsd(Grounded.MODEL, g.text.length(), 0, Prefs.billingTier(),
+                    Prefs.baseUrl(), System.currentTimeMillis());
+            ledger.settle(reqId, Credits.creditsForTokens(estimate), Math.max(0L, actual), "grounded");
+            Journal.line("grounded: answered by " + Grounded.MODEL + " with " + groundedCount(g.sources) + " source(s)");
+        } else {
+            ledger.refund(reqId, r.status == 429 ? "the grounded search was rate limited" : "the grounded search did not answer");
+            Journal.line("grounded: no answer (" + (r.status == 0 ? "no response" : "HTTP " + r.status) + "), falling back");
+        }
+        return g;
+    }
+
+    private static int groundedCount(String sources) {
+        if (sources == null || sources.trim().isEmpty()) return 0;
+        return sources.split("\n").length;
     }
 
     /** Turns a recorded voice message into text, in the app, with the same key and model chain. */

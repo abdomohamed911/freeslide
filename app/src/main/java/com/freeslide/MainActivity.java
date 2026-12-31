@@ -51,6 +51,9 @@ public class MainActivity extends Activity {
     private boolean pendingStart = false;
     private boolean notifyAsked = false;
     private boolean awaitingBattery = false;
+    /** The last question that was answered, so Regenerate can ask it again without running anything. */
+    private String lastQuestion = "";
+    private String lastQuery = "";
     private String pendingGoal = "";
     private String pendingChat = "";
 
@@ -477,6 +480,18 @@ public class MainActivity extends Activity {
         }, "triage").start();
     }
 
+    /** The last ten messages of this chat as real turns, for a follow-up to mean what he meant. */
+    private String historyFor(String chatId) {
+        List<Chats.Msg> msgs = Chats.last(chatId, 10);
+        StringBuilder sb = new StringBuilder();
+        for (Chats.Msg m : msgs) {
+            if (m == null || m.text == null || m.text.trim().isEmpty()) continue;
+            sb.append("you".equals(m.who) ? "owner: " : "you: ").append(m.text.trim()).append('\n');
+        }
+        String out = sb.toString().trim();
+        return out.length() > 4000 ? out.substring(out.length() - 4000) : out;
+    }
+
     /** The last few lines of a chat, for the model to resolve what "it" means, nothing more. */
     private String recentLines(String chatId) {
         List<Chats.Msg> msgs = Chats.last(chatId, 6);
@@ -504,6 +519,8 @@ public class MainActivity extends Activity {
             return;
         }
         String q = query == null || query.isEmpty() ? question : query;
+        lastQuestion = question == null ? "" : question;
+        lastQuery = q;
         try {
             answerWithSearch(chatId, question, q);
         } catch (Throwable t) {
@@ -522,12 +539,34 @@ public class MainActivity extends Activity {
 
     /** The search and the answer, with the fallbacks. Called inside a try, because it can throw. */
     private void answerWithSearch(String chatId, String question, String q) {
+        final String history = historyFor(chatId);
+        runOnUiThread(() -> {
+            Journal.setState(Journal.State.IDLE, "searching");
+            render();
+        });
+        // The grounded call first: the model searches and reads for itself, so an old headline cannot
+        // pass for today's news. It is only available on Google's own endpoint with a Free project.
+        final Model.Ground g = Model.grounded(question, history);
+        if (g != null && g.ok()) {
+            String first = "";
+            if (g.sources != null && !g.sources.trim().isEmpty()) {
+                first = g.sources.trim().split("\n")[0];
+            }
+            final String src = first;
+            runOnUiThread(() -> {
+                showAnswer(chatId, g.text, src);
+                Journal.setState(Journal.State.IDLE, "ready");
+                render();
+            });
+            return;
+        }
+        boolean unavailable = g != null;
         List<Web.Hit> hits = new ArrayList<>();
         if (hits.isEmpty()) {
             hits = Web.search(q);
             Journal.line("web search: " + hits.size() + " result(s)");
         }
-        String answer = Model.answer(question, hits, Device.facts(this));
+        String answer = Model.answer(question, hits, Device.facts(this), history);
         String body = answer == null ? "" : answer.trim();
         String source = "";
         if (!body.isEmpty()) {
@@ -554,6 +593,10 @@ public class MainActivity extends Activity {
                 body = sb.toString();
             }
             source = "";
+        }
+        if (unavailable) {
+            // Say it in the answer, not only in the log: the owner should know the live search did not run.
+            body = body + "\n\nlive search unavailable";
         }
         final String bodyF = body;
         final String srcF = source;
@@ -988,6 +1031,27 @@ public class MainActivity extends Activity {
         boolean atBottom = !chatScroll.canScrollVertically(1);
         if (atBottom) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
         if (jumpLatest != null) jumpLatest.setVisibility(atBottom ? View.GONE : View.VISIBLE);
+        // Ask the same question again, without ever re-running a phone action: this path answers, it
+        // does not act.
+        if (!lastQuestion.isEmpty() && !Runner.running && !"you".equals(last.who)) {
+            TextView again = new TextView(this);
+            again.setText("Regenerate");
+            again.setContentDescription("Ask the same question again");
+            again.setTextSize(12f);
+            again.setTextColor(getColor(R.color.dim));
+            again.setBackgroundResource(R.drawable.bg_chip);
+            int rp = dp(10);
+            again.setPadding(rp, rp / 2, rp, rp / 2);
+            LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            rlp.gravity = Gravity.START;
+            rlp.topMargin = dp(6);
+            again.setOnClickListener(v -> {
+                final String qq = lastQuestion, q2 = lastQuery, chat = Chats.openId();
+                new Thread(() -> answerQuestion(chat, qq, q2), "regenerate").start();
+            });
+            chatList.addView(again, rlp);
+        }
     }
 
     /**
@@ -1051,7 +1115,29 @@ public class MainActivity extends Activity {
         boolean you = "you".equals(m.who);
         boolean step = "step".equals(m.who);
         TextView t = new TextView(this);
-        t.setText(m.text);
+        Markup.Rendered rich = Markup.render(m.text);
+        android.text.SpannableStringBuilder drawn = new android.text.SpannableStringBuilder(rich.text);
+        boolean links = false;
+        for (Markup.Span sp : rich.spans) {
+            if (sp.end <= sp.start) continue;
+            if (sp.kind == Markup.BOLD) {
+                drawn.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD),
+                        sp.start, sp.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            } else if (sp.kind == Markup.LINK) {
+                links = true;
+                drawn.setSpan(new android.text.style.URLSpan(sp.url),
+                        sp.start, sp.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+                drawn.setSpan(new android.text.style.ForegroundColorSpan(getColor(R.color.accent)),
+                        sp.start, sp.end, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            }
+        }
+        t.setText(drawn);
+        if (links) t.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        if (Markup.isRtl(rich.text)) {
+            // Arabic reads right to left, so the line starts at the right edge of the bubble.
+            t.setTextDirection(View.TEXT_DIRECTION_RTL);
+            t.setGravity(Gravity.START);
+        }
         t.setTextSize(you ? 15f : 14f);
         t.setTextColor(step ? getColor(R.color.dim) : getColor(R.color.text));
         t.setBackgroundResource(you ? R.drawable.bg_bubble_you : R.drawable.bg_bubble);

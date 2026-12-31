@@ -7,12 +7,15 @@ screenshots assume a web app it can start and photograph, which a native Android
 of that is used here. The harness fails if this file is older than the last commit that changed the
 app, or if it loses its Stage, its Next step or its risks.
 
-Stage: the ChatGPT-style redesign is complete in code on feature/ui-chatgpt at 1.44.8 (code 75), head
-4591817, prerelease v1.44.8-drawer. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+Stage: the chat answer path is grounded now. Questions go to a native Gemini call with Google Search
+switched on (Grounded, gemini-2.5-flash-lite, Free tier only), and fall back to the old feed search when
+that call refuses, rate limits or answers nothing. The ChatGPT-style redesign is complete in code. At
+1.44.9 (code 76) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
-Next step: run the visual accessibility sweep on a screen, at font scale 2.0, 320 dp wide, in
+Next step: run the owner phone test on his phone with his key: the Barcelona question, then "ومين سجل؟",
+then a general question, a code question, and airplane mode. Then the visual accessibility sweep on a screen, at font scale 2.0, 320 dp wide, in
 landscape, with the keyboard open, and with TalkBack in use, then fill the screenshot column of the
 two tables in docs/UI_REFERENCE.md and docs/UI_AUDIT.md from what the screens actually show. That is
 blocked on his answer about spending the cloud phone balance; until he answers, nothing visual
@@ -47,13 +50,19 @@ FREESLIDE_KEYSTORE set. The GitHub token lives in /tmp/ghtok and is revoked at t
   test/DrawerTest.java fails if the branch or the wiring disappears.
 - The screenshot round is the only way to close the visual rows, and it costs cloud phone balance that
   he has not approved spending.
+- Grounding on gemini-2.5-flash-lite is free of charge up to 500 RPD on the Free tier, shared with
+  Flash (Google's pricing page, read 31 Dec 2026). The app counts it in the credit ledger but reserves
+  no dollars; if that limit is ever exceeded the call 429s and the answer falls back, saying so.
+- Google sends a searchEntryPoint block that its terms ask to be shown. The app notices it and does not
+  render it: it is HTML and this app draws no HTML. Open item, not a silent one.
+- The grounded path streams nothing yet: it is one request and one answer. The task loop still streams.
 - The must-not-break files (.100x/must-not-break/*.txt) are checked for shape, not for truth: they prove
   a pass named a failure, an expected result and evidence, not that the evidence is the right evidence.
   Read the evidence file, not only the summary line.
 
 ## Must not break this pass
 
-Pass P1: the state file, the record, and the drawer's empty chat list. Evidence for each guarded
-failure is one file per kind under .100x/must-not-break/: stale-state.txt, drawer-empty.txt. Each one
+Pass P1: the state file, the record, the drawer's empty chat list, and the grounded search call. Evidence for each guarded
+failure is one file per kind under .100x/must-not-break/: stale-state.txt, drawer-empty.txt, unaccounted-call.txt. Each one
 holds the failure, the expected result, the check that guards it, and the failing run followed by the
 passing run. The checks are test/StateDocTest.java, test/MustNotBreakTest.java and test/DrawerTest.java.

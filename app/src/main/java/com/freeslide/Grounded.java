@@ -1,0 +1,260 @@
+package com.freeslide;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * A grounded answer: one native Gemini call with Google Search switched on, so the model searches and
+ * reads for itself instead of the app scraping feeds and handing it two pages.
+ *
+ * The app writes the request body itself, in this file, so the escaping and the shape can be tested
+ * without a phone or a key. Nothing here holds a colour, a key or a default model name from anywhere
+ * but this class.
+ *
+ * Android-free on purpose: plain Java and HttpURLConnection, like Web.
+ */
+public final class Grounded {
+
+    /** The model the owner named for this path. */
+    public static final String MODEL = "gemini-2.5-flash-lite";
+    /** Google's own endpoint, the only one this path may talk to. */
+    public static final String ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/";
+    /** How much of the chat goes with the question. The last ten messages, capped. */
+    public static final int MAX_HISTORY = 4000;
+
+    private Grounded() {
+    }
+
+    /** One call's outcome: the HTTP status, the raw body, and a plain reason when there is one. */
+    public static final class Result {
+        public int status;
+        public String body = "";
+        public String why = "";
+
+        public boolean ok() {
+            return status == 200 && body != null && !body.trim().isEmpty();
+        }
+    }
+
+    /** A JSON string literal for this text, quotes included. */
+    public static String quote(String s) {
+        if (s == null) return "\"\"";
+        StringBuilder sb = new StringBuilder(s.length() + 16);
+        sb.append('"');
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            switch (c) {
+                case '"': sb.append("\\\""); break;
+                case '\\': sb.append("\\\\"); break;
+                case '\n': sb.append("\\n"); break;
+                case '\r': sb.append("\\r"); break;
+                case '\t': sb.append("\\t"); break;
+                case '\b': sb.append("\\b"); break;
+                case '\f': sb.append("\\f"); break;
+                default:
+                    if (c < 0x20) {
+                        sb.append(String.format(java.util.Locale.US, "\\u%04x", (int) c));
+                    } else {
+                        sb.append(c);
+                    }
+            }
+        }
+        sb.append('"');
+        return sb.toString();
+    }
+
+    /** The instruction: today, the owner's language, the direct answer first, dates, history, doubts. */
+    static String instruction(String today) {
+        return "You are Freeslide, an assistant living on the owner's own phone, and you are talking to him "
+                + "in a chat. Today is " + today + ". Answer like a capable chat assistant, in the language he "
+                + "used: lead with the direct answer in the first sentence, then only what is needed to "
+                + "support it. Use Google Search for anything that can change - a match, a result, a score, a "
+                + "lineup, a price, a schedule, a role, the news - and give the newest result you find with its "
+                + "exact date. Read the pages rather than the headlines. Follow the conversation: when he asks a "
+                + "follow-up, use the earlier messages to know what he means. Write as long as the question "
+                + "needs: a short question gets a short answer, a real question gets the full answer, and a list "
+                + "is allowed when a list is the answer. Say plainly which part is unconfirmed, and never invent "
+                + "a number, a name or a date to fill a gap.";
+    }
+
+    /**
+     * The request body: system instruction, one user turn with the history and the question, and the
+     * Google Search tool. Built by hand so the escaping is this app's, not a library's.
+     */
+    public static String body(String question, String history, String today) {
+        String q = question == null ? "" : question.trim();
+        String h = history == null ? "" : history.trim();
+        if (h.length() > MAX_HISTORY) h = h.substring(h.length() - MAX_HISTORY);
+        StringBuilder user = new StringBuilder();
+        if (!h.isEmpty()) user.append("Earlier in this chat:\n").append(h).append("\n\n");
+        user.append("Question: ").append(q);
+        return "{"
+                + "\"system_instruction\":{\"parts\":[{\"text\":" + quote(instruction(today)) + "}]},"
+                + "\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":" + quote(user.toString()) + "}]}],"
+                + "\"tools\":[{\"google_search\":{}}]"
+                + "}";
+    }
+
+    /** Whether the answer has to fall back to the old path: a refusal, an error, or no text at all. */
+    public static boolean shouldFallback(int status, String text) {
+        if (status == 429) return true;
+        if (status < 200 || status >= 300) return true;
+        return text == null || text.trim().isEmpty();
+    }
+
+    /** Every string value for a key, in order, with the escapes decoded. */
+    static List<String> strings(String json, String key) {
+        List<String> out = new ArrayList<>();
+        if (json == null || key == null) return out;
+        String needle = "\"" + key + "\"";
+        int at = 0;
+        while (true) {
+            int k = json.indexOf(needle, at);
+            if (k < 0) break;
+            int i = k + needle.length();
+            while (i < json.length() && Character.isWhitespace(json.charAt(i))) i++;
+            if (i >= json.length() || json.charAt(i) != ':') {
+                at = i;
+                continue;
+            }
+            i++;
+            while (i < json.length() && Character.isWhitespace(json.charAt(i))) i++;
+            if (i >= json.length() || json.charAt(i) != '"') {
+                at = i;
+                continue;
+            }
+            StringBuilder sb = new StringBuilder();
+            i++;
+            while (i < json.length()) {
+                char c = json.charAt(i);
+                if (c == '\\' && i + 1 < json.length()) {
+                    char n = json.charAt(i + 1);
+                    switch (n) {
+                        case 'n': sb.append('\n'); i += 2; break;
+                        case 't': sb.append('\t'); i += 2; break;
+                        case 'r': sb.append('\r'); i += 2; break;
+                        case 'b': sb.append('\b'); i += 2; break;
+                        case 'f': sb.append('\f'); i += 2; break;
+                        case '"': sb.append('"'); i += 2; break;
+                        case '\\': sb.append('\\'); i += 2; break;
+                        case '/': sb.append('/'); i += 2; break;
+                        case 'u':
+                            if (i + 5 < json.length()) {
+                                try {
+                                    sb.append((char) Integer.parseInt(json.substring(i + 2, i + 6), 16));
+                                } catch (Throwable ignored) {
+                                }
+                                i += 6;
+                            } else {
+                                i = json.length();
+                            }
+                            break;
+                        default:
+                            sb.append(n);
+                            i += 2;
+                    }
+                    continue;
+                }
+                if (c == '"') {
+                    i++;
+                    break;
+                }
+                sb.append(c);
+                i++;
+            }
+            out.add(sb.toString());
+            at = i;
+        }
+        return out;
+    }
+
+    /** The answer: every text part of the first candidate, joined in order. */
+    public static String text(String json) {
+        List<String> parts = strings(json, "text");
+        StringBuilder sb = new StringBuilder();
+        for (String p : parts) {
+            if (p == null || p.trim().isEmpty()) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(p.trim());
+        }
+        return sb.toString();
+    }
+
+    /**
+     * The sources Google grounded the answer in: one "title - uri" line each, from
+     * candidates[0].groundingMetadata.groundingChunks[].web. A chunk with no web object is skipped.
+     */
+    public static String sources(String json) {
+        if (json == null) return "";
+        int at = json.indexOf("\"groundingChunks\"");
+        if (at < 0) return "";
+        String tail = json.substring(at);
+        List<String> titles = strings(tail, "title");
+        List<String> uris = strings(tail, "uri");
+        StringBuilder sb = new StringBuilder();
+        int n = Math.min(titles.size(), uris.size());
+        for (int i = 0; i < n && i < 5; i++) {
+            String t = titles.get(i).trim();
+            String u = uris.get(i).trim();
+            if (u.isEmpty() || !u.startsWith("http")) continue;
+            if (sb.length() > 0) sb.append('\n');
+            sb.append(t.isEmpty() ? u : t + " - " + u);
+        }
+        return sb.toString();
+    }
+
+    /** Whether Google sent a search entry point, which its terms ask to be shown when present. */
+    public static boolean hasEntryPoint(String json) {
+        return json != null && json.contains("\"searchEntryPoint\"");
+    }
+
+    /** One POST, with the key in the header and nothing else about the owner in it. */
+    public static Result ask(String key, String question, String history, String today) {
+        Result r = new Result();
+        if (key == null || key.trim().isEmpty()) {
+            r.why = "no key";
+            return r;
+        }
+        HttpURLConnection conn = null;
+        try {
+            String url = ENDPOINT + MODEL + ":generateContent";
+            conn = (HttpURLConnection) new URL(url).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(15000);
+            conn.setReadTimeout(60000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            conn.setRequestProperty("x-goog-api-key", key.trim());
+            byte[] out = body(question, history, today).getBytes("UTF-8");
+            conn.setFixedLengthStreamingMode(out.length);
+            try (OutputStream os = conn.getOutputStream()) {
+                os.write(out);
+            }
+            r.status = conn.getResponseCode();
+            InputStream in = r.status >= 200 && r.status < 300 ? conn.getInputStream() : conn.getErrorStream();
+            if (in != null) r.body = read(in);
+            if (r.status == 429) r.why = "the live search allowance is spent for now";
+            else if (r.status >= 400) r.why = "the search call was refused (" + r.status + ")";
+        } catch (Throwable t) {
+            r.status = 0;
+            r.why = t.getClass().getSimpleName();
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+        return r;
+    }
+
+    private static String read(InputStream in) throws java.io.IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        return new String(bos.toByteArray(), "UTF-8");
+    }
+}

@@ -4,3 +4,8 @@
 2026-12-31	Keep the visual accessibility sweep as NOT RUN until there is a screen	no device and no screenshot round this session, and a guess is not evidence
 2026-12-31	Leave the onboarding illustrations out rather than draw a mascot	he asked for original art only, and there is none yet
 2026-12-31	1.44.6 was superseded by 1.44.7 within two minutes rather than deleting the release	the jump button was white on a light chip; the record stays honest either way, and deleting is his call
+2026-12-31	Questions use a native grounded Gemini call (gemini-2.5-flash-lite, google_search tool) before the feed search	feeds hand back months-old items with no date read, and two pages of 1,200 characters cannot answer a result question
+2026-12-31	Grounding is allowed only on Google's own endpoint with a Free tier project	paid grounding has its own price and is not in Prices yet, and the Live gate uses the same rule
+2026-12-31	Grounding reserves credits but no dollars	Google's pricing page says free of charge up to 500 RPD on the Free tier for this model, read 31 Dec 2026
+2026-12-31	Fall back to the old feed path on 429, error or empty text, and say "live search unavailable" in the answer	a silent fallback would make a degraded answer look like a grounded one
+2026-12-31	Do not render Google's searchEntryPoint HTML	the app draws no HTML; it is noticed in the result and reported as an open item

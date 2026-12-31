@@ -29,6 +29,8 @@ public final class Web {
         public String url = "";
         /** The publisher, like sport.es, empty when unknown. */
         public String publisher = "";
+        /** When the feed says it was published, in milliseconds; 0 when it does not say. */
+        public long published;
         public String snippet = "";
         /** The readable text of the page itself, when the app could fetch it. */
         public String body = "";
@@ -45,6 +47,7 @@ public final class Web {
     private static final Pattern TITLE = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL);
     private static final Pattern LINK = Pattern.compile("<link>(.*?)</link>", Pattern.DOTALL);
     private static final Pattern DESC = Pattern.compile("<description>(.*?)</description>", Pattern.DOTALL);
+    private static final Pattern PUBDATE = Pattern.compile("<pubDate>(.*?)</pubDate>", Pattern.DOTALL);
     private static final Pattern SOURCE = Pattern.compile("<source\\s+url=\"([^\"]*)\"[^>]*>(.*?)</source>", Pattern.DOTALL);
     private static final Pattern WIKI = Pattern.compile("\"title\":\"([^\"]+)\".*?\"snippet\":\"(.*?)\"", Pattern.DOTALL);
     private static final String NEWS_WRAPPER = "news.google.com/rss/articles/";
@@ -63,6 +66,9 @@ public final class Web {
             }
         }
         if (hits.isEmpty()) hits = keepRelevant(q, wikipedia(q));
+        // Newest first, undated last: a feed hands back whatever it likes, and a two-year-old headline
+        // with no date reads exactly like today's.
+        NewsDate.sortNewestFirst(hits, h -> h.published);
         fillBodies(hits, 2);
         return hits;
     }
@@ -190,6 +196,7 @@ public final class Web {
                         h.title = h.title.substring(0, h.title.length() - who.length() - 3).trim();
                     }
                 }
+                h.published = NewsDate.parse(text(first(PUBDATE, item)));
                 String link = text(first(LINK, item));
                 // A wrapper is not an address: keep it out of the chat entirely.
                 if (link.startsWith("http") && !link.contains(NEWS_WRAPPER)) h.url = link;
@@ -212,6 +219,7 @@ public final class Web {
                 h.title = text(first(TITLE, item));
                 h.url = text(first(LINK, item));
                 h.snippet = text(first(DESC, item));
+                h.published = NewsDate.parse(text(first(PUBDATE, item)));
                 if (h.snippet.startsWith(h.title)) h.snippet = h.snippet.substring(h.title.length()).trim();
                 if (!h.title.isEmpty() && h.url.startsWith("http")) {
                     h.publisher = host(h.url);

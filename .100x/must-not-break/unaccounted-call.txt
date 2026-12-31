@@ -1,0 +1,19 @@
+Failure: a new network path appears in the app and nobody looks at it, so a model or search call can run
+outside the credit ledger and the connection audit. The grounded search adds a second model endpoint, and
+that is exactly the shape of change this has to catch.
+Expected result: the harness fails when a file that opens a connection is not on the audited list, and
+fails again when the grounded call is reached from anywhere but Model.grounded, which reserves first.
+Check: test/GroundedTest.java
+
+--- failing run: Grounded.java added, test.sh allow-list not yet updated, bash test.sh, exit 1 ---
+== every network call site is known, and every model call is audited
+  FAIL  the set of files that open a connection changed: app/src/main/java/com/freeslide/Decider.java app/src/main/java/com/freeslide/Grounded.java app/src/main/java/com/freeslide/Model.java app/src/main/java/com/freeslide/Relay.java app/src/main/java/com/freeslide/Web.java
+        expected: app/src/main/java/com/freeslide/Decider.java app/src/main/java/com/freeslide/Model.java app/src/main/java/com/freeslide/Relay.java app/src/main/java/com/freeslide/Web.java
+TESTS FAILED
+
+--- passing run: Grounded.java on the list, the one-caller check added, bash test.sh, exit 0 ---
+  ok    the only network call sites are Model, Decider, Relay and Web
+  ok    Grounded.ask is called from Model.grounded alone, which reserves first and settles after
+  ok    grounded: body, escaping, fallbacks, answer and sources reading, one reserve
+        40 checks
+TESTS PASSED
