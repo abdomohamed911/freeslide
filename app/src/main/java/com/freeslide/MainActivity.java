@@ -531,6 +531,8 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             String f = Device.facts(MainActivity.this);
             if (wantsNotifications(t)) {
+                Journal.line("notifications: the listener has seen " + NotifSvc.seen()
+                        + " since this process started, access " + (NotifSvc.ready() ? "on" : "off"));
                 f += NotifSvc.ready()
                         ? "\nrecent notifications:\n" + NotifSvc.digest(6)
                         : "\nnotification access is off, so notifications cannot be read right now.";
@@ -1221,6 +1223,10 @@ public class MainActivity extends Activity {
             askCard.setVisibility(ask == null ? View.GONE : View.VISIBLE);
             if (ask != null) askCardText.setText(ask);
         }
+
+        // The task card holds the plan, the steps and the Resume and Stop buttons. Nothing called it, so
+        // the interrupted bubble promised two buttons that were never drawn anywhere on the screen.
+        renderTaskCard();
 
         int sc = Setup.state(this);
         boolean on = sc != Setup.OFF;

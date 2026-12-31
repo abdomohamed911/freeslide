@@ -903,6 +903,9 @@ public final class Runner implements Runnable {
                 if (end != Journal.State.DONE) {
                     end = Journal.State.STOPPED;
                     outcome = Actions.refused;
+                    // The chat says what happened, not the model's summary of it: the model wrote "Delete
+                    // action requires owner confirmation" while the app had already stopped on his no.
+                    Actions.closing = Actions.refused;
                 }
                 Actions.refused = "";
             }

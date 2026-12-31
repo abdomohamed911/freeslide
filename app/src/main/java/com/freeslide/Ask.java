@@ -75,7 +75,9 @@ public final class Ask {
         else if (q.startsWith("install")) what = "nothing was installed";
         else if (q.startsWith("allow")) what = "no permission was given";
         else what = "nothing was done";
-        return "Stopped: you said no, so " + what + ".";
+        String label = label(question);
+        String said = label.isEmpty() ? "" : " The control says \"" + label + "\".";
+        return "Stopped: you said no, so " + what + "." + said;
     }
 
     /** The record line: the question a person saw, and the raw reason the gate gave. */

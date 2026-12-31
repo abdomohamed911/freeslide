@@ -49,6 +49,9 @@ public class AskTest {
         ok(com.freeslide.Ask.refused("Call this?").contains("no call was made"), "the call shape");
         ok(com.freeslide.Ask.refused("Do this?").contains("nothing was done"), "the fallback shape");
         ok(!refused.contains("failed"), "the word failed never appears in it");
+        ok(refused.contains("The control says \"Delete\""), "the no says what the control said: " + refused);
+        ok(com.freeslide.Ask.refused("Do this?").equals("Stopped: you said no, so nothing was done."),
+                "with no control words it stays short");
 
         System.out.println("AskTest ok: " + checks + " checks");
     }

@@ -25,11 +25,11 @@ public final class Interrupted {
         StringBuilder sb = new StringBuilder("Interrupted: the app was closed while this was running");
         if (saved.step > 0) sb.append(", at step ").append(saved.step);
         if (!saved.lastConfirmed.trim().isEmpty()) {
-            sb.append(". The last action confirmed was ").append(oneLine(saved.lastConfirmed));
+            sb.append(". The last thing it did was ").append(plain(saved.lastConfirmed));
         }
         if (saved.hasPending()) {
             sb.append(". One action was in flight when it stopped, so whether it happened is unknown: ")
-                    .append(oneLine(saved.pending));
+                    .append(plain(saved.pending));
         }
         sb.append(". Resume carries on from there; Stop leaves it where it is.");
         return sb.toString();
@@ -48,6 +48,26 @@ public final class Interrupted {
             sb.append(" Screen control is off after the app was closed: turn it back on before you resume.");
         }
         return sb.toString();
+    }
+
+    /**
+     * An action line as a person reads it.
+     *
+     * The note stores the app's own record, which carries a step id, a task id and the goal cut off with an
+     * ellipsis: "s26-59 task=46a1c0c2-...|Open the Clock app and set an alarm for 6:10 AM tomorrow, then the…".
+     * None of that belongs in a bubble a person reads, so the id is dropped and the sentence is left whole
+     * up to the point the note cut it.
+     */
+    public static String plain(String action) {
+        String a = action == null ? "" : action.trim();
+        int bar = a.indexOf('|');
+        if (bar >= 0) a = a.substring(bar + 1).trim();
+        // Anything still shaped like "s12-3 task=..." at the front goes too.
+        if (a.matches("^s\\d+-\\d+\\b.*")) a = a.replaceFirst("^s\\d+-\\d+\\s*", "");
+        a = a.replaceFirst("task=[0-9a-fA-F-]{8,}\\s*", "");
+        a = a.replaceAll("\\s+", " ").trim();
+        if (a.endsWith("\u2026") || a.endsWith("...")) a = a.substring(0, a.length() - 1).trim();
+        return oneLine(a);
     }
 
     private static String oneLine(String s) {

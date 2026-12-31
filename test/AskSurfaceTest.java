@@ -46,6 +46,12 @@ public class AskSurfaceTest {
 
         // A recovery that silently does nothing cannot be told from one that was never wired: every way of
         // finding nothing says so in the journal.
+        // The task card holds Resume and Stop, and nothing called it, so the interrupted bubble promised two
+        // buttons that were never drawn.
+        ok(main.contains("renderTaskCard();"), "the task card is drawn");
+        ok(main.split("renderTaskCard\\(\\);", -1).length >= 2, "and it is called, not only defined");
+        ok(main.contains("notifications: the listener has seen"), "the journal says how many were seen");
+
         String mainRec = Files.readString(Path.of("app/src/main/java/com/freeslide/MainActivity.java"),
                 StandardCharsets.UTF_8);
         ok(mainRec.contains("recovery: there is no note on the disk"), "an empty disk is said out loud");

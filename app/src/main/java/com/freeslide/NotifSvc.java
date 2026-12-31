@@ -44,6 +44,13 @@ public class NotifSvc extends NotificationListenerService {
         return I != null;
     }
 
+    /** How many notifications the listener has seen since this process started, for the journal. */
+    public static int seen() {
+        synchronized (RECENT) {
+            return RECENT.size();
+        }
+    }
+
     /** The newest few, for answering a question about what just arrived. */
     public static String digest(int n) {
         synchronized (RECENT) {

@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.28 (code 95) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.29 (code 96) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -115,6 +115,15 @@ as long as it is up and brings it back when it closes; a muted bar cannot be re-
 Fixed since: Settings showed a raw credit-ledger dump with file paths to everyone. It sits behind diagnostics
 now: seven taps on the version line turn diagnostics on, a row in that section turns it off, and the state
 persists.
+
+Fixed since: the task card was defined and never called, so the interrupted bubble promised Resume and Stop
+and neither was on the screen. render() draws it now.
+Fixed since: the interrupted bubble printed the app's own record into a sentence a person reads (step id, task
+id, a cut-off goal). Interrupted.plain keeps the words it was doing and drops the ids.
+Fixed since: the no reached the log but not the chat, because the model's closing line won. When the owner says
+no, the chat gets the sentence, with what the control said.
+Instrumented since: every notifications answer writes how many notifications the listener has seen since the
+process started, so the next round says in one line whether the listener is alive or the query is wrong.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

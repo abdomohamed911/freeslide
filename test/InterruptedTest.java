@@ -37,6 +37,15 @@ public class InterruptedTest {
         ok(line.contains("press Send") && line.contains("unknown"), "an action in flight is named as unknown");
         ok(line.contains("Resume") && line.contains("Stop"), "the line offers the one choice there is");
 
+        // The bubble a person reads must not carry the app's own record: step ids, task ids, cut-off goals.
+        String raw = "s26-59 task=46a1c0c2-e730-489d-aa66-06154c6b8434|Open the Clock app and set an alarm for 6:10 AM";
+        String plain = Interrupted.plain(raw);
+        ok(!plain.contains("task="), "no task id in the bubble: " + plain);
+        ok(!plain.contains("s26-59"), "no step id in the bubble");
+        ok(plain.startsWith("Open the Clock app"), "the words it was doing are kept");
+        ok(Interrupted.plain("press 4").equals("press 4"), "a plain action is left alone");
+        ok(!Interrupted.line(saved(raw, "", "", 27, now - 1000)).contains("task="), "the line itself is plain");
+
         String card = Interrupted.cardLine(saved("opened com.android.settings", "", "", 2, now), false);
         ok(card.contains("step 2"), "the card says where it stopped");
         ok(card.contains("Screen control is off"), "the card says screen control needs turning back on");
