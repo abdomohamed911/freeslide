@@ -1,0 +1,13 @@
+Failure: 34 screenshots in bursts of 0.4 to 0.6 seconds across two tapping tasks showed no pointer anywhere
+near the point, while the task worked. The layer was added from whichever thread first asked for it, which is
+the agent thread, and a window cannot be added from a thread with no looper; and the pointer was drawn only
+for the 220 ms approach, so even when it was added it was gone before a person could look.
+Expected result: the layer is added on the main thread, the journal says whether it went up, and the pointer
+stays at the point for a moment after the action so it can be seen and photographed.
+Check: test/CursorLayerTest.java
+Failing run, 1.44.21 before the fix:
+Exception in thread "main" java.lang.AssertionError: adding the layer is posted to the main thread
+TESTS FAILED
+Passing run, 1.44.22:
+CursorLayerTest ok: 15 checks
+TESTS PASSED

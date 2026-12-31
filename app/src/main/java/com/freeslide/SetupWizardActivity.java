@@ -26,6 +26,9 @@ public final class SetupWizardActivity extends Activity {
     private static final int PAGE_BATTERY = 2;
     private static final int PAGE_KEY = 3;
     private static final int PAGE_NOTIFICATIONS = 4;
+    /** Reading what just arrived is its own permission, and its own page: a Settings row is not an ask. */
+    private static final int PAGE_LISTENER = 5;
+    private static final int PAGE_LAST = PAGE_LISTENER;
 
     private int page = PAGE_ACCESSIBILITY;
     private TextView title, why, result;
@@ -89,7 +92,7 @@ public final class SetupWizardActivity extends Activity {
 
         next = button("Next", R.color.surface_2);
         next.setOnClickListener(v -> {
-            if (page < PAGE_NOTIFICATIONS) {
+            if (page < PAGE_LAST) {
                 page++;
                 show(page);
             } else {
@@ -100,7 +103,7 @@ public final class SetupWizardActivity extends Activity {
 
         skip = button("Skip", R.color.surface);
         skip.setOnClickListener(v -> {
-            if (page < PAGE_NOTIFICATIONS) {
+            if (page < PAGE_LAST) {
                 page++;
                 show(page);
             } else {
@@ -163,6 +166,16 @@ public final class SetupWizardActivity extends Activity {
                             : "A key is saved. Testing costs one call.")
                         : "No key saved yet.");
                 break;
+            case PAGE_LISTENER:
+                title.setText("Let it read what just arrived");
+                why.setText("Only so a question about a message, an alarm or a delivery can be answered from the "
+                        + "notification itself. It reads the notification and nothing else, it never sends one, and "
+                        + "nothing leaves the phone except what the model needs to answer.");
+                action.setText("Open notification access");
+                result.setText("Right now: " + (NotifSvc.ready()
+                        ? "on. It can read what just arrived when you ask."
+                        : "off. Turn Freeslide on in the list that opens."));
+                break;
             default:
                 title.setText("Notifications, if you want them");
                 why.setText("Only so a long task can tell you it is done while you are in another app. Say no and it "
@@ -172,7 +185,7 @@ public final class SetupWizardActivity extends Activity {
                 break;
         }
         skip.setVisibility(which == PAGE_NOTIFICATIONS ? View.GONE : View.VISIBLE);
-        next.setText(which == PAGE_NOTIFICATIONS ? "Done" : "Next");
+        next.setText(which == PAGE_LAST ? "Done" : "Next");
     }
 
     private void act() {
@@ -208,6 +221,16 @@ public final class SetupWizardActivity extends Activity {
                     runOnUiThread(() -> result.setText(out));
                 }, "wizard-key-test").start();
                 break;
+            case PAGE_LISTENER:
+                try {
+                    startActivity(new android.content.Intent(
+                            android.provider.Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS));
+                    Journal.line("wizard: notification access opened");
+                } catch (Throwable t) {
+                    result.setText("This phone has no notification access screen.");
+                    Journal.line("wizard: no notification access screen: " + Crash.firstLine(t));
+                }
+                break;
             default:
                 if (Build.VERSION.SDK_INT >= 33 && !notificationsAllowed()) {
                     requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 8);
@@ -227,6 +250,11 @@ public final class SetupWizardActivity extends Activity {
             if (Setup.state(this) == Setup.LIVE) pass("It can see the screen.");
         } else if (page == PAGE_BATTERY && Setup.batteryFree(this)) {
             pass("Unrestricted. The phone will not stop a long task.");
+        } else if (page == PAGE_LISTENER) {
+            result.setText("Right now: " + (NotifSvc.ready()
+                    ? "on. It can read what just arrived when you ask."
+                    : "off. Turn Freeslide on in the list, then come back."));
+            if (NotifSvc.ready()) pass("It can read what just arrived.");
         }
     }
 

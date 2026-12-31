@@ -28,6 +28,11 @@ public final class Overlay {
     private static LinearLayout askBox;
     private static TextView askText;
     private static Button allow;
+    /** The question that is waiting, in the words a person reads, or null. */
+    private static volatile String pending = null;
+    /** The question's own layer, so nothing about the bar's size or position can hide it. */
+    private static LinearLayout askWindow;
+    private static TextView askWindowText;
     private static EditText reply;
     private static Button send;
     private static LinearLayout replyRow;
@@ -514,6 +519,92 @@ public final class Overlay {
         });
     }
 
+    /** The question a run is waiting on, in the same words the card shows, or null when nothing waits. */
+    public static String pendingAsk() {
+        return latch != null ? pending : null;
+    }
+
+    /**
+     * Answers the question that is up, from the app or from the notification's own screen. False when
+     * nothing was waiting, so a stray tap cannot answer a question that has already gone.
+     */
+    public static boolean answerAsk(boolean yes) {
+        final AtomicBoolean a = answer;
+        final CountDownLatch l = latch;
+        if (a == null || l == null) return false;
+        a.set(yes);
+        pending = null;
+        l.countDown();
+        MAIN.post(Overlay::dropAskWindow);
+        return true;
+    }
+
+    /**
+     * The question in its own layer, centered over whatever app is in front.
+     *
+     * The ask used to live inside the floating bar, which is wrap-content, draggable and remembered at
+     * whatever y the owner left it: a question in there can be off the top of the screen or behind the
+     * app being worked in, and a question nobody can see is not a question. This is a layer of its own.
+     */
+    private static void raise(final Context ctx, String words) {
+        try {
+            if (wm == null) return;
+            if (askWindow == null) {
+                LinearLayout card = new LinearLayout(ctx);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.setPadding(dp(ctx, 18), dp(ctx, 14), dp(ctx, 18), dp(ctx, 14));
+                GradientDrawable bg = new GradientDrawable();
+                bg.setCornerRadius(dp(ctx, 16));
+                bg.setColor(res(R.color.surface));
+                card.setBackground(bg);
+                askWindowText = new TextView(ctx);
+                askWindowText.setTextColor(res(R.color.text));
+                askWindowText.setTextSize(15f);
+                askWindowText.setMaxWidth(dp(ctx, 300));
+                card.addView(askWindowText);
+                LinearLayout row = new LinearLayout(ctx);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                Button yesBtn = pill(ctx, "Allow once", R.color.accent);
+                yesBtn.setContentDescription("Allow this action once");
+                Button noBtn = pill(ctx, "Deny", R.color.danger);
+                noBtn.setContentDescription("Deny this action");
+                yesBtn.setOnClickListener(v -> answerAsk(true));
+                noBtn.setOnClickListener(v -> answerAsk(false));
+                row.addView(yesBtn);
+                row.addView(noBtn);
+                card.addView(row);
+                askWindow = card;
+            }
+            askWindowText.setText(words);
+            android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                    android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                    android.view.WindowManager.LayoutParams.WRAP_CONTENT,
+                    android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                    android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                    PixelFormat.TRANSLUCENT);
+            lp.gravity = Gravity.CENTER;
+            if (askWindow.getParent() == null) {
+                wm.addView(askWindow, lp);
+                Journal.line("overlay: the question is up in its own layer");
+            } else {
+                wm.updateViewLayout(askWindow, lp);
+            }
+        } catch (Throwable t) {
+            Journal.line("overlay: the question could not be raised: " + Crash.firstLine(t));
+        }
+    }
+
+    private static void dropAskWindow() {
+        LinearLayout card = askWindow;
+        if (card == null) return;
+        try {
+            android.view.WindowManager w = wm;
+            if (w != null) w.removeView(card);
+        } catch (Throwable ignored) {
+        }
+    }
+
     /** Blocks the agent thread until the owner answers, or denies after 120s. */
     public static boolean confirm(Context ctx, String reason) {
         final CountDownLatch l = new CountDownLatch(1);
@@ -528,6 +619,8 @@ public final class Overlay {
             size(root, dp(ctx, 280));
             if (askText != null) askText.setText(reason);
             if (askBox != null) askBox.setVisibility(View.VISIBLE);
+            pending = reason;
+            raise(ctx, reason);
             if (root != null) {
                 // A card that is waiting for an answer and is not on screen is the worst of both: the
                 // task stops and the owner sees nothing. Record where it is so that can be checked.
@@ -569,8 +662,10 @@ public final class Overlay {
         }
         latch = null;
         answer = null;
+        pending = null;
         MAIN.post(() -> {
             if (askBox != null) askBox.setVisibility(View.GONE);
+            dropAskWindow();
         });
         return yes.get();
     }

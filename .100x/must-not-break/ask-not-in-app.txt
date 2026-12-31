@@ -1,0 +1,11 @@
+Failure: the question was only ever seen in the shade. The card inside the app was never seen by the round,
+and a notification that cannot be answered where it is tapped is worse than no notification at all.
+Expected result: the question gets a layer of its own centered over whatever app is in front, the app shows
+the same words with the same two answers, and tapping the notification lands on that card.
+Check: test/AskSurfaceTest.java
+Failing run, 1.44.21 before the fix:
+Exception in thread "main" java.lang.AssertionError: the question has its own layer
+TESTS FAILED
+Passing run, 1.44.22:
+AskSurfaceTest ok: 16 checks
+TESTS PASSED

@@ -39,6 +39,9 @@ public class MainActivity extends Activity {
     private Button stop, setupBtn;
     private Button setupTierFree, setupTierPaid;
     private LinearLayout setupTier;
+    /** The question a run is waiting on, in the app, so a tap in the shade can answer it. */
+    private LinearLayout askCard;
+    private TextView askCardText;
     /** The note from a run that died with the process, kept so Resume can carry it on. */
     private Checkpoint.Saved interrupted;
     private boolean recovered;
@@ -308,6 +311,38 @@ public class MainActivity extends Activity {
                 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQ_NOTIFY);
         }
+        askCard = new LinearLayout(this);
+        askCard.setOrientation(LinearLayout.VERTICAL);
+        askCard.setPadding(dp(14), dp(10), dp(14), dp(10));
+        askCard.setBackgroundResource(R.drawable.bg_card);
+        askCardText = new TextView(this);
+        askCardText.setTextSize(14f);
+        askCardText.setTextColor(getColor(R.color.text));
+        askCard.addView(askCardText);
+        LinearLayout askRow = new LinearLayout(this);
+        askRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button askYes = new Button(this);
+        askYes.setText("Allow once");
+        askYes.setContentDescription("Allow this action once");
+        askYes.setOnClickListener(v -> {
+            Journal.line("ask: the owner answered in the app: allow once");
+            Overlay.answerAsk(true);
+            render();
+        });
+        Button askNo = new Button(this);
+        askNo.setText("Deny");
+        askNo.setContentDescription("Deny this action");
+        askNo.setOnClickListener(v -> {
+            Journal.line("ask: the owner answered in the app: deny");
+            Overlay.answerAsk(false);
+            render();
+        });
+        askRow.addView(askYes);
+        askRow.addView(askNo);
+        askCard.addView(askRow);
+        askCard.setVisibility(View.GONE);
+        // At the top, above the chat: a question that waits for an answer belongs where it is seen first.
+        ((android.view.ViewGroup) findViewById(R.id.root)).addView(askCard, 0);
         render();
         recover();
     }
@@ -1160,6 +1195,14 @@ public class MainActivity extends Activity {
         stop.setEnabled(busy || s == Journal.State.PAUSED);
         stop.setVisibility(busy || s == Journal.State.PAUSED ? View.VISIBLE : View.GONE);
         updateInputs();
+
+        // The question a run is waiting on, in the app. The notification opens this, so a tap in the
+        // shade lands on the same words with the same two answers.
+        String ask = Overlay.pendingAsk();
+        if (askCard != null) {
+            askCard.setVisibility(ask == null ? View.GONE : View.VISIBLE);
+            if (ask != null) askCardText.setText(ask);
+        }
 
         int sc = Setup.state(this);
         boolean on = sc != Setup.OFF;

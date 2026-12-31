@@ -39,6 +39,9 @@ public final class Cursor {
     /** The app context the view is built with; the window itself belongs to the accessibility service. */
     private final Context app;
     private final CursorView view;
+    /** How long the pointer stays at the point after the action, so a person can see where it went. */
+    private static final long DWELL_MS = 1400;
+    private final Runnable dwell = this::idleNow;
     private final Handler main = new Handler(Looper.getMainLooper());
 
     private volatile boolean cancelled = false;
@@ -89,44 +92,73 @@ public final class Cursor {
         return lp;
     }
 
+    /** Every window call is made on the main thread: a window cannot be added from the agent thread. */
+    private boolean onMain() {
+        return Looper.myLooper() == Looper.getMainLooper();
+    }
+
     private void show() {
+        if (!onMain()) {
+            main.post(this::show);
+            return;
+        }
         if (visible) return;
         WindowManager w = wm();
         if (w == null) {
             // No accessibility service, so there is no layer that may be drawn over another app. The
             // action still runs; only the pointer is missing, and the journal says why.
+            Journal.line("cursor: no accessibility service, so the pointer cannot be drawn over another app");
             return;
         }
         try {
             w.addView(view, params());
             visible = true;
+            Journal.line("cursor: the pointer layer is up");
         } catch (Throwable t) {
             Journal.line("cursor: the layer could not be added: " + Crash.firstLine(t));
         }
     }
 
     /** Show where it is going, travelling along the same path the gesture will take. */
-    public void approach(List<Paths.Pt> points, String label, long ms) {
+    public void approach(final List<Paths.Pt> points, final String label, final long ms) {
         cancelled = false;
-        show();
-        view.setPath(points, label, ms);
+        main.removeCallbacks(dwell);
+        main.post(() -> {
+            show();
+            view.setPath(points, label, ms);
+        });
     }
 
     /** The action landed: a ripple at the point, and the arrow settles. */
     public void verified() {
-        view.setState(VERIFIED);
+        main.post(() -> {
+            view.setState(VERIFIED);
+            dwell();
+        });
     }
 
-    public void failed(String why) {
-        view.setState(FAILED);
-        view.note(why);
+    /** Keeps the pointer at the point for a moment after the action, then takes the layer away. */
+    private void dwell() {
+        main.removeCallbacks(dwell);
+        main.postDelayed(dwell, DWELL_MS);
+    }
+
+    public void failed(final String why) {
+        main.post(() -> {
+            view.setState(FAILED);
+            view.note(why);
+            dwell();
+        });
     }
 
     /** Stop the animation at once. Called by Stop, Pause, a takeover and a new instruction. */
     public void cancel() {
         cancelled = true;
-        view.setState(CANCELLED);
-        view.stopAnimation();
+        main.post(() -> {
+            view.setState(CANCELLED);
+            view.stopAnimation();
+            dwell();
+        });
     }
 
     public boolean cancelled() {
@@ -135,11 +167,20 @@ public final class Cursor {
 
     /** Nothing is happening: stop drawing and take the layer away. */
     public void idle() {
+        if (!onMain()) {
+            main.post(this::idleNow);
+            return;
+        }
+        idleNow();
+    }
+
+    private void idleNow() {
         view.stopAnimation();
         if (!visible) return;
         try {
             WindowManager w = wm();
             if (w != null) w.removeView(view);
+            Journal.line("cursor: the pointer layer came down");
         } catch (Throwable ignored) {
         }
         visible = false;
@@ -280,11 +321,14 @@ public final class Cursor {
             if (tan[0] != 0 || tan[1] != 0) {
                 c.rotate((float) Math.toDegrees(Math.atan2(tan[1], tan[0])));
             }
+            // A dot at the point, so there is something to see even before the arrow arrives, and a
+            // larger arrow than the first version drew: at 34 px on a 1080-wide screen it was easy to miss.
+            c.drawCircle(0, 0, 9f, arrow);
             Path a = new Path();
             a.moveTo(0, 0);
-            a.lineTo(-34, 12);
-            a.lineTo(-26, 0);
-            a.lineTo(-34, -12);
+            a.lineTo(-54, 18);
+            a.lineTo(-40, 0);
+            a.lineTo(-54, -18);
             a.close();
             c.drawPath(a, arrow);
             c.restore();

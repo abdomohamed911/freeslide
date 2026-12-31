@@ -28,6 +28,14 @@ public class CursorLayerTest {
         ok(src.contains("if (svc == null) return null;"), "with no service there is no layer, not a crash");
         ok(src.contains("w.addView(view, params())"), "it is added through the service's own window manager");
         ok(src.contains("cursor: the layer could not be added"), "a refusal is still recorded");
+        ok(src.contains("cursor: the pointer layer is up"), "an add is recorded too, so the journal can tell them apart");
+        ok(src.contains("cursor: no accessibility service"), "a missing service is recorded, not silent");
+        // A window cannot be added from the agent thread, and that is the other way this layer never appeared.
+        ok(src.contains("private boolean onMain()"), "the layer knows which thread it is on");
+        ok(src.contains("main.post(this::show)"), "adding the layer is posted to the main thread");
+        ok(src.contains("main.postDelayed(dwell, DWELL_MS)"), "the pointer stays for a moment after the action");
+        ok(src.contains("DWELL_MS = 1400"), "that moment is long enough to see");
+        ok(src.contains("c.drawCircle(0, 0, 9f, arrow)"), "there is a dot at the point, not only a small arrow");
 
         String overlay = Files.readString(Path.of("app/src/main/java/com/freeslide/Overlay.java"),
                 StandardCharsets.UTF_8);

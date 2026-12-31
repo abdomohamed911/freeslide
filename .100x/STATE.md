@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.21 (code 88) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.22 (code 89) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -62,6 +62,18 @@ Fixed since: the approval arrived in machine words, in the shade and nowhere els
 Ask.question turns the gate's reason into a sentence ("Delete this? The control says "Delete".") with no
 list index, widget class, id or coordinate in it, and the raw line goes to the journal only. The same words
 go to the bar, the card and the notification, so the three agree. test/AskTest.java.
+
+Fixed since: the pointer was still invisible on 1.44.20. Two causes, both closed. The layer was added from
+whatever thread first asked for it, which is the agent thread, and a window cannot be added from a thread
+with no looper: every window call is on the main thread now, and the journal says "cursor: the pointer layer
+is up" or why it could not be. And the pointer was drawn only for the 220 ms approach, so bursts of
+screenshots missed it: it now stays at the point for 1400 ms after the action, with a dot at the point and a
+larger arrow, and the layer comes down after that instead of staying forever.
+Fixed since: the ask has a layer of its own, centered over whatever app is in front, and the app shows the
+same question with Allow once and Deny so tapping the notification lands on it. Overlay.answerAsk answers
+the waiting question from either surface.
+Fixed since: reading notifications is asked once in the wizard (its own page, after the notification
+permission), not left as a Settings row.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
@@ -136,5 +148,7 @@ screen, guarded by test/HomeCardTest.java), unknown-front-hard.txt (a working op
 test/GateTest.java) and tile-not-findable.txt (the tile could not be verified from the shade, guarded by
 test/TileTest.java) and cursor-never-drawn.txt (the pointer was never on the screen, guarded by
 test/CursorLayerTest.java) and ask-machine-words.txt (the approval read as an element dump, guarded by
-test/AskTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+test/AskTest.java), cursor-invisible-again.txt (the pointer was drawn for 220 ms from a thread that could
+not add a window, guarded by test/CursorLayerTest.java) and ask-not-in-app.txt (the question was only in the
+shade, guarded by test/AskSurfaceTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.
