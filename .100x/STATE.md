@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.26 (code 93) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.27 (code 94) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -105,6 +105,11 @@ Fixed since: a failed call charged 2 credits on an estimate. Credits.chargeable 
 did not get costs nothing, the reservation is refunded, and the ledger says "0 credits, because the call did
 not go through". The estimate line stays for turns that answer and report no usage.
 
+Fixed since: the live call answered in Polish to a person who never chose Polish. Language pins the call to
+the phone's own language, sends it as the speech language and says it in words to the model, and it changes
+only when the owner asks in that call.
+Fixed since: the call screen printed LISTENING as a heading and "Listening." as the first line under it.
+
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a
@@ -184,5 +189,6 @@ shade, guarded by test/AskSurfaceTest.java), deny-bare-failed.txt (a no ended as
 test/AskTest.java), background-question.txt (Android's own dialog stalled the run, guarded by
 test/PromptTest.java) and logs-unreadable.txt (the log could not be scrolled or copied whole, guarded by
 test/LogsBoxTest.java), card-contradicts-ledger.txt and failed-call-charged.txt (both money said wrongly,
-guarded by test/MoneyWordsTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+guarded by test/MoneyWordsTest.java) and call-wrong-language.txt (the live call answered in a language
+nobody chose, guarded by test/LanguageTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.

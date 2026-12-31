@@ -202,7 +202,9 @@ public final class Live {
         startStallWatch();
         Overlay.showStatus(ctx, "voice on");
         Quota.spend("gemini-live-1");
-        SessionMachine.apply(SessionMachine.Event.CONNECTED, "Listening.");
+        // The call screen already carries LISTENING as its heading; the line under it said the same thing
+        // again. It stays empty until there is something new to say.
+        SessionMachine.apply(SessionMachine.Event.CONNECTED, "");
         Journal.line("live: session open on " + MODEL);
         Chats.add(chatId, "agent", "Voice is on. Talk to me; say stop when you are done.");
         return true;
@@ -418,14 +420,17 @@ public final class Live {
             mods.put("AUDIO");
             gen.put("responseModalities", mods);
             setup.put("generationConfig", gen);
+            // The call answers in the phone's own language, and only in that one until the owner asks for
+            // another. Without this the model guessed from the room and answered a Polish sentence to a
+            // person who had never chosen Polish.
+            String language = Language.code(java.util.Locale.getDefault().toLanguageTag());
             String voice = Voices.setupJson(Prefs.liveVoice());
-            if (!voice.isEmpty()) {
-                setup.put("speechConfig", new JSONObject(voice));
-                Journal.line("live: the setup asks for the voice " + Prefs.liveVoice());
-            }
+            setup.put("speechConfig", new JSONObject(Language.speechJson(voice, language)));
+            Journal.line("live: the setup pins " + language + " (" + Language.name(language) + ")"
+                    + (voice.isEmpty() ? " with the default voice" : " with the voice " + Prefs.liveVoice()));
             JSONObject si = new JSONObject();
             JSONArray parts = new JSONArray();
-            parts.put(new JSONObject().put("text", SYSTEM));
+            parts.put(new JSONObject().put("text", SYSTEM + "\n\n" + Language.instruction(language)));
             si.put("parts", parts);
             setup.put("systemInstruction", si);
             JSONArray tools = new JSONArray();

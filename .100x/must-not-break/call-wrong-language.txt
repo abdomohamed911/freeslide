@@ -1,0 +1,12 @@
+Failure: the live call answered in Polish to a person who had never chosen Polish. Nothing pinned the language,
+so the model guessed from the room, and a phone app that answers in a language the owner did not choose is a
+first-minute failure.
+Expected result: the call answers in the phone's own language, that language is sent with the speech config
+and said to the model in words, and it changes only when the owner asks for another one in that call.
+Check: test/LanguageTest.java
+Failing run, 1.44.26 before the fix:
+Exception in thread "main" java.lang.AssertionError: the instruction names the language: null
+TESTS FAILED
+Passing run, 1.44.27:
+LanguageTest ok: 17 checks
+TESTS PASSED
