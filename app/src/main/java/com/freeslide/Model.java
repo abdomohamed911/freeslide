@@ -310,10 +310,7 @@ public final class Model {
         StringBuilder sb = new StringBuilder();
         int i = 1;
         for (Web.Hit h : hits) {
-            sb.append(i++).append(". ").append(h.line());
-            String when = NewsDate.spoken(h.published);
-            if (!when.isEmpty()) sb.append("  (article published ").append(when).append(')');
-            sb.append('\n');
+            sb.append(ResultLines.line(i++, h.title, h.url, h.publisher, h.published)).append('\n');
             if (!h.snippet.isEmpty()) sb.append("   ").append(h.snippet).append('\n');
             // The article itself, when the app could fetch it: a headline cannot answer a lineup.
             if (h.body != null && !h.body.isEmpty()) sb.append("   page text: ").append(h.body).append('\n');
