@@ -36,7 +36,8 @@ public final class Cursor {
 
     private static volatile Cursor I;
 
-    private final WindowManager wm;
+    /** The app context the view is built with; the window itself belongs to the accessibility service. */
+    private final Context app;
     private final CursorView view;
     private final Handler main = new Handler(Looper.getMainLooper());
 
@@ -44,9 +45,21 @@ public final class Cursor {
     private volatile boolean visible = false;
 
     private Cursor(Context ctx) {
-        Context app = ctx.getApplicationContext();
-        wm = (WindowManager) app.getSystemService(Context.WINDOW_SERVICE);
+        app = ctx.getApplicationContext();
         view = new CursorView(app);
+    }
+
+    /**
+     * The window manager that may add this layer.
+     *
+     * TYPE_ACCESSIBILITY_OVERLAY can only be added by the accessibility service itself: from the
+     * application context addView throws and nothing is drawn. That is why the bar appeared and the
+     * pointer never did, on a device round where every other part of the overlay worked.
+     */
+    private WindowManager wm() {
+        Screen svc = Screen.I;
+        if (svc == null) return null;
+        return (WindowManager) svc.getSystemService(Context.WINDOW_SERVICE);
     }
 
     /** One layer, made once. */
@@ -78,8 +91,14 @@ public final class Cursor {
 
     private void show() {
         if (visible) return;
+        WindowManager w = wm();
+        if (w == null) {
+            // No accessibility service, so there is no layer that may be drawn over another app. The
+            // action still runs; only the pointer is missing, and the journal says why.
+            return;
+        }
         try {
-            wm.addView(view, params());
+            w.addView(view, params());
             visible = true;
         } catch (Throwable t) {
             Journal.line("cursor: the layer could not be added: " + Crash.firstLine(t));
@@ -119,7 +138,8 @@ public final class Cursor {
         view.stopAnimation();
         if (!visible) return;
         try {
-            wm.removeView(view);
+            WindowManager w = wm();
+            if (w != null) w.removeView(view);
         } catch (Throwable ignored) {
         }
         visible = false;

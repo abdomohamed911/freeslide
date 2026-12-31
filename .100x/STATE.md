@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.19 (code 86) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.20 (code 87) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -52,6 +52,11 @@ Fixed since: a run killed with the process left no trace. The checkpoint on disk
 the chat says "Interrupted", the card says where it stopped, and Resume or Stop is the one choice left.
 Fixed since: the Quick Settings tile was declared but nameless in the shade ("Voice") and nothing asked
 Android to add it. It is "Freeslide voice" now and Settings has one button that asks Android to add it.
+
+Fixed since: the cursor was never drawn. Cursor.java built its window from the application context, and a
+TYPE_ACCESSIBILITY_OVERLAY window can only be added by the accessibility service, so addView threw, the
+throw was caught, and the only trace was a journal line. The window manager is read from Screen.I when it
+is needed; test/CursorLayerTest.java fails if the layer goes back to an application context.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
@@ -124,5 +129,6 @@ failure is one file per kind under .100x/must-not-break/: stale-state.txt, drawe
 Pass P2, from the first device round: tier-off-screen.txt (the one-tap tier was never on a fresh install's
 screen, guarded by test/HomeCardTest.java), unknown-front-hard.txt (a working open logged FAILED, guarded by
 test/GateTest.java) and tile-not-findable.txt (the tile could not be verified from the shade, guarded by
-test/TileTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+test/TileTest.java) and cursor-never-drawn.txt (the pointer was never on the screen, guarded by
+test/CursorLayerTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.

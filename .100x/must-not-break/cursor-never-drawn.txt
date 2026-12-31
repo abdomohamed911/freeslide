@@ -1,0 +1,13 @@
+Failure: the cursor was never drawn on the phone. The task ran, the floating bar showed the plan and the
+exact point ("tap 500 240"), Settings and Clock reacted to the taps, and nothing at all appeared at that
+point: no pointer, ring or highlight. The bar worked because it is added by the accessibility service; the
+pointer was added from the application context, where TYPE_ACCESSIBILITY_OVERLAY is refused.
+Expected result: the pointer's layer is added through the accessibility service's own window manager, so a
+point the app is about to press is drawn before it presses it.
+Check: test/CursorLayerTest.java
+Failing run, 1.44.19 before the fix:
+Exception in thread "main" java.lang.AssertionError: the layer is not built from the application context
+TESTS FAILED
+Passing run, 1.44.20:
+CursorLayerTest ok: 8 checks
+TESTS PASSED
