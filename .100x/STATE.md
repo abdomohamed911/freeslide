@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.38 (code 105) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.39 (code 106) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -196,6 +196,15 @@ Fixed since: a run that ended in its first seconds without the owner stopping it
 trace of it went with it. The note is kept in that case, with a journal line, and recovery says "the last run
 stopped before its first step" for a note with no steps instead of pretending the app was closed mid-task.
 
+Fixed since: the interrupted bubble carried the machine's words after the sentence ("COMPLETED UNCERTAIN
+[verification] verified by observation #7: ..."). Interrupted.plain keeps the sentence and drops the verdict, the
+bracket tag and the observation number.
+Fixed since: after STOP on an interrupted run the chat kept the guard's text. The line about the owner's stop goes
+to the run's own chat now and says he stopped it.
+Tried since: a run starts on the strongest allowlisted model instead of the lite one (Routing.runChain), because
+the lite model could not find the plus button in Clock. The rest of the chain stays behind it, a paid tier keeps
+the owner's own order, and the journal names the model the run is on.
+
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a
@@ -281,5 +290,7 @@ new person meets, guarded by test/PolishTest.java) and allow-once-stalls.txt (Al
 guarded by test/AskSurfaceTest.java) and call-cut-at-first-sound.txt (the reply died at the first sound in
 the room, guarded by test/BargeInTest.java), logs-clipped.txt (the log could not be read on a device, guarded by
 test/LogsBoxTest.java) and package-names-leak.txt (package ids reached the person, guarded by
-test/InterruptedTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+test/InterruptedTest.java), bubble-jargon.txt (the machine's verdict words reached the person, guarded by
+test/InterruptedTest.java) and lite-model-runs.txt (the run used the weakest model, guarded by
+test/RunModelTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.

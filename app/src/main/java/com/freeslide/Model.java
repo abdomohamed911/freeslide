@@ -524,8 +524,15 @@ public final class Model {
         return t;
     }
 
+    /**
+     * The chain a phone run uses, when it is not the owner's own order. A run starts on the strongest
+     * allowlisted model; questions and triage keep the normal chain. Cleared when the run ends.
+     */
+    static volatile List<String> chainOverride = null;
+
     public static Result send(List<Msg> msgs, Cb cb) {
-        return send(msgs, cb, Prefs.chain());
+        List<String> over = chainOverride;
+        return send(msgs, cb, over == null || over.isEmpty() ? Prefs.chain() : over);
     }
 
     /** The same, on a chosen chain: the chat answer puts the strong model in front of the usual one. */

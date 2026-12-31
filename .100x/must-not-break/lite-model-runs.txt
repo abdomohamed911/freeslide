@@ -1,0 +1,12 @@
+Failure: every run was driven by the weakest allowlisted model, and it could not find the plus button in Clock,
+so a two-tap task died on the no-progress guard after eight actions. The same free tier has stronger allowlisted
+models the picker already lists.
+Expected result: a run starts on the strongest allowlisted model, with the rest of the chain behind it, and a paid
+tier keeps the owner's own order.
+Check: test/RunModelTest.java
+Failing run, 1.44.38 before the fix:
+Exception in thread "main" java.lang.AssertionError: the strongest allowlisted model leads the run
+TESTS FAILED
+Passing run, 1.44.39:
+RunModelTest ok: 9 checks
+TESTS PASSED

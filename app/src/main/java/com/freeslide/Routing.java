@@ -14,6 +14,35 @@ import java.util.List;
  */
 public final class Routing {
 
+    /**
+     * The chain a run on the phone uses: the strongest allowlisted model first.
+     *
+     * A run is a plan and a press on a real screen, and the lite model that answers a question well could not
+     * find a plus button. The full flash models are allowlisted on the same free tier, so a run starts on one of
+     * them and keeps the rest of the chain behind it. The order is not changed for a paid tier, where the owner
+     * chose what to spend.
+     */
+    public static java.util.List<String> runChain(java.util.List<String> chain, Prices.Tier tier, String endpoint) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        if (chain == null || chain.isEmpty()) return out;
+        if (tier != Prices.Tier.FREE) return new java.util.ArrayList<>(chain);
+        String strong = "";
+        for (String m : chain) {
+            if (m == null || m.trim().isEmpty()) continue;
+            String id = m.trim();
+            if (!Prices.costsNothing(id, endpoint, tier)) continue;
+            if (id.contains("lite")) continue;
+            strong = id;
+            break;
+        }
+        if (strong.isEmpty()) return new java.util.ArrayList<>(chain);
+        out.add(strong);
+        for (String m : chain) {
+            if (m != null && !m.trim().isEmpty() && !m.trim().equals(strong)) out.add(m.trim());
+        }
+        return out;
+    }
+
     public static boolean eligible(String model, boolean paidOn, String endpoint, Prices.Tier tier) {
         if (model == null || model.trim().isEmpty()) return false;
         if (Prices.costsNothing(model, endpoint, tier)) return true;

@@ -1169,9 +1169,14 @@ public class MainActivity extends Activity {
         stopBtn.setOnClickListener(v -> {
             if (Journal.state == Journal.State.INTERRUPTED) {
                 // Leaving it there is a decision, so the note goes and the chat says so. Nothing else runs.
+                Checkpoint.Saved note = interrupted;
                 CheckpointStore.clear();
                 interrupted = null;
-                Journal.said("Stopped: left where it stopped. Nothing was resumed.");
+                // The run's own chat, not whichever chat is open: the line about the owner's stop belongs with
+                // the run it stopped, and a person reading it must not see the guard's words instead.
+                String chat = note == null || note.chatId == null || note.chatId.isEmpty()
+                        ? Chats.openId() : note.chatId;
+                Journal.said(chat, "Stopped: you stopped it, so nothing else ran. It is left where it was.");
                 Journal.line("recovery: the owner left the interrupted run where it stopped");
                 Journal.setState(Journal.State.STOPPED, "left where it stopped");
                 render();

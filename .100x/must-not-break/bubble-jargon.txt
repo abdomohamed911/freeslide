@@ -1,0 +1,12 @@
+Failure: the interrupted bubble read "The last thing it did was Open the Clock app and start a 7 minute timer.
+COMPLETED UNCERTAIN [verification] verified by observation #7: UNCERTAIN:.... Resume carries on from there". A
+person should read what it last did and nothing else; the verdict words, bracket tags and observation numbers
+belong in the log.
+Expected result: the sentence alone, with every machine word after it cut off.
+Check: test/InterruptedTest.java
+Failing run, 1.44.38 before the fix:
+Exception in thread "main" java.lang.AssertionError: no verdict words in the bubble
+TESTS FAILED
+Passing run, 1.44.39:
+InterruptedTest ok: 27 checks
+TESTS PASSED

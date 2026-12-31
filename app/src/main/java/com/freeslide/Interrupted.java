@@ -70,6 +70,14 @@ public final class Interrupted {
         // Anything still shaped like "s12-3 task=..." at the front goes too.
         if (a.matches("^s\\d+-\\d+\\b.*")) a = a.replaceFirst("^s\\d+-\\d+\\s*", "");
         a = a.replaceFirst("task=[0-9a-fA-F-]{8,}\\s*", "");
+        // The action's own record carries the verdict, a bracket tag and an observation number after the
+        // sentence: "… timer. COMPLETED UNCERTAIN [verification] verified by observation #7: …". A person reads
+        // the sentence; the rest belongs in the log.
+        for (String stop : new String[]{" COMPLETED", " SUCCESS", " UNCERTAIN", " FAILED", " BLOCKED",
+                " verified by observation", " [verification]", " ["}) {
+            int at = a.indexOf(stop);
+            if (at > 0) a = a.substring(0, at);
+        }
         a = a.replaceAll("\\s+", " ").trim();
         if (a.endsWith("\u2026") || a.endsWith("...")) a = a.substring(0, a.length() - 1).trim();
         return oneLine(AppNames.sentence(a));

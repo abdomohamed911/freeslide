@@ -707,6 +707,13 @@ public final class Runner implements Runnable {
                 final int[] acts = {0};
                 final java.util.List<String> parsed = new java.util.ArrayList<>();
                 final int[] refusals = {0};
+                java.util.List<String> runChain = Routing.runChain(Prefs.chain(), Prefs.billingTier(),
+                        Prefs.baseUrl());
+                if (!runChain.isEmpty() && !runChain.get(0).equals(Prefs.chain().isEmpty() ? "" : Prefs.chain().get(0))) {
+                    Journal.line("model: this run is on " + runChain.get(0)
+                            + ", the strongest allowlisted model, instead of the lite one");
+                }
+                Model.chainOverride = runChain;
                 Model.Result r = Model.send(msgs, new Model.Cb() {
                     @Override
                     public void onDelta(String s) {
@@ -924,6 +931,7 @@ public final class Runner implements Runnable {
         } finally {
             running = false;
             current = null;
+            Model.chainOverride = null;
             Model.cancel();
             Overlay.hide();
             // The reading, the nodes and any touch in flight are let go when the run ends.

@@ -80,6 +80,13 @@ public class InterruptedTest {
         ok(runnerEnd.contains("boolean ownerStop = end == Journal.State.STOPPED && saidNo"),
                 "the owner's own stop is the exception");
 
+
+        // The bubble carried the machine's words after the sentence.
+        String withVerdict = Interrupted.plain("Open the Clock app and start a 7 minute timer. COMPLETED UNCERTAIN "
+                + "[verification] verified by observation #7: UNCERTAIN: the screen did not change");
+        ok(withVerdict.equals("Open the Clock app and start a 7 minute timer."), "no verdict words in the bubble: " + withVerdict);
+        ok(!withVerdict.contains("observation"), "no observation number either");
+
         System.out.println("InterruptedTest ok: " + checks + " checks");
     }
 }
