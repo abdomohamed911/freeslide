@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.49 (code 116) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.50 (code 117) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,13 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The notification reader answers from the shade now, and a finish is not uncertain (1.44.50). The run's notifications
+command returned the list seeded at connect, not the shade, so the same answer came back with a timer running and after
+it was deleted; dump() now reads live() like the digest does. "done" and "fail" fell through the outcome classifier to
+UNCERTAIN, so a clean finish reported "done ... UNCERTAIN" and every action line said COMPLETED UNCERTAIN; a finish is
+SUCCESS or FAILED now. A card for a run that has ended no longer offers PAUSE and STOP. Held by
+must-not-break/a-finish-is-not-uncertain.txt (test/OutcomeFinishTest.java) and the-shade-is-read-now.txt.
 
 Live voice sends its setup in the shape the server accepts (1.44.49). The owner's phone answered the first frame with
 "Invalid JSON payload received. Unknown name speechConfig at 'setup': Cannot find field" and the session stopped before

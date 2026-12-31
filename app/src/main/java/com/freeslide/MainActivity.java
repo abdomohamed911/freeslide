@@ -1304,7 +1304,13 @@ public class MainActivity extends Activity {
             SessionService.stop(this);
             render();
         });
-        taskCard.addView(row);
+        // Only a run that is still going offers PAUSE and STOP. A finished card kept its buttons for the rest of
+        // the session, so the owner could press PAUSE on a task that had already ended.
+        if (active) {
+            taskCard.addView(row);
+        } else if (cardRow.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) cardRow.getParent()).removeView(cardRow);
+        }
     }
 
     private void render() {

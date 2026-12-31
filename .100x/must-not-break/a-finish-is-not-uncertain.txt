@@ -1,0 +1,12 @@
+Failure: a run that finished cleanly was reported DONE and UNCERTAIN at the same time. The step log read
+"done 7 minute timer running -> UNCERTAIN: DONE" and every action line carried COMPLETED UNCERTAIN. "done" is the
+model's own ending, not a screen action with a result to read, and it fell through the outcome classifier's last line.
+Expected result: done classifies as SUCCESS and fail as FAILED, a press that moved nothing is still UNCERTAIN, and prose
+with no verdict stays UNCERTAIN rather than being called a success. A card for a run that has ended offers no PAUSE.
+Check: test/OutcomeFinishTest.java
+Failing run, 1.44.49 before the fix:
+Exception in thread "main" java.lang.AssertionError: done is a success, not an unknown
+TESTS FAILED
+Passing run, 1.44.50:
+OutcomeFinishTest ok: 6 checks
+TESTS PASSED

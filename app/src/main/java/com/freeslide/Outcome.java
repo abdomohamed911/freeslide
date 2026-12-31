@@ -21,6 +21,11 @@ public final class Outcome {
             return Kind.FAILED;
         }
         if (r.startsWith("confirm:")) return Kind.CANCELLED;
+        // "done" and "fail" are the model's own ending, not a screen action with a result to read. They used to
+        // fall through to the last line and come back UNCERTAIN, so a clean run reported "done ... UNCERTAIN" and
+        // every action line on the card said COMPLETED UNCERTAIN. A finish is not an unknown.
+        if (r.equals("done")) return Kind.SUCCESS;
+        if (r.equals("fail")) return Kind.FAILED;
         if (r.contains("timed out") || r.contains("no answer") || r.contains("did not answer")) {
             return Kind.TIMED_OUT;
         }

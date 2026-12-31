@@ -180,12 +180,18 @@ public class NotifSvc extends NotificationListenerService {
         return sb.toString().trim();
     }
 
+    /**
+     * Every notification on the shade right now, one per line.
+     *
+     * This is what the run is given when it asks. It used to return the list collected since the listener
+     * connected, so the same answer came back with the timer running and after it was deleted: a reader that
+     * cannot tell those apart looks like it worked.
+     */
     public static String dump() {
-        synchronized (RECENT) {
-            if (RECENT.isEmpty()) return "(no notifications read yet)";
-            StringBuilder sb = new StringBuilder();
-            for (String s : RECENT) sb.append(s).append('\n');
-            return sb.toString();
-        }
+        java.util.List<String> now = live();
+        if (now.isEmpty()) return "(nothing on the shade right now)";
+        StringBuilder sb = new StringBuilder();
+        for (String s : now) sb.append(s).append('\n');
+        return sb.toString().trim();
     }
 }
