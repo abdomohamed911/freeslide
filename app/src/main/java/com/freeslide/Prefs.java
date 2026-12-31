@@ -379,6 +379,15 @@ public final class Prefs {
         return p().getBoolean("paid_enabled", false);
     }
 
+    /** Set when Google answers the grounded call with 404: the path is off until it is cleared. */
+    public static boolean groundedDead() {
+        return p().getBoolean("grounded_dead", false);
+    }
+
+    public static void setGroundedDead(boolean dead) {
+        p().edit().putBoolean("grounded_dead", dead).apply();
+    }
+
     public static void setPaidEnabled(boolean on) {
         p().edit().putBoolean("paid_enabled", on).apply();
     }

@@ -62,7 +62,7 @@ public final class Grounded {
         public String grounding = "";
 
         public boolean ok() {
-            return status == 200 && body != null && !body.trim().isEmpty();
+            return status == 200 && body != null && !body.trim().isEmpty() && !isError(body);
         }
     }
 
@@ -124,6 +124,38 @@ public final class Grounded {
                 + "\"contents\":[{\"role\":\"user\",\"parts\":[{\"text\":" + quote(user.toString()) + "}]}],"
                 + "\"tools\":[{\"google_search\":{}}]"
                 + "}";
+    }
+
+    /**
+     * Whether this body is an error object rather than an answer.
+     *
+     * A provider error is JSON with an "error" object, and it must never reach the chat: not the whole
+     * body, not its message field, not a fragment of it. This is the check that keeps it out.
+     */
+    public static boolean isError(String json) {
+        if (json == null) return false;
+        String head = json.length() > 400 ? json.substring(0, 400) : json;
+        if (head.contains("\"error\"")) return true;
+        return head.contains("\"code\"") && head.contains("\"message\"") && !head.contains("\"candidates\"");
+    }
+
+    /**
+     * The sentence the owner sees when the search did not answer. It never carries the provider's
+     * words: a status is enough to say what happened, and the body is not the owner's business.
+     */
+    public static String plainRefusal(Result r) {
+        int s = r == null ? 0 : r.status;
+        if (s == 404) return "live Google search unavailable";
+        if (s == 403) return "the Google search was refused for this key";
+        if (s == 429) return "the Google search allowance is spent for now";
+        if (s == 0) return "the Google search did not answer in time";
+        if (s >= 500) return "the Google search failed on its side";
+        return "the Google search did not answer";
+    }
+
+    /** A 404 means the path itself is gone, not that this one question failed. */
+    public static boolean gone(Result r) {
+        return r != null && r.status == 404;
     }
 
     /** Whether the answer has to fall back to the old path: a refusal, an error, or no text at all. */
@@ -210,6 +242,7 @@ public final class Grounded {
 
     /** The answer: every text part of the first candidate, joined in order. */
     public static String text(String json) {
+        if (isError(json)) return "";
         List<String> parts = strings(json, "text");
         StringBuilder sb = new StringBuilder();
         for (String p : parts) {
@@ -225,7 +258,7 @@ public final class Grounded {
      * candidates[0].groundingMetadata.groundingChunks[].web. A chunk with no web object is skipped.
      */
     public static String sources(String json) {
-        if (json == null) return "";
+        if (json == null || isError(json)) return "";
         int at = json.indexOf("\"groundingChunks\"");
         if (at < 0) return "";
         String tail = json.substring(at);
@@ -310,6 +343,13 @@ public final class Grounded {
                 String data = sseData(line);
                 if (data == null) continue;
                 if (data.equals("[DONE]")) break;
+                if (isError(data)) {
+                    // An error inside the stream is not an answer: stop, keep the words already drawn out
+                    // of the stored text, and let the caller show its own sentence.
+                    r.why = "the provider sent an error in the stream";
+                    all.setLength(0);
+                    break;
+                }
                 String piece = text(data);
                 if (!piece.isEmpty()) {
                     if (all.length() > 0) all.append('\n');

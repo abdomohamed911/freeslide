@@ -684,7 +684,7 @@ public class MainActivity extends Activity {
         }
         if (unavailable) {
             // Say it in the answer, not only in the log: the owner should know the live search did not run.
-            body = body + "\n\nlive search unavailable";
+            body = body + "\n\n" + (g.dead ? "live Google search unavailable" : "live search unavailable");
         }
         final String bodyF = body;
         final String srcF = source;

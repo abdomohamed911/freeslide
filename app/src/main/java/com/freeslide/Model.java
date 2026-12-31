@@ -366,6 +366,8 @@ public final class Model {
         public boolean entryPoint;
         /** Google's search suggestions, unmodified, when the answer came with them. */
         public String entry = "";
+        /** True when the endpoint answered 404: the path itself is gone. */
+        public boolean dead;
 
         public boolean ok() {
             return !Grounded.shouldFallback(200, text);
@@ -393,6 +395,8 @@ public final class Model {
                                   Progress progress, Grounded.Stop stop) {
         // Off until the search suggestions are drawn with the answer, as Google's terms require.
         if (!Grounded.SUGGESTIONS_RENDERED) return null;
+        // Google answered 404 once: the path is gone, so it is not tried again on every question.
+        if (Prefs.groundedDead()) return null;
         if (!Prefs.hasKey()) return null;
         if (progress != null) {
             long now = System.currentTimeMillis();
@@ -436,12 +440,19 @@ public final class Model {
                 ? Grounded.ask(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), budget, stop)
                 : Grounded.askStream(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), budget, sink, stop);
         Ground g = new Ground();
-        g.text = r.body;
+        // Only a real 200 with an answer body is text. Anything else is a refusal, and the refusal is
+        // this app's own sentence, never the provider's body.
+        g.text = r.ok() ? Grounded.text(r.body) : "";
         g.sources = r.grounding.isEmpty() ? Grounded.sources(r.body) : Grounded.sources(r.grounding);
         g.entryPoint = Grounded.hasEntryPoint(r.body);
         g.entry = Grounded.entry(r.grounding.isEmpty() ? r.body : r.grounding);
-        g.why = r.why;
-        if (r.status == 200 && !g.text.isEmpty()) {
+        g.why = r.ok() ? r.why : Grounded.plainRefusal(r);
+        g.dead = Grounded.gone(r);
+        if (Grounded.gone(r)) {
+            Prefs.setGroundedDead(true);
+            Journal.line("grounded: the search endpoint answered 404, so live Google search is off from now on");
+        }
+        if (r.ok() && !g.text.isEmpty()) {
             long actual = Prices.costMicroUsd(Grounded.MODEL, g.text.length(), 0, Prefs.billingTier(),
                     Prefs.baseUrl(), System.currentTimeMillis());
             ledger.settle(reqId, Credits.creditsForTokens(estimate), Math.max(0L, actual), "grounded");
