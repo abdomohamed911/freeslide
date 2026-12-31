@@ -87,6 +87,21 @@ public final class TaskCard {
         return a.isEmpty() ? s : s + " · " + a;
     }
 
+    /**
+     * The evidence as a person reads it: the sentence, without the machine's tally.
+     *
+     * The done card read "done: Opened the Clock app and deleted the 8:30 AM alarm. SUCCESS 4, UNCERTAIN 11,
+     * FAILED 3", which is honest and reads like a machine talking to itself. The counts stay in the log.
+     */
+    public static String plainEvidence(String evidence) {
+        String e = evidence == null ? "" : evidence.trim();
+        int cut = e.indexOf("SUCCESS ");
+        if (cut < 0) cut = e.indexOf("| SUCCESS");
+        if (cut > 0) e = e.substring(0, cut).trim();
+        while (e.endsWith("|") || e.endsWith(",")) e = e.substring(0, e.length() - 1).trim();
+        return e;
+    }
+
     /** The word shown beside a step, from its verdict. */
     public static String mark(Verdict v) {
         if (v == null) return "";

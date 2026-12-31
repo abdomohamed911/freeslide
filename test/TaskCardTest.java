@@ -56,6 +56,15 @@ public class TaskCardTest {
         ok(TaskCard.mark(TaskCard.Verdict.FAILED).equals("failed"), "the failed mark");
         ok(TaskCard.mark(TaskCard.Verdict.UNCONFIRMED).equals("not confirmed"), "the unconfirmed mark");
 
+
+        // The done card read like a machine: "done: ... SUCCESS 4, UNCERTAIN 11, FAILED 3".
+        ok(com.freeslide.TaskCard.plainEvidence("Opened the Clock app and deleted the 8:30 AM alarm. | SUCCESS 4, UNCERTAIN 11, FAILED 3")
+                .equals("Opened the Clock app and deleted the 8:30 AM alarm."), "the tally is not in the sentence");
+        ok(com.freeslide.TaskCard.plainEvidence("Deleted the alarm SUCCESS 4, UNCERTAIN 11")
+                .equals("Deleted the alarm"), "nor when it follows without a bar");
+        ok(com.freeslide.TaskCard.plainEvidence("Done.").equals("Done."), "a plain sentence is untouched");
+        ok(com.freeslide.TaskCard.plainEvidence("").isEmpty(), "nothing stays nothing");
+
         System.out.println("TaskCardTest ok: " + checks + " checks");
     }
 }

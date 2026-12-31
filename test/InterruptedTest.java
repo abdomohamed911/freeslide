@@ -33,7 +33,8 @@ public class InterruptedTest {
         String line = Interrupted.line(saved("opened com.android.settings", "press Send", "ASK", 4, now - 60_000));
         ok(line.startsWith("Interrupted:"), "the line says interrupted first");
         ok(line.contains("step 4"), "the line says where it stopped");
-        ok(line.contains("opened com.android.settings"), "the line says the last action that was confirmed");
+        ok(line.contains("Settings"), "a package name is said as an app, not as an id: " + line);
+        ok(!line.contains("com.android"), "no package name reaches the bubble");
         ok(line.contains("press Send") && line.contains("unknown"), "an action in flight is named as unknown");
         ok(line.contains("Resume") && line.contains("Stop"), "the line offers the one choice there is");
 

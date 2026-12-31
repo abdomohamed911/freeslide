@@ -1,0 +1,12 @@
+Failure: the Logs card clipped at its card edge, drag-scrolling inside it did nothing, and Copy log put text on a
+clipboard the device could not read, so the journal lines that had found the last three defects could not be
+quoted back. A fixed-height ScrollView was sitting inside the page's own ScrollView.
+Expected result: one scrolling page, the log unbounded in it, every line wrapped and present in the
+accessibility tree, and Copy log taking the whole run.
+Check: test/LogsBoxTest.java
+Failing run, 1.44.33 before the fix:
+Exception in thread "main" java.lang.AssertionError: the log is not boxed at a fixed height inside a scrolling page
+TESTS FAILED
+Passing run, 1.44.34:
+LogsBoxTest ok: 8 checks
+TESTS PASSED

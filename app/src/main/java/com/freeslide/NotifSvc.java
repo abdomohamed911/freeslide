@@ -21,6 +21,9 @@ public class NotifSvc extends NotificationListenerService {
     @Override
     public void onNotificationPosted(StatusBarNotification sbn) {
         if (sbn == null || sbn.getNotification() == null) return;
+        // The app's own progress notices are not what the phone heard: a question about notifications must
+        // not be answered with noise this app made itself.
+        if (getPackageName().equals(sbn.getPackageName())) return;
         try {
             CharSequence title = sbn.getNotification().extras.getCharSequence(Notification.EXTRA_TITLE);
             CharSequence text = sbn.getNotification().extras.getCharSequence(Notification.EXTRA_TEXT);

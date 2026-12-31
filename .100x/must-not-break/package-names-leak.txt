@@ -1,0 +1,12 @@
+Failure: the person read package names. The interrupted bubble said "whether it happened is unknown: open
+com.google.android.deskclock" and the done card said "DONE · com.google.android.apps.nexuslauncher · done: ...".
+A package is an identifier, not a name.
+Expected result: every package is said as the app: its own label from the phone when there is one, and a human
+name built from the package when there is not.
+Check: test/InterruptedTest.java
+Failing run, 1.44.33 before the fix:
+Exception in thread "main" java.lang.AssertionError: a package name is said as an app, not as an id
+TESTS FAILED
+Passing run, 1.44.34:
+InterruptedTest ok: 18 checks
+TESTS PASSED

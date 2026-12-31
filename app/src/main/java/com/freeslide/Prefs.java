@@ -488,7 +488,12 @@ public final class Prefs {
         String slot = prov.equals(PROVIDER_OPENROUTER) ? "or_key"
                 : prov.equals(PROVIDER_CUSTOM) ? "custom_key" : "api_key";
         String after = v == null ? "" : v.trim();
-        applyPolicyChange(KeyChange.plan(apiKey(), after, billingTier() != Prices.Tier.UNKNOWN, Live.active));
+        // What the owner already answered about his project is kept when he saves a key. He answered that
+        // question once; a key save is not an answer to it, and sending him back to it reads as the app
+        // forgetting what he said.
+        Prices.Tier declared = billingTier();
+        applyPolicyChange(KeyChange.plan(apiKey(), after, declared != Prices.Tier.UNKNOWN, Live.active));
+        if (declared != Prices.Tier.UNKNOWN) setBillingTier(declared);
         p().edit().putString(slot, encrypt(after)).apply();
     }
 

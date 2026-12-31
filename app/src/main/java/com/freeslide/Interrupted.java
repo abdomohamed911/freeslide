@@ -67,7 +67,7 @@ public final class Interrupted {
         a = a.replaceFirst("task=[0-9a-fA-F-]{8,}\\s*", "");
         a = a.replaceAll("\\s+", " ").trim();
         if (a.endsWith("\u2026") || a.endsWith("...")) a = a.substring(0, a.length() - 1).trim();
-        return oneLine(a);
+        return oneLine(AppNames.sentence(a));
     }
 
     private static String oneLine(String s) {

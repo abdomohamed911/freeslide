@@ -19,10 +19,11 @@ public class LogsBoxTest {
     public static void main(String[] a) throws Exception {
         String layout = Files.readString(Path.of("app/src/main/res/layout/activity_logs.xml"),
                 StandardCharsets.UTF_8);
-        ok(layout.contains("id/logScroll"), "the log has its own scroll box");
-        ok(layout.contains("<ScrollView"), "that box is a ScrollView");
-        ok(layout.contains("android:textIsSelectable=\"true\""), "the text can be selected by hand");
+        ok(layout.contains("<ScrollView"), "the page scrolls");
+        ok(!layout.contains("340dp"), "the log is not boxed at a fixed height inside a scrolling page");
+        ok(layout.indexOf("id/log") > 0, "the log is on the page");
         ok(!layout.contains("android:maxLines=\"1\""), "nothing limits it to one line");
+        ok(layout.contains("android:layout_weight=\"1\""), "the scroll takes the room it needs");
 
         String src = Files.readString(Path.of("app/src/main/java/com/freeslide/LogsActivity.java"),
                 StandardCharsets.UTF_8);

@@ -1106,8 +1106,8 @@ public class MainActivity extends Activity {
         } catch (Throwable ignored) {
         }
         TextView stateLine = new TextView(this);
-        stateLine.setText(TaskCard.stateLine(s == null ? "" : s.name(), app)
-                + (TaskCard.showDone(t) ? " · done: " + t.evidence() : ""));
+        stateLine.setText(TaskCard.stateLine(s == null ? "" : s.name(), Apps.label(this, app))
+                + (TaskCard.showDone(t) ? " · done: " + TaskCard.plainEvidence(t.evidence()) : ""));
         stateLine.setTextSize(12f);
         stateLine.setTextColor(getColor(R.color.text_dim));
         stateLine.setPadding(0, dp(4), 0, dp(6));

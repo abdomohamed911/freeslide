@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.33 (code 100) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.34 (code 101) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -154,6 +154,19 @@ Fixed since: a voice the call heard and did not answer left no trace, so a perso
 not for me" from "stuck". The turn now writes which kind of silence it was: "heard: ... - not for me" for room
 speech, "heard: ... - no answer came back" when the words looked meant for it and nothing came back.
 
+Fixed since: the Logs card clipped at its edge and would not scroll, because a fixed-height ScrollView sat
+inside the page's own ScrollView. The log is one unbounded TextView on the page now, so the page scrolls and
+every line is in the accessibility tree.
+Fixed since: package names reached the person ("open com.google.android.deskclock", "DONE ·
+com.google.android.apps.nexuslauncher"). AppNames turns a package into a name, Apps asks the phone for the app's
+own label, and the bubble and the task card use them.
+Fixed since: the notifications answer reported the app's own progress notices. NotifSvc drops anything posted by
+this package.
+Fixed since: the done card read "done: ... SUCCESS 4, UNCERTAIN 11, FAILED 3". The sentence is what the
+person reads now; the counts stay in the log.
+Fixed since: saving a key reset the billing tier to Unknown and sent the owner back to a question he had already
+answered. The declaration is kept across a key save.
+
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a
@@ -237,5 +250,7 @@ guarded by test/MoneyWordsTest.java) and call-wrong-language.txt (the live call 
 nobody chose, guarded by test/LanguageTest.java), chip-over-call.txt and ledger-dump-visible.txt (both about what a
 new person meets, guarded by test/PolishTest.java) and allow-once-stalls.txt (Allow once cleared the ask and nothing ran,
 guarded by test/AskSurfaceTest.java) and call-cut-at-first-sound.txt (the reply died at the first sound in
-the room, guarded by test/BargeInTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+the room, guarded by test/BargeInTest.java), logs-clipped.txt (the log could not be read on a device, guarded by
+test/LogsBoxTest.java) and package-names-leak.txt (package ids reached the person, guarded by
+test/InterruptedTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.
