@@ -1,0 +1,13 @@
+Failure: 1.44.43 crashed on every relaunch after a mid-run kill. The device log, three times with the same stack:
+FATAL EXCEPTION: main, java.lang.RuntimeException: Unable to resume activity {com.freeslide/com.freeslide.MainActivity}:
+java.lang.IllegalStateException: The specified child already has a parent. You must call removeView() on the child's
+parent first. at MainActivity.renderTaskCard(MainActivity.java:1264), render(1324), onResume(436).
+Expected result: the stop button is kept so a tap cannot be lost, and a kept view is never added twice: the row that
+holds the buttons is kept with them and taken out of its old parent before it is added again. The app opens on resume.
+Check: test/CardRowTest.java
+Failing run, 1.44.43:
+Exception in thread "main" java.lang.AssertionError: the kept row is taken out of its old parent before it is added again
+TESTS FAILED
+Passing run, 1.44.44:
+CardRowTest ok: 5 checks
+TESTS PASSED

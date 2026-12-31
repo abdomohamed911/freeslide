@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.43 (code 110) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.44 (code 111) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,19 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The kept stop button is never added twice (1.44.44). 1.44.43 kept the card's two buttons so a tap could not be lost,
+and then added a kept button to a fresh row while it still belonged to the old one: "The specified child already has a
+parent", fatal on every resume, so the app would not open at all after a kill. The row is kept with its buttons and taken
+out of its old parent before it is added again. Held by must-not-break/a-kept-view-cannot-be-added-twice.txt
+(test/CardRowTest.java).
+
+A note that cannot be read never stops the app opening (1.44.44). 1.44.43 died on every relaunch after a mid-run
+kill: Android showed "Freeslide keeps stopping" and the app would not open, so the interrupted card, RESUME and STOP
+were all unreachable. The recovery work now runs inside a guard, and if it throws the note is set aside, the journal
+carries the class and the whole trace, and the app comes up idle. The task card is drawn inside the same kind of guard.
+This makes the app open whatever the note says; it does not yet name the fault, which is why the journal line is the
+thing to read on the next kill. Held by must-not-break/a-note-cannot-stop-the-app-opening.txt (test/RecoveryGuardTest.java).
 
 NEXT on the key step warns (1.44.43). It walked past the only thing that makes the app work with nothing said, so a
 first run could end with no key and no warning. It now says, in a toast on that page, that Freeslide cannot answer or

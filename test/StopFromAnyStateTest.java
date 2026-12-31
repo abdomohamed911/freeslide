@@ -24,10 +24,8 @@ public class StopFromAnyStateTest {
         String main = read("app/src/main/java/com/freeslide/MainActivity.java");
         String service = read("app/src/main/java/com/freeslide/SessionService.java");
 
-        ok(main.contains("if (cardPause == null) cardPause = new Button(this)"),
-                "the card's pause button is made once, not on every render");
-        ok(main.contains("if (cardStop == null) cardStop = new Button(this)"),
-                "the card's stop button is made once, not on every render");
+        ok(main.contains("cardPause = new Button(this);") && main.contains("if (cardRow == null) {"),
+                "the card's buttons are made once, with the row that holds them, not on every render");
         ok(!main.contains("Button stopBtn = new Button(this);"),
                 "and no render path makes a fresh stop button");
         ok(main.contains("Journal.setState(Journal.State.STOPPED, \"stopped by the owner\")"),

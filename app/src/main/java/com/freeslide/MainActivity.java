@@ -57,6 +57,8 @@ public class MainActivity extends Activity {
     /** The task card's two buttons, made once so a re-render cannot eat a tap on them. */
     private Button cardPause;
     private Button cardStop;
+    /** The row that holds them. Kept with the buttons: a kept button cannot be added to a new row. */
+    private LinearLayout cardRow;
     /** What the drawer showed when it was last built, so a journal line does not rebuild it under a finger. */
     private String drawerSignature = "";
     private boolean thinking = false;
@@ -1089,6 +1091,25 @@ public class MainActivity extends Activity {
             Journal.line("recovery: the card said running but no run was behind it, so it is not a live run");
             Journal.setState(Journal.State.IDLE, "ready");
         }
+        try {
+            recoverFromNote();
+        } catch (Throwable t) {
+            // A note that cannot be read must never stop the app from opening: on 1.44.43 the app died on every
+            // relaunch after a mid-run kill, before the card could be drawn. The note is set aside, the journal
+            // carries the trace, and the app comes up idle.
+            Journal.line("recovery: it failed with " + Crash.firstLine(t) + ", so the note is set aside and the app opens");
+            Journal.line(Crash.stack(t));
+            try {
+                CheckpointStore.clear();
+            } catch (Throwable ignored) {
+            }
+            interrupted = null;
+            Journal.setState(Journal.State.IDLE, "ready");
+            render();
+        }
+    }
+
+    private void recoverFromNote() {
         Checkpoint.Saved saved = CheckpointStore.read();
         // Every way of finding nothing is said out loud in the journal. A recovery that silently does
         // nothing is indistinguishable from a recovery that was never wired, and that is what the device
@@ -1144,6 +1165,16 @@ public class MainActivity extends Activity {
 
     private void renderTaskCard() {
         if (taskCard == null) return;
+        try {
+            drawTaskCard();
+        } catch (Throwable t) {
+            taskCard.setVisibility(View.GONE);
+            Journal.line("task card: it could not be drawn: " + Crash.firstLine(t));
+            Journal.line(Crash.stack(t));
+        }
+    }
+
+    private void drawTaskCard() {
         Journal.State s = Journal.state;
         boolean active = s == Journal.State.RUNNING || s == Journal.State.WAITING
                 || s == Journal.State.PAUSED || s == Journal.State.INTERRUPTED;
@@ -1214,14 +1245,26 @@ public class MainActivity extends Activity {
             taskCard.addView(line);
         }
 
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setPadding(0, dp(8), 0, 0);
         // The card is rebuilt on every journal line, and during a run that is every step: the buttons used to
         // be new objects each time, so a tap landed DOWN on a button that was gone before UP and STOP did
-        // nothing at all. These two are made once and only relabelled.
-        if (cardPause == null) cardPause = new Button(this);
-        if (cardStop == null) cardStop = new Button(this);
+        // nothing at all. The row and its two buttons are made once and only relabelled.
+        //
+        // Made once has one trap, and it crashed the app on every resume: a kept view still has its old parent,
+        // so adding it again throws "The specified child already has a parent". The row is taken out of whatever
+        // holds it before it is added here, and it is the row that is kept, never a button on its own.
+        if (cardRow == null) {
+            cardRow = new LinearLayout(this);
+            cardRow.setOrientation(LinearLayout.HORIZONTAL);
+            cardRow.setPadding(0, dp(8), 0, 0);
+            cardPause = new Button(this);
+            cardStop = new Button(this);
+            cardRow.addView(cardPause);
+            cardRow.addView(cardStop);
+        }
+        if (cardRow.getParent() instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) cardRow.getParent()).removeView(cardRow);
+        }
+        LinearLayout row = cardRow;
         Button pauseBtn = cardPause;
         boolean canResume = s == Journal.State.PAUSED || s == Journal.State.INTERRUPTED;
         pauseBtn.setText(canResume ? "Resume" : "Pause");
@@ -1261,8 +1304,6 @@ public class MainActivity extends Activity {
             SessionService.stop(this);
             render();
         });
-        row.addView(pauseBtn);
-        row.addView(stopBtn);
         taskCard.addView(row);
     }
 

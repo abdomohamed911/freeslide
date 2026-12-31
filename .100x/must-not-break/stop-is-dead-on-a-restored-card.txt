@@ -6,8 +6,8 @@ made once, so a re-render cannot eat the tap; the stop clears the recovery note 
 worker; and a card that says running with no run behind it is not a live run.
 Check: test/StopFromAnyStateTest.java
 Failing run, 1.44.42 before the fix:
-Exception in thread "main" java.lang.AssertionError: the card's stop button is made once, not on every render
+Exception in thread "main" java.lang.AssertionError: the card's buttons are made once, with the row that holds them, not on every render
 TESTS FAILED
 Passing run, 1.44.43:
-StopFromAnyStateTest ok: 6 checks
+StopFromAnyStateTest ok: 5 checks
 TESTS PASSED

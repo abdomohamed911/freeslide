@@ -1,0 +1,13 @@
+Failure: on 1.44.43 the app died on every relaunch after a mid-run kill. The tester sent a timer task at 19:15:48,
+force-stopped the app at 19:16:20, reopened it, and Android showed "Freeslide keeps stopping" with App info and Close
+app; after Close app it would not open at all, three attempts, straight back to the home screen. The interrupted card,
+RESUME and STOP were unreachable because the process died before any of them could be drawn.
+Expected result: reading the recovery note can never stop the app from opening. If it throws, the note is set aside, the
+journal carries the class and the whole trace, and the app comes up idle. The task card is drawn inside the same guard.
+Check: test/RecoveryGuardTest.java
+Failing run, 1.44.43 before the fix:
+Exception in thread "main" java.lang.AssertionError: the recovery work runs inside a guard
+TESTS FAILED
+Passing run, 1.44.44:
+RecoveryGuardTest ok: 5 checks
+TESTS PASSED
