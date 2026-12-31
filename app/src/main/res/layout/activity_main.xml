@@ -149,6 +149,18 @@
                 android:contentDescription="Live voice" />
 
             <ImageButton
+                android:id="@+id/clearGoal"
+                style="@style/Btn"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginLeft="6dp"
+                android:minWidth="0dp"
+                android:padding="10dp"
+                android:src="@drawable/ic_clear"
+                android:contentDescription="Clear what is typed"
+                android:visibility="gone" />
+
+            <ImageButton
                 android:id="@+id/send"
                 style="@style/BtnPrimary"
                 android:layout_width="48dp"

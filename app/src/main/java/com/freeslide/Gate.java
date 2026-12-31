@@ -70,6 +70,12 @@ public final class Gate {
         if (front != null && front.kind == Windows.Kind.OWN) {
             return "hard:" + what + " did not leave Freeslide's own screen, so nothing else is pressed until it does";
         }
+        // Unknown is not the same as wrong: an app that was just opened may not have a window yet, and
+        // the action that opened it did work. This is a wait, not a hard block, and the next check
+        // re-reads the screen.
+        if (front == null) {
+            return "soft:after " + what + ", no other app was in front yet, so the next step waits and looks again";
+        }
         return "hard:after " + what + ", no other app is in front, so nothing else is pressed until one is";
     }
 

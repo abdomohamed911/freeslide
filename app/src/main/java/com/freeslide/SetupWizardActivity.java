@@ -155,8 +155,13 @@ public final class SetupWizardActivity extends Activity {
                 title.setText("Give it a model key");
                 why.setText("The app talks to Gemini with your own key. It is stored encrypted on this phone and never "
                         + "sent anywhere else.");
-                action.setText("Test the key");
-                result.setText(Prefs.hasKey() ? "A key is saved. Testing costs one call." : "No key saved yet.");
+                boolean unknown = Prefs.billingTier() == Prices.Tier.UNKNOWN;
+                action.setText(Prefs.hasKey() && unknown ? "Say my key is Free" : "Test the key");
+                result.setText(Prefs.hasKey()
+                        ? (unknown
+                            ? "A key is saved. One thing left: say whether it belongs to a Free or a Paid project, or nothing can be sent."
+                            : "A key is saved. Testing costs one call.")
+                        : "No key saved yet.");
                 break;
             default:
                 title.setText("Notifications, if you want them");
@@ -186,6 +191,12 @@ public final class SetupWizardActivity extends Activity {
                 Setup.askBattery(this);
                 break;
             case PAGE_KEY:
+                if (Prefs.hasKey() && Prefs.billingTier() == Prices.Tier.UNKNOWN) {
+                    Prefs.setBillingTier(Prices.Tier.FREE);
+                    Journal.line("billing: the owner said the key is on a Free project, from the setup wizard");
+                    pass("Saved: this key is on a Free project. Now test it.");
+                    return;
+                }
                 if (!Prefs.hasKey()) {
                     result.setText("No key yet. Open Settings and paste one, then come back and test it.");
                     startActivity(new Intent(this, SetupActivity.class));

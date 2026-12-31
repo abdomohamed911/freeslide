@@ -37,6 +37,7 @@ public class MainActivity extends Activity {
 
     private EditText goal;
     private Button stop, setupBtn;
+    private android.widget.ImageButton clearGoal;
     private android.widget.ImageButton send, mic, live;
     private TextView chip, setupWarn, chatTitle;
     private LinearLayout setupCard, chatList, drawerChats, taskCard;
@@ -112,6 +113,14 @@ public class MainActivity extends Activity {
             drawer.setTranslationX(-w - 40);
         });
         findViewById(R.id.menu).setOnClickListener(v -> openDrawer(true));
+        clearGoal = findViewById(R.id.clearGoal);
+        if (clearGoal != null) {
+            clearGoal.setOnClickListener(v -> {
+                goal.setText("");
+                Journal.line("input: cleared by hand");
+                updateInputs();
+            });
+        }
         scrim.setOnClickListener(v -> openDrawer(false));
         // The drag-up: it arms only when the chat is at the bottom, draws a ring as it is pulled, and
         // starts a new chat past the threshold. While a task runs it does nothing, and the top bar and
@@ -230,6 +239,7 @@ public class MainActivity extends Activity {
         // The pill follows the real state: nothing typed offers the microphone and the live call, text
         // offers send, and a running task always keeps Stop reachable beside them.
         goal.addTextChangedListener(new android.text.TextWatcher() {
+            // (the clear control follows the field: visible only when there is something to clear)
             public void beforeTextChanged(CharSequence s, int a, int b, int c) {
             }
 
@@ -237,6 +247,9 @@ public class MainActivity extends Activity {
             }
 
             public void afterTextChanged(android.text.Editable e) {
+                if (clearGoal != null) {
+                    clearGoal.setVisibility(e != null && e.length() > 0 ? View.VISIBLE : View.GONE);
+                }
                 updateInputs();
             }
         });
@@ -258,6 +271,14 @@ public class MainActivity extends Activity {
         mic.setOnClickListener(v -> talk());
         View.OnClickListener openSetup = v -> startActivity(new Intent(this, SetupActivity.class));
         setupBtn.setOnClickListener(v -> {
+            // Unknown tier with a key saved: the one thing in the way is a single choice, so the button
+            // makes it instead of sending him into Settings to find it.
+            if (Prefs.hasKey() && Prefs.billingTier() == Prices.Tier.UNKNOWN) {
+                Prefs.setBillingTier(Prices.Tier.FREE);
+                Journal.line("billing: the owner said the key is on a Free project, from the chat");
+                render();
+                return;
+            }
             int sc = Setup.state(this);
             if (sc != Setup.LIVE || !Prefs.hasKey()) {
                 // One page at a time, each with the one thing to do and a test that says pass or fail.
@@ -480,7 +501,13 @@ public class MainActivity extends Activity {
                     // His exact words are the goal. The sorted goal is only a hint for the model.
                     begin(chatId, t);
                 } else {
-                    Chats.add(chatId, "agent", a.reply.isEmpty() ? "Yes?" : a.reply);
+                    String said = a.reply.isEmpty() ? "Yes?" : a.reply;
+                    // What it cost, and on what basis, under a direct answer as well as a searched one.
+                    if (Model.lastSettle != null && !Model.lastSettle.isEmpty()) {
+                        said = said + "\n\n" + (Model.lastModel.isEmpty() ? "" : Model.lastModel + "  \u00b7  ")
+                                + Model.lastSettle;
+                    }
+                    Chats.add(chatId, "agent", said);
                     scrollToNewest();
                     Journal.setState(Journal.State.IDLE, "ready");
                     render();
@@ -883,6 +910,8 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     mic.setEnabled(true);
                     mic.setContentDescription("Speak");
+                    mic.setImageResource(R.drawable.ic_mic);
+                    goal.setHint("Say what you want done on this phone");
                     if (said == null || said.trim().isEmpty()) {
                         Toast.makeText(this, "I could not hear that. Try again, or type it.", Toast.LENGTH_LONG).show();
                         return;
@@ -899,6 +928,9 @@ public class MainActivity extends Activity {
             return;
         }
         mic.setContentDescription("Stop recording");
+        // The recording state is visible, not only in the accessibility label: the icon becomes a stop.
+        mic.setImageResource(R.drawable.ic_stop);
+        goal.setHint("Recording… tap the red square to stop");
         Toast.makeText(this, "Recording. Tap Stop when you are done.", Toast.LENGTH_SHORT).show();
     }
 
@@ -1062,7 +1094,10 @@ public class MainActivity extends Activity {
             if (!last.isEmpty()) sb.append("\n").append(ar ? "\u0622\u062e\u0631 \u062e\u0637\u0623: " : "Last error: ").append(last);
             setupWarn.setText(sb.toString().trim());
             setupWarn.setTextDirection(ar ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LOCALE);
-            setupBtn.setText(sc == Setup.REFUSED ? "App info" : (sc == Setup.OFF ? "Turn on" : (sc == Setup.STARTING ? "Retry" : "Setup")));
+            setupBtn.setText(sc == Setup.REFUSED ? "App info"
+                    : (sc == Setup.OFF ? "Turn on"
+                    : (sc == Setup.STARTING ? "Retry"
+                    : (Prefs.hasKey() && Prefs.billingTier() == Prices.Tier.UNKNOWN ? "Say Free" : "Setup"))));
         }
     }
 

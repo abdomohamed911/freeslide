@@ -154,6 +154,7 @@ public final class Model {
             int charged = Credits.creditsForTokens(a.tokens);
             ledger.settle(reqId, charged, Math.max(0L, actual), "provider");
             lastSettle = describeSettle(charged, a.tokens, true);
+            lastModel = model;
             Journal.line("credits: settled " + lastSettle);
         } else if (a.zeroUsage || !a.sent) {
             ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
@@ -631,6 +632,7 @@ public final class Model {
                     int charged = Credits.creditsForTokens(a.tokens);
                     ledger.settle(reqId, charged, Math.max(0L, actual), "provider");
                     lastSettle = describeSettle(charged, a.tokens, true);
+                    lastModel = model;
                     Journal.line("credits: settled " + lastSettle);
                 } else if (a.zeroUsage || !a.sent) {
                     ledger.refund(reqId, a.reason == null ? "the call never ran" : a.reason);
@@ -710,6 +712,8 @@ public final class Model {
      * estimate when the provider reported none. Empty until something has been settled.
      */
     public static volatile String lastSettle = "";
+    /** Which model last answered, for the line under the reply. */
+    public static volatile String lastModel = "";
 
     /** The end of the answer being written, in milliseconds, or 0 for a task run, which keeps its own rules. */
     public static volatile long deadline = 0;

@@ -202,9 +202,8 @@ public class Screen extends AccessibilityService {
         return Windows.where(list, ownPackage());
     }
 
-    public String foreground() {
-        String own = ownPackage();
-        java.util.List<Windows.Win> list = new java.util.ArrayList<>();
+    /** Every window the phone shows, with the package behind it when one answers. */
+    private void collectWindows(java.util.List<Windows.Win> list) {
         try {
             for (AccessibilityWindowInfo w : getWindows()) {
                 if (w == null) continue;
@@ -220,12 +219,35 @@ public class Screen extends AccessibilityService {
         } catch (Throwable t) {
             Journal.line("foreground: the window list failed with " + Crash.firstLine(t));
         }
+    }
+
+    public String foreground() {
+        String own = ownPackage();
+        java.util.List<Windows.Win> list = new java.util.ArrayList<>();
+        collectWindows(list);
         String picked = Windows.pick(list, own, lastPkg);
         if (picked.isEmpty()) {
-            Journal.line("foreground: no application window answered, so the app in front is unknown");
+            // An app that has just been opened may have no window yet. One short retry covers the gap,
+            // and the line is written once a minute at most instead of on every call.
+            try {
+                Thread.sleep(120);
+            } catch (InterruptedException ignored) {
+                Thread.currentThread().interrupt();
+            }
+            list.clear();
+            collectWindows(list);
+            picked = Windows.pick(list, own, lastPkg);
+            long now = System.currentTimeMillis();
+            if (picked.isEmpty() && now - lastUnknownLog > 60000) {
+                lastUnknownLog = now;
+                Journal.line("foreground: no application window answered yet, so the app in front is unknown");
+            }
         }
         return picked;
     }
+
+    /** When the unknown-front line was last written, so it is not written on every call. */
+    private long lastUnknownLog = 0;
 
     /** True for the parts of the phone that are not an app: the launcher, the shade, the keyboard. */
     public boolean isSystemSurface(String pkg) {
