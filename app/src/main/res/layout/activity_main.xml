@@ -20,16 +20,16 @@
             android:paddingLeft="10dp"
             android:paddingRight="14dp">
 
-            <Button
+            <ImageButton
                 android:id="@+id/menu"
                 style="@style/Btn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:minWidth="0dp"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp"
-                android:text="☰"
-                android:textSize="17sp" />
+                android:padding="12dp"
+                android:src="@drawable/ic_menu"
+                android:contentDescription="Menu"
+                android:background="?android:attr/selectableItemBackgroundBorderless" />
 
             <TextView
                 android:id="@+id/chatTitle"
@@ -126,35 +126,37 @@
                 android:inputType="textMultiLine|textCapSentences"
                 android:importantForAutofill="no" />
 
-            <Button
+            <ImageButton
                 android:id="@+id/mic"
                 style="@style/Btn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_marginLeft="6dp"
                 android:minWidth="0dp"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp"
-                android:text="Speak" />
+                android:padding="12dp"
+                android:src="@drawable/ic_mic"
+                android:contentDescription="Speak" />
 
-            <Button
+            <ImageButton
                 android:id="@+id/live"
                 style="@style/Btn"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_marginLeft="6dp"
                 android:minWidth="0dp"
-                android:paddingLeft="12dp"
-                android:paddingRight="12dp"
-                android:text="Live" />
+                android:padding="12dp"
+                android:src="@drawable/ic_live"
+                android:contentDescription="Live voice" />
 
-            <Button
+            <ImageButton
                 android:id="@+id/send"
                 style="@style/BtnPrimary"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
                 android:layout_marginLeft="6dp"
-                android:text="Send" />
+                android:padding="12dp"
+                android:src="@drawable/ic_send"
+                android:contentDescription="Send" />
         </LinearLayout>
 
         <Button

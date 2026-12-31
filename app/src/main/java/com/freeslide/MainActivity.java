@@ -36,7 +36,8 @@ public class MainActivity extends Activity {
     private static final int REQ_NOTIFY = 8;
 
     private EditText goal;
-    private Button send, stop, mic, setupBtn, live;
+    private Button stop, setupBtn;
+    private android.widget.ImageButton send, mic, live;
     private TextView chip, setupWarn, chatTitle;
     private LinearLayout setupCard, chatList, drawerChats, taskCard;
     private TextView jumpLatest;
@@ -819,7 +820,7 @@ public class MainActivity extends Activity {
     private void toggleLive() {
         if (Live.active) {
             Live.stop();
-            live.setText("Live");
+            live.setContentDescription("Live voice");
             return;
         }
         if (Build.VERSION.SDK_INT >= 23
@@ -841,11 +842,11 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Screen control is off, so voice could not act. Turn it on in Settings.",
                     Toast.LENGTH_LONG).show();
         }
-        live.setText("Connecting");
+        live.setContentDescription("Connecting to live voice");
         new Thread(() -> {
             final boolean ok = Live.start(this);
             runOnUiThread(() -> {
-                live.setText(ok ? "Live on" : "Live");
+                live.setContentDescription(ok ? "Live voice on" : "Live voice");
                 Toast.makeText(this, ok
                         ? "Voice is on. Talk to me, and say stop when you are done."
                         : "The voice session did not start. The Logs tab says why.",
@@ -866,18 +867,18 @@ public class MainActivity extends Activity {
         }
         if (Voice.recording()) {
             final byte[] wav = Voice.stop();
-            mic.setText("Speak");
+            mic.setContentDescription("Speak");
             if (wav == null) {
                 Toast.makeText(this, "That was too short. Try again and speak for a second.", Toast.LENGTH_SHORT).show();
                 return;
             }
             mic.setEnabled(false);
-            mic.setText("…");
+            mic.setContentDescription("Transcribing what you said");
             new Thread(() -> {
                 final String said = Model.transcribe(wav);
                 runOnUiThread(() -> {
                     mic.setEnabled(true);
-                    mic.setText("Speak");
+                    mic.setContentDescription("Speak");
                     if (said == null || said.trim().isEmpty()) {
                         Toast.makeText(this, "I could not hear that. Try again, or type it.", Toast.LENGTH_LONG).show();
                         return;
@@ -893,7 +894,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "The microphone did not open. Check the permission in Settings.", Toast.LENGTH_LONG).show();
             return;
         }
-        mic.setText("Stop");
+        mic.setContentDescription("Stop recording");
         Toast.makeText(this, "Recording. Tap Stop when you are done.", Toast.LENGTH_SHORT).show();
     }
 
