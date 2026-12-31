@@ -806,6 +806,20 @@ public final class Runner implements Runnable {
                     String sig = sc.signature();
                     if (sig != null && sig.equals(lastSig)) {
                         sameSig++;
+                        if (sameSig == 2) {
+                            // A press that reported success and left the screen exactly as it was is the shape of
+                            // the Clock keypad stall: the run typed digits, nothing in the element list moved, and
+                            // it was killed on this guard with no line saying what it had pressed. The front app
+                            // and the count go down so the next round can tell "the press did nothing" from "the
+                            // screen has nothing to change".
+                            String front = "";
+                            try {
+                                front = AppNames.human(sc.foreground());
+                            } catch (Throwable ignored) {
+                            }
+                            Journal.line("progress: the screen did not change at all after the last step (front: "
+                                    + (front.isEmpty() ? "unknown" : front) + "), " + sameSig + " in a row");
+                        }
                     } else {
                         sameSig = 0;
                         lastSig = sig;

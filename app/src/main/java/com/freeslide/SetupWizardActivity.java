@@ -200,7 +200,10 @@ public final class SetupWizardActivity extends Activity {
     private void act() {
         switch (page) {
             case PAGE_ACCESSIBILITY:
-                Setup.openScreen(this);
+                // The specific switch, not the list: the tester landed on a page that was not the accessibility
+                // list at all, and the list also makes him find Freeslide among every service on the phone.
+                Journal.line("wizard: opening the screen control switch, not the list");
+                Setup.openScreenDetail(this);
                 break;
             case PAGE_MICROPHONE:
                 if (Build.VERSION.SDK_INT >= 23 && !mic()) {

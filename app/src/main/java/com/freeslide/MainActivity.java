@@ -1287,7 +1287,7 @@ public class MainActivity extends Activity {
                 // the run it stopped, and a person reading it must not see the guard's words instead.
                 String chat = note == null || note.chatId == null || note.chatId.isEmpty()
                         ? Chats.openId() : note.chatId;
-                Journal.said(chat, "Stopped: you stopped it, so nothing else ran. It is left where it was.");
+                Journal.said(chat, "You stopped it, so nothing else ran. It is left where it was.");
                 Journal.line("recovery: the owner left the interrupted run where it stopped");
                 Journal.setState(Journal.State.STOPPED, "left where it stopped");
                 render();

@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.44 (code 111) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.45 (code 112) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,14 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The wizard opens the screen control switch itself (1.44.45). OPEN THE SWITCH on the "Let it see the screen" step
+landed on a page that was not the accessibility list, so screen control had to be granted by hand. It now opens the
+detail page for Freeslide's own screen control, which is the switch the button names, and journals that it did. The stop
+bubble says "You stopped it, so nothing else ran." with a capital, like every other bubble. And a step that reports
+success while the screen does not change at all now writes one journal line with the front app and the count, because
+the Clock keypad stall (typing a duration rather than pressing a preset) died on that guard with nothing in the journal
+saying what had been pressed.
 
 The kept stop button is never added twice (1.44.44). 1.44.43 kept the card's two buttons so a tap could not be lost,
 and then added a kept button to a fresh row while it still belonged to the old one: "The specified child already has a
