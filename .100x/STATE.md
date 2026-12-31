@@ -36,6 +36,12 @@ line and the journal now say which basis was used.
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
 
+NEXT on the key step warns (1.44.43). It walked past the only thing that makes the app work with nothing said, so a
+first run could end with no key and no warning. It now says, in a toast on that page, that Freeslide cannot answer or
+act until a model key is in Settings under MODEL AND BILLING, and still moves on: a warning, not a block, because
+someone may want to look around first. A clean install still opens on the chat with the setup banner; the owner chose
+that over putting the wizard in front of the chat.
+
 A run killed in its first seconds is recoverable (1.44.43). The note went down when the service started, which was
 after the permission check: a kill at nine seconds left only the owner's message, no card and no note, while a kill at
 twenty-two seconds came back as a live run. The note is now written the moment he sends, before anything else runs, so

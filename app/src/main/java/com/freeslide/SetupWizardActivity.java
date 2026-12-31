@@ -13,6 +13,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 /**
  * The five things the phone has to allow, one page at a time, each with one sentence of why and a
@@ -92,6 +93,14 @@ public final class SetupWizardActivity extends Activity {
 
         next = button("Next", R.color.surface_2);
         next.setOnClickListener(v -> {
+            // Walking past the key with no key leaves a first run with an app that cannot do anything, and
+            // nothing said. It warns and still moves on: someone may want to look around first, so it is a
+            // warning, not a block.
+            if (page == PAGE_KEY && !Prefs.hasKey()) {
+                Journal.line("wizard: the key step was passed with no key, so he was warned");
+                Toast.makeText(this, "No key yet. Until you add one, Freeslide cannot answer or act: it needs a "
+                        + "model key in Settings, under MODEL AND BILLING.", Toast.LENGTH_LONG).show();
+            }
             if (page < PAGE_LAST) {
                 page++;
                 show(page);
