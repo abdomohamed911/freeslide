@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.24 (code 91) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.25 (code 92) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -90,6 +90,13 @@ Fixed since: a question could outlive its run. Overlay.hide, which every stopped
 question, takes its layer down and releases a blocked wait; a no is cleared at the start of every run and
 only turns the run into a stop when the run did not finish its job. A stuck ask would have blocked every
 later task and looked like the app being slow.
+
+Fixed since: the notification access row was set once in onCreate and never read again, so a real grant
+still showed "Notifications: off". It is read in onResume now, which is the moment the screen comes back from
+Android's own list.
+Instrumented since: recovery after a force-stop showed nothing and could not be told from recovery never being
+wired. Every way of finding nothing now writes a journal line (no note on the disk, a run going now, a note
+with no goal, a note from an earlier day), so the next round's journal names the reason instead of guessing.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

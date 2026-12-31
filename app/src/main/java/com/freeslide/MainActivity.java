@@ -1023,9 +1023,27 @@ public class MainActivity extends Activity {
      */
     private void recover() {
         if (recovered) return;
-        Checkpoint.Saved saved = CheckpointStore.read();
-        if (!Interrupted.worth(saved, Runner.running, System.currentTimeMillis())) return;
         recovered = true;
+        Checkpoint.Saved saved = CheckpointStore.read();
+        // Every way of finding nothing is said out loud in the journal. A recovery that silently does
+        // nothing is indistinguishable from a recovery that was never wired, and that is what the device
+        // round had to guess at.
+        if (saved == null) {
+            Journal.line("recovery: there is no note on the disk, so nothing was interrupted");
+            return;
+        }
+        if (Runner.running) {
+            Journal.line("recovery: a run is going now, so the note is left alone");
+            return;
+        }
+        if (saved.goal.trim().isEmpty()) {
+            Journal.line("recovery: the note on the disk has no goal in it, so it is not shown");
+            return;
+        }
+        if (saved.stale(System.currentTimeMillis())) {
+            Journal.line("recovery: the note is from an earlier day, so it is not picked up");
+            return;
+        }
         interrupted = saved;
         String chat = saved.chatId == null || saved.chatId.isEmpty() ? Chats.openId() : saved.chatId;
         String line = Interrupted.line(saved);

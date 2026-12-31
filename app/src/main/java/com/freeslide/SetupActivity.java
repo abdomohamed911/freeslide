@@ -163,6 +163,9 @@ public class SetupActivity extends Activity {
         super.onResume();
         build();
         renderMachine();
+        // The notification row is read again here, not only in onCreate: granting access in Android's own
+        // list and coming back still showed "Notifications: off", because the row never looked again.
+        notifAccess();
         tick.postDelayed(this::tickOnce, 2000);
     }
 

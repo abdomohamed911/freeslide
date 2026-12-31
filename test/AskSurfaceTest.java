@@ -44,6 +44,21 @@ public class AskSurfaceTest {
         ok(runner.contains("Actions.refused = \"\";"), "a no does not outlive its run");
         ok(runner.contains("if (end != Journal.State.DONE)"), "a worked-around no never turns a done task into a stop");
 
+        // A recovery that silently does nothing cannot be told from one that was never wired: every way of
+        // finding nothing says so in the journal.
+        String mainRec = Files.readString(Path.of("app/src/main/java/com/freeslide/MainActivity.java"),
+                StandardCharsets.UTF_8);
+        ok(mainRec.contains("recovery: there is no note on the disk"), "an empty disk is said out loud");
+        ok(mainRec.contains("recovery: the note is from an earlier day"), "a stale note is said out loud");
+        ok(mainRec.contains("recovery: a run is going now"), "a live run is said out loud");
+
+        // The notification row was built once and never looked again, so a real grant still read "off".
+        String setup = Files.readString(Path.of("app/src/main/java/com/freeslide/SetupActivity.java"),
+                StandardCharsets.UTF_8);
+        ok(setup.contains("protected void onResume"), "Settings reads its own state when it is shown");
+        ok(setup.indexOf("notifAccess();", setup.indexOf("protected void onResume")) > 0,
+                "the notification row is read on resume, not only on create");
+
         String session = Files.readString(Path.of("app/src/main/java/com/freeslide/SessionService.java"),
                 StandardCharsets.UTF_8);
         ok(session.contains("setContentIntent(open)"), "the notification opens the app");
