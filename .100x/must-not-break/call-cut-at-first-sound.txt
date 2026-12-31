@@ -1,0 +1,12 @@
+Failure: the user's complaint, "the model does not talk to me well or cut-off". The live reply was dying at the
+first sound in the room: the microphone kept streaming while the app spoke, and the server took incoming audio
+as an interruption, so its own answer stopped mid-sentence.
+Expected result: while a reply is playing, input does not stop it. What is heard is held, and handed over when
+the reply finishes, so the app hears everything and never interrupts itself. A stop still throws it away.
+Check: test/BargeInTest.java
+Failing run, 1.44.31 before the fix:
+Exception in thread "main" java.lang.AssertionError: input heard while it talks is held
+TESTS FAILED
+Passing run, 1.44.32:
+BargeInTest ok: 11 checks
+TESTS PASSED

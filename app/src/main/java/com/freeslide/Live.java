@@ -50,6 +50,17 @@ public final class Live {
     private static volatile boolean resuming = false;
     /** True while sound is still coming out, including the tail after the last sample. */
     private static volatile boolean speaking = false;
+    /**
+     * What the microphone heard while the app was speaking.
+     *
+     * Sending it upstream while the reply is still playing is what cut the reply short: the server hears
+     * input and takes it as an interruption, so its own answer died at the first sound in the room. It is
+     * held instead, and handed over once the reply has finished, so the app still hears everything and
+     * simply does not interrupt itself.
+     */
+    private static final java.util.ArrayDeque<byte[]> held = new java.util.ArrayDeque<>();
+    private static final int HELD_MAX = 500;   // 20 seconds of 40ms frames
+    private static volatile int heldDropped = 0;
     /** Uptime ms when the audio written so far is expected to finish. */
     private static volatile long lastWriteEndAt = 0;
     /** Measured acoustic tail after the last sample: the microphone hears the speaker, not silence. */
@@ -782,6 +793,18 @@ public final class Live {
                 micLevel = VoiceFlow.fromRms(rms16(buf, n), micLevel);
                 byte[] chunk = new byte[n];
                 System.arraycopy(buf, 0, chunk, 0, n);
+                // While it is talking, input is held, not sent: sending it is what made the server treat
+                // every sound in the room as an interruption and cut its own reply.
+                if (speaking || speakingNow()) {
+                    synchronized (held) {
+                        if (held.size() >= HELD_MAX) {
+                            held.pollFirst();
+                            heldDropped++;
+                        }
+                        held.addLast(chunk);
+                    }
+                    continue;
+                }
                 String b64 = Base64.getEncoder().encodeToString(chunk);
                 try {
                     JSONObject o = new JSONObject();
@@ -859,12 +882,48 @@ public final class Live {
         SessionMachine.apply(SessionMachine.Event.SPEECH_STARTED);
     }
 
+    /**
+     * Hand over what was heard while the reply was playing.
+     *
+     * The reply has finished, so this is a new turn rather than an interruption. The app is the one that
+     * decides what to do with it: the model is told to answer only what was meant for it.
+     */
+    private static void flushHeld() {
+        java.util.ArrayList<byte[]> out = new java.util.ArrayList<>();
+        synchronized (held) {
+            while (!held.isEmpty()) out.add(held.pollFirst());
+        }
+        if (out.isEmpty()) return;
+        int dropped = heldDropped;
+        heldDropped = 0;
+        Journal.line("live: handing over " + out.size() + " frames heard while it was talking"
+                + (dropped > 0 ? " (" + dropped + " older frames dropped)" : ""));
+        for (byte[] chunk : out) {
+            if (!active || paused || ws == null) return;
+            try {
+                String b64 = Base64.getEncoder().encodeToString(chunk);
+                JSONObject o = new JSONObject();
+                JSONObject rt = new JSONObject();
+                rt.put("audio", new JSONObject().put("mimeType", "audio/pcm;rate=" + IN_RATE).put("data", b64));
+                o.put("realtimeInput", rt);
+                ws.send(o.toString());
+                lastMicSentAt = android.os.SystemClock.uptimeMillis();
+            } catch (Throwable ignored) {
+                return;
+            }
+        }
+    }
+
     private static void cutAudio(String why) {
         int dropped;
         synchronized (playLock) {
             dropped = playQueue.size();
             playQueue.clear();
             playLock.notifyAll();
+        }
+        // A stop is a stop: what was held for the interrupted reply is not worth sending now.
+        synchronized (held) {
+            held.clear();
         }
         speaking = false;
         lastWriteEndAt = 0;
@@ -899,6 +958,7 @@ public final class Live {
                         // first moment the app can honestly say it has stopped talking.
                         speaking = false;
                         Journal.line("live: playback finished, the echo window is closed");
+                        flushHeld();
                         if (active) Overlay.showStatus(SessionService.ctx(), "listening");
                     }
                 }

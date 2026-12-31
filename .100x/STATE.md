@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.31 (code 98) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.32 (code 99) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -145,6 +145,11 @@ the transcript the "heard: ... - not for me" line.
 Fixed since: END CALL left the person nowhere. It goes back to the chat with the call closed and the microphone
 off.
 
+Fixed since: the live call's reply died at the first sound in the room. The microphone kept streaming while
+the app was speaking, and the server took that as an interruption. Input heard while it talks is held now and
+handed over when the reply finishes, so the app hears everything and does not interrupt itself; a stop throws
+the held input away. Barge-in is off until the owner can be told from the room reliably.
+
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a
@@ -227,5 +232,6 @@ test/LogsBoxTest.java), card-contradicts-ledger.txt and failed-call-charged.txt 
 guarded by test/MoneyWordsTest.java) and call-wrong-language.txt (the live call answered in a language
 nobody chose, guarded by test/LanguageTest.java), chip-over-call.txt and ledger-dump-visible.txt (both about what a
 new person meets, guarded by test/PolishTest.java) and allow-once-stalls.txt (Allow once cleared the ask and nothing ran,
-guarded by test/AskSurfaceTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+guarded by test/AskSurfaceTest.java) and call-cut-at-first-sound.txt (the reply died at the first sound in
+the room, guarded by test/BargeInTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.
