@@ -19,6 +19,9 @@ public class NewsDateTest {
     }
 
     public static void main(String[] args) {
+        // The day and the words are printed in the phone's zone, so the test fixes the zone rather than
+        // depending on where it runs: the same suite has to pass in Cairo and in Kiritimati.
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("UTC"));
         long a = NewsDate.parse("Wed, 30 Dec 2026 21:05:00 GMT");
         long b = NewsDate.parse("Wed, 30 Dec 2026 22:05:00 +0100");
         ok(a > 0, "RFC 1123 with a name zone parses");
