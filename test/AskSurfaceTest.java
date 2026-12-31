@@ -65,6 +65,19 @@ public class AskSurfaceTest {
         ok(setup.indexOf("notifAccess();", setup.indexOf("protected void onResume")) > 0,
                 "the notification row is read on resume, not only on create");
 
+        // Allow once cleared the ask and nothing ran: the answer came back on a different screen and the
+        // approval's own check turned that into "the approval expired", which the run read as a dead end.
+        String actions = Files.readString(Path.of("app/src/main/java/com/freeslide/Actions.java"),
+                StandardCharsets.UTF_8);
+        ok(actions.contains("String askedPackage = svc.foreground();"), "the app the ask was about is recorded");
+        ok(actions.contains("if (!nowPkg.equals(askedPackage))"), "a different screen is noticed");
+        ok(actions.contains("so nothing was pressed"), "and it is not treated as a refusal");
+        ok(actions.contains("ask: raised for "), "the raise is journaled");
+        ok(actions.contains("ask: the answer came back "), "the answer is journaled");
+        ok(overlay.contains("ask: answered "), "the surface that answered is journaled");
+        ok(actions.contains("no change: the owner answered while the screen was showing"),
+                "a moved screen comes back as a wait, not a denial");
+
         String session = Files.readString(Path.of("app/src/main/java/com/freeslide/SessionService.java"),
                 StandardCharsets.UTF_8);
         ok(session.contains("setContentIntent(open)"), "the notification opens the app");

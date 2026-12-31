@@ -1,0 +1,14 @@
+Failure: the ask came up for a delete, the owner tapped Allow once in the in-chat copy, the ask cleared, and
+nothing ran: the chip stayed running for twenty seconds with the phone idle, the alarm was still there, and the
+run had to be stopped by hand. Answering in the app means leaving the app the question was about, so the
+approval's own screen check failed and returned "the approval expired", which the run read as a dead end.
+Expected result: a different screen when the answer comes back is not a refusal. Nothing is pressed, the run is
+told in plain words, and it reads the screen and issues the command again if it still needs doing. Every hop is
+journaled so the next round can see where it goes.
+Check: test/AskSurfaceTest.java
+Failing run, 1.44.29 before the fix:
+Exception in thread "main" java.lang.AssertionError: a different screen when the answer comes back is not a refusal
+TESTS FAILED
+Passing run, 1.44.30:
+AskSurfaceTest ok: 36 checks
+TESTS PASSED

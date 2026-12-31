@@ -549,6 +549,8 @@ public final class Overlay {
     public static boolean answerAsk(boolean yes) {
         final AtomicBoolean a = answer;
         final CountDownLatch l = latch;
+        Journal.line("ask: answered " + (yes ? "allow once" : "deny") + " from the app or the shade, "
+                + (l == null ? "but nothing was waiting" : "releasing the wait"));
         if (a == null || l == null) return false;
         a.set(yes);
         pending = null;

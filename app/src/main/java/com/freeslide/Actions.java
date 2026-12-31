@@ -320,11 +320,16 @@ public final class Actions {
             SessionMachine.apply(SessionMachine.Event.APPROVAL_NEEDED, askWords);
             // What the yes is being asked about, recorded before the question goes up.
             final String askedTask = taskId;
+            final String askedPackage = svc.foreground();
             final String askedFingerprint = svc.currentFingerprint();
+            Journal.line("ask: raised for " + shown(cmd, text) + " on "
+                    + (askedPackage.isEmpty() ? "an unnamed screen" : askedPackage));
             final long askedAtMs = System.currentTimeMillis();
             final long askedObservation = promptReading;
             a.move(Action.State.WAITING_APPROVAL, System.currentTimeMillis());
             boolean ok = Overlay.confirm(svc, askWords);
+            Journal.line("ask: the answer came back " + (ok ? "allow once" : "deny")
+                    + " (front is now " + (svc.foreground().isEmpty() ? "nothing" : svc.foreground()) + ")");
             SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
             // A live call is a run: it has an owner in front of it, so it can be asked. Answering
             // "stopped" here is what made voice refuse every risky action instead of asking.
@@ -339,6 +344,22 @@ public final class Actions {
             // The approval is only good for the screen it was asked about. Read the screen as it is now:
             // if it moved, or the task changed, while the question was up, the answer no longer applies.
             svc.observe();
+            // Answering in the app means leaving the app the ask was about, and coming back to Freeslide is
+            // not the screen the yes was for. That is not a refusal: nothing is pressed, the run is told so
+            // plainly, and it reads the screen and issues the command again if it still needs doing. Before
+            // this, that case came back as "the approval expired", the run stalled, and the phone sat idle.
+            String nowPkg = svc.foreground();
+            if (!nowPkg.equals(askedPackage)) {
+                String moved = "no change: the owner answered while the screen was showing "
+                        + (nowPkg.isEmpty() ? "nothing" : nowPkg) + ", not "
+                        + (askedPackage.isEmpty() ? "the app the question was about" : askedPackage)
+                        + ", so nothing was pressed. Read the screen, open the app again if it is needed, and "
+                        + "issue the command once more if it still needs doing";
+                Journal.line("ask: " + moved);
+                log(shown(cmd, text), moved);
+                end(a, moved, "BLOCKED", Action.State.BLOCKED);
+                return moved;
+            }
             if (!Approval.valid(askedFingerprint, svc.currentFingerprint(), askedTask, taskId,
                     askedObservation, svc.reading(), askedAtMs, System.currentTimeMillis(), Approval.MAX_AGE_MS)) {
                 String r = "denied: the approval expired, because the screen or the task changed while the "

@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.29 (code 96) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.30 (code 97) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -125,6 +125,16 @@ no, the chat gets the sentence, with what the control said.
 Instrumented since: every notifications answer writes how many notifications the listener has seen since the
 process started, so the next round says in one line whether the listener is alive or the query is wrong.
 
+Fixed since: Allow once cleared the ask and nothing ran. Answering in the app means leaving the app the
+question was about, so the approval's own screen check failed and came back as "the approval expired"; the run
+then stalled with the phone idle. A different front is no longer a refusal: nothing is pressed, the run is told
+in plain words, and it reads the screen and issues the command again if it still needs doing. Every hop is
+journaled: the ask raised and on which app, the answer and what is in front when it comes back, and which
+surface answered.
+Fixed since: a mid-run model switch said "had no allowance left today", which reads as the owner's credits
+being gone. It names both possible budgets, and the switch is said once in the chat, because a slower model is
+why a run wanders.
+
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a
@@ -206,5 +216,6 @@ test/PromptTest.java) and logs-unreadable.txt (the log could not be scrolled or 
 test/LogsBoxTest.java), card-contradicts-ledger.txt and failed-call-charged.txt (both money said wrongly,
 guarded by test/MoneyWordsTest.java) and call-wrong-language.txt (the live call answered in a language
 nobody chose, guarded by test/LanguageTest.java), chip-over-call.txt and ledger-dump-visible.txt (both about what a
-new person meets, guarded by test/PolishTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+new person meets, guarded by test/PolishTest.java) and allow-once-stalls.txt (Allow once cleared the ask and nothing ran,
+guarded by test/AskSurfaceTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.

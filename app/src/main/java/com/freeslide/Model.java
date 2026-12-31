@@ -189,6 +189,9 @@ public final class Model {
         public String query = "";
     }
 
+    /** One line in the chat per run when a slower model takes over, not one per step. */
+    private static volatile boolean switchSaid = false;
+
     private static final String TRIAGE =
             "You are Freeslide, an assistant living on the owner's own Android phone. He writes one message; you decide "
                     + "what it is and, when it is a question, you answer it yourself. JSON only, no markdown, nothing outside "
@@ -576,8 +579,18 @@ public final class Model {
                 if (skipped.length() > 0) skipped.append(", ");
                 skipped.append(m);
             }
-            Journal.line("model: " + skipped + " had no allowance left today, so " + chain.get(0)
+            // Which budget ran out is not something the app can always tell: a provider's daily limit for a
+            // free model and this app's own allowance are two different things, and the old sentence called
+            // both "no allowance left", which reads as the owner's credits being gone. It says what it knows.
+            Journal.line("model: " + skipped + " could not take this step (the provider's own limit for this "
+                    + "model, or this app's allowance for today), so " + chain.get(0)
                     + " is doing the work, which is slower per step");
+            if (!switchSaid) {
+                switchSaid = true;
+                // A slower model is why a run wanders, so the person hears it when it happens.
+                Journal.said("Switched to " + chain.get(0) + " for the rest of this run, because " + skipped
+                        + " could not take the step. It is slower per step, so this may take longer.");
+            }
         }
         if (useBackup) {
             useBackup = false;
