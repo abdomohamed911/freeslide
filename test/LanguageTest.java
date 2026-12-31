@@ -28,7 +28,8 @@ public class LanguageTest {
         String line = Language.instruction("pl-PL");
         ok(line.contains("Polish"), "the instruction names the language: " + line);
         ok(line.contains("pl-PL"), "the instruction carries the code");
-        ok(line.contains("nothing else"), "the instruction forbids guessing from the room");
+        ok(line.contains("English and nothing else"),
+                "the instruction answers in English only, which is what he asked for: " + line);
         ok(line.contains("only if he asks"), "it changes only when the owner asks");
 
         String speech = Language.speechJson("{\"voiceConfig\":{\"prebuiltVoiceConfig\":{\"voiceName\":\"Puck\"}}}",

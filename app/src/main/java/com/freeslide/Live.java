@@ -92,7 +92,7 @@ public final class Live {
 
     private static final String SYSTEM =
             "You are Freeslide, speaking with the owner through his phone. Keep replies short: one or two sentences, "
-                    + "the way a person answers out loud. Speak his language.\n\n"
+                    + "the way a person answers out loud.\n\n"
                     + "You can see his screen as a picture about once a second. To do anything on the phone you call the "
                     + "function run with one command, and the result comes back to you with the screen as a numbered list "
                     + "of elements.\n\n"
@@ -430,13 +430,16 @@ public final class Live {
             JSONArray mods = new JSONArray();
             mods.put("AUDIO");
             gen.put("responseModalities", mods);
-            setup.put("generationConfig", gen);
-            // The call answers in the phone's own language, and only in that one until the owner asks for
-            // another. Without this the model guessed from the room and answered a Polish sentence to a
-            // person who had never chosen Polish.
-            String language = Language.code(java.util.Locale.getDefault().toLanguageTag());
+            // speechConfig belongs inside generationConfig. At the setup level the server answers "Unknown name
+            // speechConfig at 'setup': Cannot find field" and closes the session on the first frame, which is
+            // what the owner hit on his own phone. The BidiGenerateContentSetup model lists model,
+            // generationConfig, systemInstruction, tools, realtimeInputConfig, sessionResumption,
+            // contextWindowCompression, the two transcriptions, proactivity, historyConfig and labels, and no
+            // speechConfig of its own (ai.google.dev/api/live, read 31 Dec 2026).
+            String language = "en-US";
             String voice = Voices.setupJson(Prefs.liveVoice());
-            setup.put("speechConfig", new JSONObject(Language.speechJson(voice, language)));
+            gen.put("speechConfig", new JSONObject(Language.speechJson(voice, language)));
+            setup.put("generationConfig", gen);
             Journal.line("live: the setup pins " + language + " (" + Language.name(language) + ")"
                     + (voice.isEmpty() ? " with the default voice" : " with the voice " + Prefs.liveVoice()));
             JSONObject si = new JSONObject();

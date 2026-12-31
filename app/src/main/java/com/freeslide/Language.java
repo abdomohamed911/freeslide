@@ -44,9 +44,11 @@ public final class Language {
     /** The instruction that pins the call's language, said plainly enough that a model cannot guess. */
     public static String instruction(String code) {
         String c = code(code);
-        return "The owner's phone is set to " + name(c) + " (" + c + "). Answer in " + name(c)
-                + " and nothing else, whatever the room sounds like. Change language only if he asks you to"
-                + " in this call, and then stay in the one he asked for.";
+        // English only, which is what he asked for. The voice system prompt used to say "Speak his language" as
+        // well, so the two halves of the same instruction disagreed and the room decided the answer.
+        return "Answer in English and nothing else, whatever the room sounds like. Change language only if he asks"
+                + " you to in this call, and then stay in the one he asked for. The phone's own language is "
+                + name(c) + " (" + c + ").";
     }
 
     /** The speech configuration for the call: the voice, and the language it must speak. */

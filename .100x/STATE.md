@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.48 (code 115) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.49 (code 116) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,16 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+Live voice sends its setup in the shape the server accepts (1.44.49). The owner's phone answered the first frame with
+"Invalid JSON payload received. Unknown name speechConfig at 'setup': Cannot find field" and the session stopped before
+any audio. The current BidiGenerateContentSetup has no speechConfig of its own (model, generationConfig,
+systemInstruction, tools, realtimeInputConfig, sessionResumption, contextWindowCompression, inputAudioTranscription,
+outputAudioTranscription, proactivity, historyConfig, labels: ai.google.dev/api/live, read 31 Dec 2026), so the language
+pin and the voice now travel inside generationConfig, pinned to en-US. The model stays models/gemini-live-1, which the
+Live overview lists as the stable Live model on BidiGenerateContent. The voice prompt said "Speak his language" and
+"Answer in English and nothing else" in the same instruction, so the room decided the answer; the first line is gone and
+the instruction is English only. Held by must-not-break/live-setup-shape.txt (test/LiveSetupTest.java).
 
 A named timer is asked of the system (1.44.48). Clock's keypad puts the digits in the seconds column, so a run asked
 for 7 minutes set "Timer for 7 seconds" and the screen looked right. When the goal names a timer with a duration, the app

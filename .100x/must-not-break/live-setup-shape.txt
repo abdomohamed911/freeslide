@@ -1,0 +1,13 @@
+Failure: live voice on the owner's own phone died on the first frame, before any audio: "Invalid JSON payload received.
+Unknown name speechConfig at 'setup': Cannot find field". The socket and TLS were fine, the setup was sent, and the
+server refused it. It repeated on a second press.
+Expected result: the setup is in the shape the current BidiGenerateContentSetup accepts. speechConfig belongs inside
+generationConfig, not at the setup level, with the language pin and the voice inside it. The voice prompt does not tell
+it both to speak his language and to answer in English and nothing else.
+Check: test/LiveSetupTest.java
+Failing run, 1.44.48 before the fix:
+Exception in thread "main" java.lang.AssertionError: speechConfig sits inside generationConfig
+TESTS FAILED
+Passing run, 1.44.49:
+LiveSetupTest ok: 7 checks
+TESTS PASSED
