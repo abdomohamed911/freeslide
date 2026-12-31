@@ -37,9 +37,14 @@ public final class Interrupted {
 
     /** The line under the goal on the card: where it stopped, and what has to be true before resuming. */
     public static String cardLine(Checkpoint.Saved saved, boolean screenOn) {
-        StringBuilder sb = new StringBuilder("Stopped while the app was closed");
-        if (saved.step > 0) sb.append(" at step ").append(saved.step);
-        sb.append('.');
+        StringBuilder sb;
+        if (saved.step <= 0) {
+            // A note with no steps is a run that never got going: it was killed, or it failed before its first
+            // action. Saying "while the app was closed" there would be a guess.
+            sb = new StringBuilder("The last run stopped before its first step.");
+        } else {
+            sb = new StringBuilder("Stopped while the app was closed at step ").append(saved.step).append('.');
+        }
         if (saved.hasPending()) {
             sb.append(" One action was in flight, so it may or may not have happened: the run looks at the")
                     .append(" screen before it does anything.");

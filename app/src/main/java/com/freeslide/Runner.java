@@ -513,6 +513,7 @@ public final class Runner implements Runnable {
     public void run() {
         current = this;
         running = true;
+        final long startedAt = System.currentTimeMillis();
         // A new goal: anything left in flight from the last one may not count.
         Screen.invalidateGestures();
         Actions.reset();
@@ -928,6 +929,7 @@ public final class Runner implements Runnable {
             // The reading, the nodes and any touch in flight are let go when the run ends.
             Screen s = Screen.I;
             if (s != null) s.release();
+            final boolean saidNo = Actions.refused != null && !Actions.refused.isEmpty();
             // A no from the owner is not a failure of the app: the run stopped because he decided, and the
             // chat says what did not happen instead of showing a bare "failed".
             if (Actions.refused != null && !Actions.refused.isEmpty()) {
@@ -943,9 +945,19 @@ public final class Runner implements Runnable {
                 Actions.refused = "";
             }
             Journal.setState(end, outcome);
-            // The task is over, one way or the other, so the note that would restart it is not left behind.
-            CheckpointStore.clear();
-            Journal.line("checkpoint: the note was cleared because the run ended " + end);
+            // The task is over, one way or the other, so the note that would restart it is not left behind,
+            // except in the one case where losing it loses the only trace: a run that ended in its first
+            // seconds without the owner stopping it. There the note stays, and recovery says what it was.
+            long livedMs = System.currentTimeMillis() - startedAt;
+            boolean early = livedMs < 15000L;
+            boolean ownerStop = end == Journal.State.STOPPED && saidNo;
+            if (early && end != Journal.State.DONE && !ownerStop) {
+                Journal.line("checkpoint: the note was kept, because the run ended after " + (livedMs / 1000)
+                        + "s as " + end + " and it is the only trace of it");
+            } else {
+                CheckpointStore.clear();
+                Journal.line("checkpoint: the note was cleared because the run ended " + end);
+            }
             // The run's actions by verdict, in one line, so a run can be checked without reading prose.
             String tally = Journal.outcomeLine();
             if (!tally.isEmpty()) Journal.line("outcomes: " + tally);

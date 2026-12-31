@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.37 (code 104) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.38 (code 105) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -191,6 +191,10 @@ now, so what is there already is counted, and the journal says how many.
 Fixed since: the model was asked to press a button the list showed without a name. The instructions now say an
 unnamed button appears with its resource id, and that an id with add, fab or plus in it is the control that
 creates a new one.
+
+Fixed since: a run that ended in its first seconds without the owner stopping it cleared its note, so the only
+trace of it went with it. The note is kept in that case, with a journal line, and recovery says "the last run
+stopped before its first step" for a note with no steps instead of pretending the app was closed mid-task.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

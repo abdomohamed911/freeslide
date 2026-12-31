@@ -66,6 +66,20 @@ public class InterruptedTest {
                 java.nio.charset.StandardCharsets.UTF_8);
         ok(runner.contains("the note was cleared because the run ended"), "clearing the note says why in the journal");
 
+
+        // A note with no steps is a run that never got going, and the card says that rather than guessing.
+        String empty = Interrupted.cardLine(saved("", "", "", 0, now), true);
+        ok(empty.startsWith("The last run stopped before its first step"), "an empty note says what it is: " + empty);
+        ok(!empty.contains("while the app was closed"), "and does not pretend the app was closed mid-task");
+
+        // A run that ends in its first seconds without the owner stopping it keeps its note.
+        String runnerEnd = java.nio.file.Files.readString(
+                java.nio.file.Path.of("app/src/main/java/com/freeslide/Runner.java"),
+                java.nio.charset.StandardCharsets.UTF_8);
+        ok(runnerEnd.contains("the note was kept, because the run ended after"), "an early end keeps the note");
+        ok(runnerEnd.contains("boolean ownerStop = end == Journal.State.STOPPED && saidNo"),
+                "the owner's own stop is the exception");
+
         System.out.println("InterruptedTest ok: " + checks + " checks");
     }
 }
