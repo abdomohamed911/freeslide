@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.20 (code 87) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.21 (code 88) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -57,6 +57,11 @@ Fixed since: the cursor was never drawn. Cursor.java built its window from the a
 TYPE_ACCESSIBILITY_OVERLAY window can only be added by the accessibility service, so addView threw, the
 throw was caught, and the only trace was a journal line. The window manager is read from Screen.I when it
 is needed; test/CursorLayerTest.java fails if the layer goes back to an application context.
+
+Fixed since: the approval arrived in machine words, in the shade and nowhere else a person would look.
+Ask.question turns the gate's reason into a sentence ("Delete this? The control says "Delete".") with no
+list index, widget class, id or coordinate in it, and the raw line goes to the journal only. The same words
+go to the bar, the card and the notification, so the three agree. test/AskTest.java.
 
 Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
@@ -130,5 +135,6 @@ Pass P2, from the first device round: tier-off-screen.txt (the one-tap tier was 
 screen, guarded by test/HomeCardTest.java), unknown-front-hard.txt (a working open logged FAILED, guarded by
 test/GateTest.java) and tile-not-findable.txt (the tile could not be verified from the shade, guarded by
 test/TileTest.java) and cursor-never-drawn.txt (the pointer was never on the screen, guarded by
-test/CursorLayerTest.java). Each one holds the failure, the expected result, the check that guards it, and the
+test/CursorLayerTest.java) and ask-machine-words.txt (the approval read as an element dump, guarded by
+test/AskTest.java). Each one holds the failure, the expected result, the check that guards it, and the
 failing run followed by the passing run.

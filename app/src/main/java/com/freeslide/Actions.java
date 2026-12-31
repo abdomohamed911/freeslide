@@ -283,15 +283,19 @@ public final class Actions {
             // A live call is a run: it has an owner in front of it, so it can be asked. Answering
             // "stopped" here is what made voice refuse every risky action instead of asking.
             if (!Runner.running && !Live.active) return "stopped";
-            Overlay.showStatus(svc, "waiting for you");
-            SessionMachine.apply(SessionMachine.Event.APPROVAL_NEEDED, reason);
+            // The owner reads a question, not an element dump. The raw reason stays in the journal, and
+            // the same words go to the card, the bar and the notification, so all three agree.
+            String askWords = Ask.question(reason);
+            Journal.line(Ask.journal(askWords, reason));
+            Overlay.showStatus(svc, askWords);
+            SessionMachine.apply(SessionMachine.Event.APPROVAL_NEEDED, askWords);
             // What the yes is being asked about, recorded before the question goes up.
             final String askedTask = taskId;
             final String askedFingerprint = svc.currentFingerprint();
             final long askedAtMs = System.currentTimeMillis();
             final long askedObservation = promptReading;
             a.move(Action.State.WAITING_APPROVAL, System.currentTimeMillis());
-            boolean ok = Overlay.confirm(svc, reason);
+            boolean ok = Overlay.confirm(svc, askWords);
             SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
             // A live call is a run: it has an owner in front of it, so it can be asked. Answering
             // "stopped" here is what made voice refuse every risky action instead of asking.

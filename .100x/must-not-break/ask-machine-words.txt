@@ -1,0 +1,14 @@
+Failure: the approval fired as a shade notification in machine words: "deleting something (this deletes
+something: "#4 [Button] "Delete" id=delete_button @1...)" with Allow once and Deny. The device tester never
+saw a question inside the app, and what did appear named a list index, a widget class, an element id and a
+point instead of asking a question.
+Expected result: a person reads a sentence ("Delete this? The control says "Delete".") with no id, index or
+coordinate in it, the same words in the bar, the card and the notification, and the raw reason kept in the
+journal where the record needs it.
+Check: test/AskTest.java
+Failing run, 1.44.20 before the fix:
+Exception in thread "main" java.lang.AssertionError: the control's own words are quoted: Delete this? The control says "#4 [Button]".
+TESTS FAILED
+Passing run, 1.44.21:
+AskTest ok: 15 checks
+TESTS PASSED
