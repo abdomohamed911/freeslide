@@ -73,11 +73,12 @@ visible status surface must agree. This section's rows count in the totals above
 
 | Row | Build | Verdict | Evidence |
 | --- | --- | --- | --- |
-| A permission dialog moves the run to waiting | 1.44.62+ | NOT TESTED | source: `Permission.name` + `Journal.setState(WAITING)` in `Runner.observation` |
+| A permission dialog moves the run to waiting | 1.44.66 | NOT TESTED | source: `Screen.noteWindow` (on `TYPE_WINDOW_STATE_CHANGED`) + `Permission.fromWindow` + the waiting transition in `Runner.observation` |
 | The dispatcher refuses while waiting | 1.44.65 | NOT TESTED | source: `Actions.check` → `AgentState.mayDispatch(Journal.agent)`; `StateIntegrityTest` |
 | A run is not complete without a fresh look and a verified outcome | 1.44.65 | NOT TESTED | source: `AgentState.mayComplete`; `StateIntegrityTest` |
 | A replaced live session's callback cannot change state | 1.44.65 | NOT TESTED | source: `AgentState.callbackApplies`, `Sockets.current`; `StateIntegrityTest` |
-| Every surface shows one state | 1.44.65 | PARTIAL | the card and the chat read `Journal.state`, which now maps from `Journal.agent`; the notification and the Live screen still carry their own words, so this is not yet one field everywhere |
+| The log can be read in full on a device | 1.44.66 | NOT TESTED | source: `Journal.page`/`pages`, Older/Newer in `LogsActivity`; the export journals the MediaStore URI |
+| Every surface shows one state | 1.44.68 | NOT TESTED | card, chat, foreground notice, finished notice and the call screen all read `AgentState.surface(Journal.agent, ...)`; `SurfaceLabelTest` checks the labels and the three surfaces |
 
 Any mismatch found on a device is recorded here as a failure, not as a note.
 

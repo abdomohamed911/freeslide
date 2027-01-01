@@ -13,6 +13,9 @@ medium (a rough edge), low (cosmetic).
 | B21 | critical | Live voice ends three seconds after a successful resume: the new socket's reader throws and the session closes | DUZZ 1 Jan, 1.44.59, verbatim: "live: reader threw SocketException", "live: reader stopped (SocketException)", "live: the old socket closed after a resume, so its close is ignored", "live: session closed", "call: LISTENING -> ENDED" | fixed in 1.44.61 (`d967557`, `Drop`), NOT TESTED since |
 | B22 | high | The log cannot be read in full on a device, so no long run can be verified: the Logs screen shows one screenful and the copy button writes to a clipboard the test phone cannot read back | DUZZ 1 Jan, tester's report | fixed in 1.44.61 (Export log → Download/Freeslide), NOT TESTED since |
 | B23 | medium | A pending Android system dialog ("Let app always run in background?") stalls a run with no visible reason; the run sat at "picked up a run that stopped at step 0" for three minutes | DUZZ 1 Jan, 1.44.59, 12:19:12 to 12:22:26 | open |
+| B24 | critical | A run behind a system permission dialog never read it: the active window stayed FreeSlide's or the launcher's and the dialog is its own window, so the run looked stalled and said nothing | DUZZ 1 Jan, 1.44.62, rep 2: no observation line between 12:50:12 and 12:51:25, first observation 12:51:27; "foreground: no application window answered yet, so the app in front is unknown" | fixed in 1.44.66 (`47564d8`: `Screen.noteWindow` + `Permission.fromWindow`), NOT TESTED since |
+| B25 | critical | A resumed run never left FreeSlide: every action refused while the front could not be named, and the way out existed only for our own screen | DUZZ 1 Jan, 1.44.62, rep 2: foreground stayed com.freeslide for 4 m 20 s with no done | fixed in 1.44.67 (`a371f06`: `Nav.unpressableRefusal`, `Screen.unpressableStable`), NOT TESTED since |
+| B26 | high | The log could not be read past one screenful and the export could not be pulled | DUZZ 1 Jan: `file.pull` refused, `clipboard.get` truncates at ~250 characters | fixed in 1.44.66 (Older/Newer pages, export journals the MediaStore URI), NOT TESTED since |
 | B1 | critical | The cursor draws no pointer for scroll, type, enter or open; the owner's own frame shows "scroll down" with nothing on screen | OWNER DEVICE, 1 Jan frame. `Actions.pointsFor` returns a path for tap, swipe, drag, press and long only | open |
 | B2 | high | The grounded search endpoint answers 404 on the hardcoded model and the verdict latches for the session, so every answer says "live Google search unavailable" | DUZZ DEVICE TEST FAILED 1 Jan, 1.44.55: "grounded: the search endpoint answered 404, so live Google search is off from now on" | fixed in 1.44.56 (`249e167`), NOT TESTED since |
 | B3 | high | The notification answer drops items the payload contains and drops the Do Not Disturb line | DUZZ DEVICE TEST FAILED 1 Jan, 1.44.55: payload 5 lines, answer named 4 while saying five | prompt rule in 1.44.56, NOT TESTED since |
@@ -36,5 +39,5 @@ medium (a rough edge), low (cosmetic).
 
 - Open: 5 (B1, B4, B8, B19, B23).
 - Fixed and device-verified: 7 (B7, B11, B12, B13, B14, B15, B16).
-- Fixed and awaiting a device retest: 9 (B2, B3, B5, B6, B9, B18, B20, B21, B22).
+- Fixed and awaiting a device retest: 12 (B2, B3, B5, B6, B9, B18, B20, B21, B22, B24, B25, B26).
 - Withdrawn as not a bug: 1 (B17).
