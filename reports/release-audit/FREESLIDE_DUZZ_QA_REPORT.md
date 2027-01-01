@@ -8,10 +8,17 @@ the source, and a row with no round behind it is NOT TESTED rather than passed.
 | Verdict | Count |
 | --- | --- |
 | DUZZ DEVICE TEST PASSED | 8 |
-| DUZZ DEVICE TEST FAILED | 3 |
+| DUZZ DEVICE TEST FAILED | 4 |
+| INCONCLUSIVE (no evidence either way) | 2 |
 | PARTIAL (part seen working, part seen failing) | 1 |
-| NOT TESTED | 26 |
+| NOT TESTED | 24 |
 | BLOCKED on Duzz | 3 |
+
+## Baseline device record (relayed by the coordinating agent)
+
+Pixel 6a, Android 16, 1080x2400 portrait, package `com.freeslide`, build 1.44.55 (122), APK hash matching the
+published asset, accessibility service on, notification access on, the overlay drawn over Clock and YouTube, the
+battery-optimisation dialog answered Allow. Density and network state were not recorded; the tester will add them.
 
 The pass, fail, partial and blocked numbers add up to the rows actually run; the NOT TESTED count is the matrix rows
 with no round behind them, and it is the honest measure of how much of this system has not been seen working.
@@ -35,7 +42,15 @@ with no round behind them, and it is the honest measure of how much of this syst
 | --- | --- | --- |
 | Settings version string | 1.44.55 | no version anywhere on the page; the journal's first line was correct |
 | Notification answer | 1.44.55 | payload 5 lines including the DND sentence; answer named four things while saying five, and never mentioned DND |
+| Live voice with another app in front | 1.44.55 | YouTube started, live call started, YouTube brought forward: the call ended at once. Journal: NPE on `Ws.send` at `Live.openSocket(Live.java:282)`, then "call: ERROR -> ENDED", then the floating bar came back. The setup itself was right (models/gemini-live-1, AUDIO, en-US, full command set) |
 | Live Google search | 1.44.55 | "grounded: the search endpoint answered 404, so live Google search is off from now on", then a web fallback |
+
+## Inconclusive
+
+| Row | Build | What was seen |
+| --- | --- | --- |
+| Timer task "start a 5 minute timer" | 1.44.55 | 1 action in 8 m 44 s, a mid-run model switch ("gemini-3.6-flash could not take the step"), stopped at step 3 of 30 with the Clock's own "Time's up" dialog in front. The dialog suggests the timer did fire, so this may be a verification failure rather than an action failure. The journal decides it; not settled at the time of this report |
+| Second opinion on a fresh balance | 1.44.55 | no second-opinion line captured either way, because the drawer stopped opening. Not a pass |
 
 ## Partial
 

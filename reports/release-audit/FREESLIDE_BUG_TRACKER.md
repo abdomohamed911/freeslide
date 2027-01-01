@@ -8,6 +8,7 @@ medium (a rough edge), low (cosmetic).
 
 | # | Severity | Bug | Evidence | State |
 | --- | --- | --- | --- | --- |
+| B18 | critical | Live voice ends the moment another app comes to the front: the call tears down with a NullPointerException and the floating bar comes back | DUZZ DEVICE TEST FAILED 1 Jan, 1.44.55. Journal verbatim: "live: the resume failed: NullPointerException: Attempt to invoke virtual method 'boolean com.freeslide.Ws.send(java.lang.String)' on a null object reference at com.freeslide.Live.openSocket(Live.java:282)", then "call: ERROR -> ENDED (Call ended.)", then "overlay: the call closed, so the floating bar is back" | fixed in 1.44.57 (`Sockets.current` gate, and a failed resume no longer ends the call), NOT TESTED since |
 | B1 | critical | The cursor draws no pointer for scroll, type, enter or open; the owner's own frame shows "scroll down" with nothing on screen | OWNER DEVICE, 1 Jan frame. `Actions.pointsFor` returns a path for tap, swipe, drag, press and long only | open |
 | B2 | high | The grounded search endpoint answers 404 on the hardcoded model and the verdict latches for the session, so every answer says "live Google search unavailable" | DUZZ DEVICE TEST FAILED 1 Jan, 1.44.55: "grounded: the search endpoint answered 404, so live Google search is off from now on" | fixed in 1.44.56 (`249e167`), NOT TESTED since |
 | B3 | high | The notification answer drops items the payload contains and drops the Do Not Disturb line | DUZZ DEVICE TEST FAILED 1 Jan, 1.44.55: payload 5 lines, answer named 4 while saying five | prompt rule in 1.44.56, NOT TESTED since |
@@ -24,11 +25,12 @@ medium (a rough edge), low (cosmetic).
 | B14 | medium | The app crashed on every resume after a mid-run kill | device log: IllegalStateException, child already has a parent | fixed in 1.44.44 (`4ce03fb`), DUZZ DEVICE TEST PASSED 1 Jan |
 | B15 | medium | The Clock keypad put a duration in the seconds column (7 minutes became 7 seconds; 700 after a leftover 07 gave 77 minutes) | DUZZ 1 Jan, 1.44.45 and a hand test | fixed by the system timer path in 1.44.48, DUZZ DEVICE TEST PASSED 1 Jan |
 | B16 | low | The stop bubble began with a lowercase "you" | DUZZ 1 Jan, 1.44.44 | fixed in 1.44.45 |
+| B19 | low | The drawer would not open again for the rest of the session after a stopped run, so the log section was unreachable | DUZZ 1 Jan, 1.44.55, one occurrence, no cause known | open, not chased until it repeats |
 | B17 | low | OPEN THE SWITCH opened the accessibility list rather than the service page | DUZZ 1 Jan: the platform refuses the detail page without the signature permission OPEN_ACCESSIBILITY_DETAILS_SETTINGS | not a bug: the list is the only possible route. The wizard wording now says so (1.44.53) |
 
 ## Totals
 
-- Open: 3 (B1, B4, B8).
+- Open: 4 (B1, B4, B8, B19).
 - Fixed and device-verified: 7 (B7, B11, B12, B13, B14, B15, B16).
-- Fixed and awaiting a device retest: 5 (B2, B3, B5, B6, B9).
+- Fixed and awaiting a device retest: 6 (B2, B3, B5, B6, B9, B18).
 - Withdrawn as not a bug: 1 (B17).

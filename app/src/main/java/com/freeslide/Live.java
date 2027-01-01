@@ -228,15 +228,28 @@ public final class Live {
      * reopening the microphone: only the socket is replaced.
      */
     private static boolean openSocket(final Context ctx) {
-        ws = new Ws();
-        boolean connected = ws.connect(WS + Prefs.apiKey().trim(), new Ws.Listener() {
+        // The socket this call opened, held locally as well as in the field. A resume replaces the
+        // field while this one is still opening, and the old socket's callbacks arrive afterwards:
+        // without the local handle they were obeyed as if they were the live session's.
+        final Ws sock = new Ws();
+        ws = sock;
+        boolean connected = sock.connect(WS + Prefs.apiKey().trim(), new Ws.Listener() {
             @Override
             public void onText(String text) {
+                if (!Sockets.current(sock, ws)) {
+                    Journal.line("live: a message arrived on a socket that was replaced, so it is ignored");
+                    return;
+                }
                 handle(text);
             }
 
             @Override
             public void onClosed(String why) {
+                if (!Sockets.current(sock, ws)) {
+                    // A resume closed this socket on purpose. It is not the live session dropping.
+                    Journal.line("live: the old socket closed after a resume, so its close is ignored");
+                    return;
+                }
                 if (why != null && !why.isEmpty() && !why.equals("closed")) lastClose = why;
                 if (active) {
                     // A session that drops on its own is not restarted behind the owner's back: one
@@ -279,7 +292,14 @@ public final class Live {
         // The same bytes on one line, for the probe that asks the endpoint from a machine that can
         // print the whole answer. It carries no key.
         Journal.line("live: setup json " + payload);
-        if (!ws.send(payload)) {
+        if (!Sockets.current(sock, ws) || !active) {
+            // The session was closed, or a resume replaced this socket, while it was connecting. There
+            // is nothing to send to and nothing to stop: whoever replaced it owns the session now.
+            Journal.line("live: the session moved on before the setup was sent, so this socket is dropped");
+            sock.close();
+            return false;
+        }
+        if (!sock.send(payload)) {
             Journal.line("live: the setup was not sent (the socket was already closed)");
             stop();
             return false;
@@ -301,7 +321,9 @@ public final class Live {
             if (!resent && !ready && System.currentTimeMillis() - startedAt > 2500) {
                 resent = true;
                 Journal.line("live: no answer in 2.5s, sending the same setup once more");
-                if (!ws.send(payload)) Journal.line("live: the second setup was not sent");
+                if (Sockets.current(sock, ws) && !sock.send(payload)) {
+                    Journal.line("live: the second setup was not sent");
+                }
             }
         }
         if (!ready) {
@@ -376,7 +398,18 @@ public final class Live {
                     : "on the handle, so the conversation is the same one"));
             Overlay.showStatus(SessionService.ctx(), "voice on");
         } catch (Throwable t) {
+            // A failed resume is not a reason to end the call. Voice is at its most useful with another
+            // app in front, and tearing the session down there is what made it useless. The session only
+            // ends when there is no socket left to talk on.
             Journal.line("live: the resume failed: " + Crash.firstLine(t));
+            if (ws == null || !ws.isOpen()) {
+                Journal.line("live: there is no socket left after the failed resume, so the session is over");
+                SessionMachine.apply(SessionMachine.Event.FAILED, "The session ended: the connection dropped.");
+                stop();
+            } else {
+                Journal.line("live: the socket is still open, so the call stays up");
+                Overlay.showStatus(SessionService.ctx(), "voice on");
+            }
         } finally {
             resuming = false;
         }

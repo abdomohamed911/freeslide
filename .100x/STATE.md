@@ -419,8 +419,15 @@ Fixed since: the run went looking for an add button on a screen that already sho
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
 Fixed since: the interrupted bubble had a doubled period when the goal ended with one.
+Fixed since: a resume closed the old socket and opened a new one, and the old socket's close callback was then
+obeyed as if it were the live session dropping. It called stop(), which set the socket field to null while the
+new socket was still opening, so the setup send threw NullPointerException at Live.java:282 and the whole call
+ended. That is what killed live voice the moment another app came to the front. Sockets.current(sock, ws) now
+gates every callback and the setup send on the socket still being the live one, and a failed resume no longer
+ends the call: the session only ends when no open socket is left. test/SocketsTest.java fails if the guard goes.
 
-Next step: the matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
+Next step: live voice must survive another app coming forward (1.44.57, the socket guard), and that row needs a
+device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a
 prerelease each time. Then B2 re-check the previous topic when he asks "is this correct?", and B3 a results-table source
