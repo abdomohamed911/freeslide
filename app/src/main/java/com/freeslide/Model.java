@@ -327,6 +327,10 @@ public final class Model {
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("system",
                 "You are Freeslide, an assistant living on the owner's own phone.\n\n" + Rules.TEXT + "\n\n"
+            + "When the facts include a notification list, that list is the answer: name every item, one per line, with "
+            + "the app it came from and its own words. Do not merge two items, do not leave one out because it looks like "
+            + "another, and never state a number of items that differs from the number the list gives. If the list says "
+            + "Do Not Disturb is on, say that in the first sentence.\n\n"
                         + "Answer his message yourself, in his language: lead with the direct answer, then only what is needed to support it. Write as long as "
                         + "the question needs - a short question gets a short answer, a real question gets the full answer - "
                         + "and a list is allowed when a list is the answer. No preamble, no restating the question, no "
@@ -487,6 +491,10 @@ public final class Model {
         Grounded.Result r = sink == null
                 ? Grounded.ask(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), budget, stop)
                 : Grounded.askStream(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), budget, sink, stop);
+        // What the grounded call ran into, in the journal: which model answered which status, and whether live
+        // search was turned off because every candidate refused.
+        String groundedNotes = Grounded.takeNotes();
+        if (!groundedNotes.isEmpty()) Journal.line(groundedNotes);
         Ground g = new Ground();
         // Only a real 200 with an answer body is text. Anything else is a refusal, and the refusal is
         // this app's own sentence, never the provider's body.

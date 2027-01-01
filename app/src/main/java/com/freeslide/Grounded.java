@@ -22,6 +22,65 @@ public final class Grounded {
 
     /** The model the owner named for this path. */
     public static final String MODEL = "gemini-2.5-flash-lite";
+
+    /**
+     * The models the grounded call may use, in order, and which of them have answered 404.
+     *
+     * One hardcoded name answered 404 on a device whose key works for every other model in the app, and a 404 was
+     * read as "live Google search is off from now on" for the rest of the session. A 404 is one model being
+     * unavailable to this key, so the next candidate is tried and the status of each is written down.
+     */
+    private static final String[] CANDIDATES = {"gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.5-flash"};
+    private static final java.util.Set<String> NOT_FOUND = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
+    private static volatile String using = "";
+
+    /** The model to call: the first candidate that has not answered 404 in this session. */
+    static String model() {
+        String u = using;
+        if (u != null && !u.isEmpty() && !NOT_FOUND.contains(u)) return u;
+        for (String m : CANDIDATES) {
+            if (!NOT_FOUND.contains(m)) {
+                using = m;
+                return m;
+            }
+        }
+        return MODEL;
+    }
+
+    /** A 404 from one model: the next one is tried, and the journal says which answered what. */
+    static void notFound(String model, int status) {
+        NOT_FOUND.add(model);
+        String next = "";
+        for (String m : CANDIDATES) {
+            if (!NOT_FOUND.contains(m)) {
+                next = m;
+                break;
+            }
+        }
+        using = next;
+        note("grounded: " + model + " answered " + status
+                + (next.isEmpty() ? ", and no candidate is left, so live search is off" : ", so " + next + " is tried next"));
+    }
+    /** Lines for the journal, kept here because this class is plain Java and cannot write to it itself. */
+    private static final java.util.List<String> NOTES = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
+
+    private static void note(String line) {
+        if (line == null || line.trim().isEmpty()) return;
+        NOTES.add(line);
+        while (NOTES.size() > 20) NOTES.remove(0);
+    }
+
+    /** What happened on this path since the last call, for whoever can write to the journal. */
+    public static String takeNotes() {
+        synchronized (NOTES) {
+            if (NOTES.isEmpty()) return "";
+            StringBuilder sb = new StringBuilder();
+            for (String s : NOTES) sb.append(s).append('\n');
+            NOTES.clear();
+            return sb.toString().trim();
+        }
+    }
+
     /** Google's own endpoint, the only one this path may talk to. */
     public static final String ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/models/";
     /**
@@ -310,7 +369,7 @@ public final class Grounded {
         StringBuilder all = new StringBuilder();
         StringBuilder grounding = new StringBuilder();
         try {
-            String url = endpoint() + MODEL + ":streamGenerateContent?alt=sse";
+            String url = endpoint() + model() + ":streamGenerateContent?alt=sse";
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
             int budget = Math.max(500, timeoutMs);
@@ -328,8 +387,10 @@ public final class Grounded {
             if (r.status != 200) {
                 InputStream err = conn.getErrorStream();
                 if (err != null) r.body = read(err);
+                if (r.status == 404) notFound(model(), 404);
                 r.why = r.status == 429 ? "the live search allowance is spent for now"
                         : "the search call was refused (" + r.status + ")";
+                note("grounded: " + model() + " answered HTTP " + r.status + " (streamed call)");
                 return r;
             }
             java.io.BufferedReader in = new java.io.BufferedReader(
@@ -393,7 +454,7 @@ public final class Grounded {
         }
         HttpURLConnection conn = null;
         try {
-            String url = endpoint() + MODEL + ":generateContent";
+            String url = endpoint() + model() + ":generateContent";
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
             int budget = Math.max(500, timeoutMs);
@@ -412,6 +473,7 @@ public final class Grounded {
             if (in != null) r.body = read(in);
             if (r.status == 429) r.why = "the live search allowance is spent for now";
             else if (r.status >= 400) r.why = "the search call was refused (" + r.status + ")";
+            if (r.status != 200) note("grounded: " + model() + " answered HTTP " + r.status);
         } catch (Throwable t) {
             r.status = 0;
             r.why = t.getClass().getSimpleName();

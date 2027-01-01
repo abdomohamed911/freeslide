@@ -111,15 +111,7 @@ public class SetupActivity extends Activity {
         try {
             LinearLayout rows = findViewById(R.id.rows);
             if (rows != null) {
-                // At the very top, because the owner installs several builds a day and the round has to match
-                // hashes to tell them apart. It used to be only at the bottom, under ABOUT, where nobody looks.
-                android.widget.TextView version = new android.widget.TextView(this);
-                version.setText("Freeslide " + Version.line());
-                version.setTextSize(12f);
-                version.setTextColor(getColor(R.color.dim));
-                version.setPadding(0, dp(2), 0, dp(6));
-                version.setContentDescription("Freeslide version " + Version.line());
-                rows.addView(version, 0);
+
                 android.widget.TextView voiceHead = new android.widget.TextView(this);
                 voiceHead.setText("VOICE");
                 voiceHead.setTextSize(13f);
@@ -394,6 +386,15 @@ public class SetupActivity extends Activity {
 
     private void build() {
         rows.removeAllViews();
+        // At the very top of the page that is actually drawn. It was added in onCreate before this method ran, and
+        // removeAllViews() here wiped it, which is why the tester scrolled the whole page and found no version.
+        android.widget.TextView versionLine = new android.widget.TextView(this);
+        versionLine.setText("Freeslide " + Version.line());
+        versionLine.setTextSize(12f);
+        versionLine.setTextColor(getColor(R.color.dim));
+        versionLine.setPadding(0, 0, 0, dp(8));
+        versionLine.setContentDescription("Freeslide version " + Version.line());
+        rows.addView(versionLine);
 
         // The billing tier, and the credits, at the top where he can see them. The app cannot see
         // whether his Google project has billing linked, so it asks, and it says so plainly.

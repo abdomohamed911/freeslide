@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.55 (code 122) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.56 (code 123) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,15 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The version is where the page is drawn, the grounded call walks models, and the chat answer is the list (1.44.56). The
+version line was added in onCreate and build() calls rows.removeAllViews(), so it was wiped before the page appeared: the
+tester scrolled the whole of Settings and found nothing. It is added in build() now. The grounded call used one hardcoded
+model name, and a 404 from it was read as "live Google search is off from now on" for the session: it now walks
+gemini-3.5-flash-lite, gemini-2.5-flash-lite and gemini-2.5-flash in turn, logs the HTTP status of every refusal, and only
+turns live search off when every candidate has answered 404. The chat answer prompt now says the notification list is the
+answer: every item, one per line, no merging, no dropping, the number of items must match the list, and Do Not Disturb
+goes in the first sentence.
 
 The notification path is named and both paths go through it (1.44.55). The question "what notifications are on my
 phone" never runs a task: MainActivity.think builds the facts and appends NotifSvc.digest(6), which goes to Model.triage.
