@@ -48,13 +48,6 @@ public class Screen extends AccessibilityService {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
 
-    /** How many elements the newest read holds, for the grid fence. */
-    public int elementCount() {
-        synchronized (this) {
-            return nodes.size();
-        }
-    }
-
     /** The last thumbnail and its difference, so the app can tell a moving screen from a still one. */
     private static volatile byte[] lastThumb = null;
     private static volatile int lastDiffPct = -1;
