@@ -419,6 +419,11 @@ Fixed since: the run went looking for an add button on a screen that already sho
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
 Fixed since: the interrupted bubble had a doubled period when the goal ended with one.
+Fixed since: the cursor drew nothing for scroll, type, enter or open, so on the owner's frame "scroll down" showed no
+pointer at all. Places.path gives scroll a finger line through the middle of the screen in the direction the finger
+travels, points type and enter at the control when the action names one, and stretches any line shorter than
+Places.MIN_TRAVEL so it can be seen. An action with no place on the screen (open, key, wait, done) shows a dot in the
+middle with its own label instead of nothing. test/PlacesTest.java fails if any of those decisions goes.
 Fixed since: a resume closed the old socket and opened a new one, and the old socket's close callback was then
 obeyed as if it were the live session dropping. It called stop(), which set the socket field to null while the
 new socket was still opening, so the setup send threw NullPointerException at Live.java:282 and the whole call

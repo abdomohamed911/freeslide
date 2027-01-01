@@ -541,17 +541,37 @@ public final class Actions {
         }
     }
 
-    /** The points the gesture will take, or null when the action has no place on the screen. */
+    /**
+     * The points the cursor travels, or a single point when the action has no place of its own.
+     *
+     * Half the command set used to draw nothing: scroll, type, enter and open left the screen empty, so
+     * "scroll down" showed no pointer at all. Places decides the path, and the mark for a jump.
+     */
     private static java.util.List<Paths.Pt> pointsFor(String cmd, String text, int id, Screen svc) {
-        if (cmd.equals("tap") || cmd.equals("swipe") || cmd.equals("drag")) {
-            int[] p = nums(text);
-            if (cmd.equals("tap") && p.length >= 2) return Paths.tap(p[0], p[1]);
-            if (p.length >= 4) return Paths.line(p[0], p[1], p[2], p[3]);
-            return null;
-        }
-        if ((cmd.equals("press") || cmd.equals("long")) && id > 0) {
+        int[] centre = null;
+        if (id > 0) {
             int[] c = svc.centerOf(id);
-            if (c != null && c.length >= 2) return Paths.tap(c[0], c[1]);
+            if (c != null && c.length >= 2) centre = c;
+        }
+        int w = 1080;
+        int h = 2400;
+        String size = svc.screenSize();
+        if (size != null) {
+            int x = size.indexOf('x');
+            try {
+                if (x > 0) {
+                    w = Integer.parseInt(size.substring(0, x).trim());
+                    h = Integer.parseInt(size.substring(x + 1).trim());
+                }
+            } catch (NumberFormatException ignored) {
+                // The screen keeps the fallback, and the dot lands in the middle of a 1080x2400 screen.
+            }
+        }
+        java.util.List<Paths.Pt> path = Places.path(cmd, text, centre, w, h);
+        if (path != null) return path;
+        if (Places.showsMark(cmd)) {
+            int[] mark = Places.markAt(w, h);
+            return Paths.tap(mark[0], mark[1]);
         }
         return null;
     }
