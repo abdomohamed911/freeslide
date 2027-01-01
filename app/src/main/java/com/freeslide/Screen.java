@@ -733,6 +733,15 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    /** True unless the tree says the node is disabled. Read defensively: a dead node answers nothing. */
+    private static boolean enabled(AccessibilityNodeInfo n) {
+        try {
+            return n.isEnabled();
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
     private static boolean isFocused(AccessibilityNodeInfo n) {
         try {
             return n != null && n.isFocused();
@@ -827,6 +836,10 @@ public class Screen extends AccessibilityService {
         if (isCheckable(n)) sb.append(isChecked(n) ? " on" : " off");
         if (isScrollable(n)) sb.append(" scroll");
         if (isFocused(n)) sb.append(" focused");
+        // A disabled control is not a control: Clock's timer screen has three columns and only the active one is
+        // enabled, which is the only way the run can tell where the digits will land. Without it the run pressed
+        // 7, 0, 0 and got 77 minutes.
+        if (!enabled(n)) sb.append(" disabled");
         return sb.toString();
     }
 

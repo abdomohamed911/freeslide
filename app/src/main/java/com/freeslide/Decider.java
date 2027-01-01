@@ -108,6 +108,13 @@ public final class Decider {
                         saidWhy = true;
                         Journal.line(SecondOpinion.line(why));
                     }
+                } else if (why.startsWith("HTTP ")) {
+                    // A provider status is not a fault to trace: it is the model being unavailable, and the stack of
+                    // an exception whose message is "HTTP 429" tells the owner nothing except that something is
+                    // wrong. One line, and the run carries on under its own rules. It still counts as a failure, so
+                    // the second opinion still steps aside after three in a row.
+                    Journal.line("the quick check did not run: the model answered " + why
+                            + ", so this step was checked by the run's own rules only");
                 } else {
                     Journal.line(Crash.stack(t));
                 }
