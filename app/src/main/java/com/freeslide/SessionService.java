@@ -99,8 +99,9 @@ public class SessionService extends Service {
         try {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm == null) return;
-            String line = Journal.status == null || Journal.status.trim().isEmpty()
-                    ? "the task ended" : Journal.status.trim();
+            // One label for every surface: the notice in the shade says what the run's own state says.
+            String line = AgentState.surface(Journal.agent,
+                    Journal.status == null || Journal.status.trim().isEmpty() ? "the task ended" : Journal.status);
             PendingIntent open = PendingIntent.getActivity(this, 1,
                     new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             Notification n = new Notification.Builder(this, CHANNEL)
@@ -270,7 +271,7 @@ public class SessionService extends Service {
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle("Freeslide")
-                .setContentText("working")
+                .setContentText(AgentState.label(Journal.agent))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(open)
@@ -287,7 +288,8 @@ public class SessionService extends Service {
                 new Intent(this, SessionService.class).setAction(ACTION_RESUME),
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
 
-        String title = Journal.step > 0 ? "Freeslide, step " + Journal.step : "Freeslide";
+        String title = "Freeslide, " + AgentState.label(Journal.agent)
+                + (Journal.step > 0 ? ", step " + Journal.step : "");
         Notification.Builder b = new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(clip(title, 40))

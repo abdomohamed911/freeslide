@@ -418,6 +418,11 @@ refusal, so the round can see which models answer.
 Fixed since: the run went looking for an add button on a screen that already showed preset chips and Start. The
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
+Fixed since: the surfaces could disagree about what a run was doing. AgentState.surface is the one line the notification,
+the call screen and the run card show, and the notification's plain and rich forms read AgentState.label(Journal.agent)
+rather than the words "working" or "step N". The call screen shows the run's state whenever the run is not autonomous, so a
+call cannot say "Listening" while the run waits on a permission. test/SurfaceLabelTest.java covers the labels and the
+three surfaces.
 Fixed since: a resumed run never left FreeSlide. The gate refuses every action when the phone will not name the app in
 front ("no application window answered yet"), and the way out only existed for our own screen, so a resumed run was
 refused on every step for four minutes. Nav.unpressableRefusal covers both, Screen.unpressableStable requires the same
@@ -505,7 +510,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.67 (134) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.68 (135) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

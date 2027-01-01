@@ -333,7 +333,11 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
     @Override
     public void onSession(SessionMachine.Snapshot s) {
         runOnUiThread(() -> {
-            chip.setText(label(s.state));
+            // The call screen shows the run's own state when the run needs something: a call that says "Listening"
+            // while the run is waiting on a permission is the two-surfaces-disagree bug in one line.
+            chip.setText(Journal.agent == AgentState.S.AUTONOMOUS
+                    ? label(s.state)
+                    : AgentState.label(Journal.agent));
             chip.setTextColor(color(s.state));
             line.setText(s.line);
             boolean err = s.state == SessionMachine.State.ERROR;

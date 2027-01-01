@@ -140,6 +140,21 @@ public final class AgentState {
         return freshObservation && outcomeVerified;
     }
 
+    /**
+     * The one line every surface shows: the state's own label, then the detail when there is one.
+     *
+     * The notification, the call screen and the run card all call this, so they cannot disagree about what the run is
+     * doing. A surface that invents its own word for the same state is the bug this replaces.
+     */
+    public static String surface(S run, String detail) {
+        String d = detail == null ? "" : detail.trim();
+        String l = label(run);
+        if (d.isEmpty()) return l;
+        // "done · done: ..." says the same thing twice, so the label steps aside when the detail already leads with it.
+        if (d.toLowerCase(Locale.ROOT).startsWith(l)) return d;
+        return l + " \u00b7 " + d;
+    }
+
     /** A line for the journal: what changed, why, and what it was before. */
     public static String line(S from, S to, Event e, String reason, String taskId, String evidence) {
         StringBuilder sb = new StringBuilder("state: ");
