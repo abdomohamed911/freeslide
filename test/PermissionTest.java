@@ -43,8 +43,10 @@ public class PermissionTest {
         ok(refused.startsWith("hard:"), "the model is refused while the dialog is up");
         ok(refused.contains("Do not press Allow or Deny"), "the model is told not to answer it for him");
 
-        ok(com.freeslide.Permission.gaveUp(capture).contains("I stopped"), "an unanswered dialog ends the run");
-        ok(com.freeslide.Permission.GIVE_UP_AFTER == 3, "it gives up after three looks, not forever");
+        ok(com.freeslide.Permission.gaveUp(capture).contains("minutes"),
+                "an unanswered dialog is ended by the ceiling in minutes, not by three looks");
+        ok(!com.freeslide.Permission.say(capture).contains("Allow it for you"),
+                "and the owner is never told the app will answer it");
 
         System.out.println("PermissionTest: " + checks + " checks ok");
     }

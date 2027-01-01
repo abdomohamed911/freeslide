@@ -20,6 +20,18 @@ None of these is defended against, and this document does not pretend otherwise.
 defend against is the accidental cases: a crash mid-request, a torn write, a clock that drifts or is
 changed by the network, a timezone change, and a model or tool trying to spend.
 
+
+## The accessibility service does not survive a kill, and the app cannot turn it back on
+
+If the phone kills Freeslide mid-task, the run comes back from its checkpoint, but Android has turned Freeslide's
+accessibility service off, and no app may switch its own accessibility service back on: only the owner can, from
+Settings. This is a platform rule, not a defect in this app, and it is why a recovered run used to start and then fail
+with "screen control is off" and no explanation. The app now says it in the chat, in plain words, with the tap path
+(Settings, Accessibility, Installed apps, Freeslide, on), and it keeps the goal so the task can be sent again once the
+service is on. **DUZZ DEVICE TEST PASSED on 1.44.74, 1 January**: the message and the kept goal both appeared. Do not
+"fix" this by trying to re-enable the service programmatically; that is not possible and any attempt is a lie to the
+owner.
+
 ## 2. Not built yet
 
 - **No credits anywhere in the UI.** The line exists (`Credits.describe()`), the recent ledger lines

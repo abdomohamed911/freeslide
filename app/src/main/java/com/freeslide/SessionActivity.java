@@ -339,7 +339,11 @@ public final class SessionActivity extends Activity implements SessionMachine.Li
                     ? label(s.state)
                     : AgentState.label(Journal.agent));
             chip.setTextColor(color(s.state));
-            line.setText(s.line);
+            // And while the run is waiting, the line under it is the run's own sentence, the same one the shade and
+            // the chat carry: "waiting for you" alone never said what was being waited on.
+            boolean runWaiting = Journal.state == Journal.State.WAITING
+                    && Journal.status != null && !Journal.status.trim().isEmpty();
+            line.setText(runWaiting ? Journal.status : s.line);
             boolean err = s.state == SessionMachine.State.ERROR;
             errorBox.setVisibility(err ? View.VISIBLE : View.GONE);
             if (err) {

@@ -7,7 +7,7 @@ screenshots assume a web app it can start and photograph, which a native Android
 of that is used here. The harness fails if this file is older than the last commit that changed the
 app, or if it loses its Stage, its Next step or its risks.
 
-Stage: the grounded path is on. Questions go to gemini-2.5-flash-lite with the google_search tool, streamed,
+Stage: a dialog the phone is showing no longer stops a run: the loop parks on it before the step does anything, looks once a second (Park.LOOK_MS), keeps the run alive, and carries on from the same step when the answer comes, with a five minute ceiling that says so in the chat. The three P0 rows verified on the device on 1.44.73/1.44.74 are recorded as passed. the grounded path is on. Questions go to gemini-2.5-flash-lite with the google_search tool, streamed,
 with Google's search suggestions drawn unmodified under the live answer, and with a 45 second ceiling, real
 steps and a Stop. Only the answer text is stored. Google's terms say a
 grounded result may only be shown together with its search suggestions, up to five, unmodified, and this
@@ -550,7 +550,7 @@ ended. That is what killed live voice the moment another app came to the front. 
 gates every callback and the setup send on the socket still being the live one, and a failed resume no longer
 ends the call: the session only ends when no open socket is left. test/SocketsTest.java fails if the guard goes.
 
-Next step: live voice must survive another app coming forward (1.44.57, the socket guard), and that row needs a
+Next step: run one full Duzz round on the 1.44.75 candidate, starting with the dialog row (a capture-consent prompt with a run inside its first step) and kill recovery on a task that gets three or four steps in before the kill.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

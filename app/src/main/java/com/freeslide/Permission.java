@@ -18,9 +18,6 @@ public final class Permission {
     private Permission() {
     }
 
-    /** How many times the same dialog may be seen before the run gives up on it. */
-    public static final int GIVE_UP_AFTER = 3;
-
     private static boolean has(List<String> labels, String... words) {
         if (labels == null) return false;
         for (String line : labels) {
@@ -95,10 +92,15 @@ public final class Permission {
                 + "until it is answered. Do not press Allow or Deny";
     }
 
-    /** The line a run ends with when the dialog never got answered. */
+    /**
+     * The line a run ends with when the dialog outlasts the wait.
+     *
+     * A dialog no longer stops a run by being seen a few times: the run parks and looks once a second, and only the
+     * ceiling in {@link Park} ends it. This is the sentence for that case, and it says the time that was spent.
+     */
     public static String gaveUp(String permission) {
         String what = permission == null || permission.isEmpty() ? "a permission" : permission;
-        return "the dialog about " + what + " was still there after " + GIVE_UP_AFTER
-                + " looks, so I stopped instead of waiting for an answer that is not coming";
+        return "the dialog about " + what + " was still there after " + Park.ceilingMinutes()
+                + " minutes, so I stopped instead of waiting for an answer that is not coming";
     }
 }

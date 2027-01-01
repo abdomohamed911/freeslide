@@ -499,7 +499,6 @@ public final class Runner implements Runnable {
     /** The permission a dialog in front is asking for, in plain words, while the run is waiting on the owner. */
     private static volatile String permissionUp = "";
     private static String lastPermission = "";
-    private static int permissionLooks = 0;
 
     /** What a permission dialog is asking for right now, or "" when there is none in front. */
     static String permissionUp() {
@@ -784,6 +783,52 @@ public final class Runner implements Runnable {
                     Journal.line("resumed after the takeover at step " + step);
                     step--;
                     continue;
+                }
+
+                // A dialog in front is the owner's to answer, and the run waits for it with the run still alive.
+                // It stops here, before the step does anything, so a prompt that goes away leaves the same step to
+                // run instead of a run that ended at step 0. The look is once a second (Park.LOOK_MS), and the only
+                // thing that ends the wait is the ceiling, which is said in the chat when it passes.
+                if (Screen.I != null) {
+                    String asking = permissionInFront(java.util.Collections.<String>emptyList(), Screen.I.foreground());
+                    if (!asking.isEmpty()) {
+                        notePermission(asking);
+                        Journal.line("permission: " + Park.began(asking));
+                        Overlay.showStatus(ctx(), "waiting for your answer");
+                        long parkedAt = System.currentTimeMillis();
+                        boolean answered = false;
+                        while (!stop && Park.stillWaiting(System.currentTimeMillis() - parkedAt)) {
+                            Screen.sleep(Park.LOOK_MS);
+                            String still = permissionInFront(java.util.Collections.<String>emptyList(),
+                                    Screen.I == null ? "" : Screen.I.foreground());
+                            if (still.isEmpty()) {
+                                answered = true;
+                                break;
+                            }
+                            if (!still.equals(asking)) {
+                                asking = still;
+                                notePermission(still);
+                            }
+                        }
+                        if (stop) break;
+                        if (!answered) {
+                            Journal.line("permission: the dialog about " + asking + " outlasted the wait");
+                            outcome = Park.tooLong(asking);
+                            end = Journal.State.FAILED;
+                            break;
+                        }
+                        Journal.line("permission: " + Park.answered(asking));
+                        permissionUp = "";
+                        lastPermission = "";
+                        try {
+                            if (Screen.I != null) Screen.I.clearSystemDialog();
+                        } catch (Throwable ignored) {
+                        }
+                        Journal.setState(Journal.State.RUNNING, "step " + step);
+                        Overlay.showStatus(ctx(), "step " + step);
+                        step--;
+                        continue;
+                    }
                 }
 
                 Decider.Say say = Decider.forStep(step - 1);
@@ -1252,22 +1297,17 @@ public final class Runner implements Runnable {
                 if (!perm.equals(lastPermission)) {
                     Journal.line("permission: " + perm + " is being asked for");
                     lastPermission = perm;
-                    permissionLooks = 0;
                 }
                 permissionUp = perm;
-                permissionLooks++;
                 sb.append("note: ").append(Permission.say(perm)).append('\n');
+                // The dialog is named here and the run keeps its step: the waiting happens at the step boundary, in
+                // the loop, where the run is parked and alive. This used to stop the run after three looks, which is
+                // how a fifteen second consent prompt ended a task at step 0 with nothing said.
                 Journal.setState(Journal.State.WAITING, Permission.say(perm));
-                if (permissionLooks >= Permission.GIVE_UP_AFTER) {
-                    Journal.line("permission: " + Permission.gaveUp(perm));
-                    Journal.setState(Journal.State.FAILED, "I stopped: " + Permission.gaveUp(perm));
-                    stop();
-                }
             } else if (!permissionUp.isEmpty()) {
                 Journal.line("permission: the dialog about " + permissionUp + " is gone");
                 permissionUp = "";
                 lastPermission = "";
-                permissionLooks = 0;
                 if (Journal.state == Journal.State.WAITING) {
                     Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Journal.maxStep);
                 }

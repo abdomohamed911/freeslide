@@ -16,6 +16,27 @@ The owner can overrule this in one word; the move would then be made as a clean,
 
 ---
 
+## 0. The first row that passed three times in a row
+
+The core acceptance row passed three consecutive times on a device on 1 January, on 1.44.74 (vc141, `c367b6d`), at
+14:47, 14:50 and 14:53. Each of the three: the chat in front, "go home", the launcher in front, the card reading
+"DONE · Pixel Launcher · done: Went to the Android home screen.", the bubble reading "Went to the Android home screen.
+Result: done (1 action on the phone).", no "Do this?" card, no WAITING_APPROVAL, and no ask line. The in-flight
+checkpoints are on the record in each run ("checkpoint: in flight plan press the home button at step 1", then
+"checkpoint: in flight key home at step 1"). The drawer passed in the same round (New chat, Recap, Logs, Memory,
+Settings, then Chats with four saved chats newest first) and the chip stayed scoped to its own chat.
+
+**DUZZ DEVICE TEST PASSED, three times, 1 January 2027.** This is the first row in the project with three consecutive
+passes on a screen, and the reason it is at the top of this report is that it is the standard the rest of the matrix is
+now held to.
+
+The root cause it closed is worth keeping in one line: the gate answered in two shapes, `hard:` for a refusal and
+`confirm:` for a question, and the caller sliced eight characters off anything that was not `hard:`, so the auto-home
+refusal fell into the question branch and the command the app had just refused was offered back as a card. The gate now
+speaks exactly those two shapes and a test holds it (`GateAnswerShapeTest`).
+
+---
+
 ## 1. Executive Summary
 
 FreeSlide is a working Android phone agent: it reads the screen through an accessibility service, asks a model for
@@ -323,6 +344,9 @@ actually shown, what only a test has shown, and what nobody knows yet.
 | The connection test while the tier is Unknown | 1.44.73 | **DUZZ DEVICE TEST PASSED** | "paid requests are switched off, so nothing was spent" |
 | A stop under an approval card | 1.44.73 | **DUZZ DEVICE TEST PASSED** | "stopped by the owner, which is not a denial", BLOCKED STOPPED |
 | A new chat's chip shows its own state | 1.44.73 | **DUZZ DEVICE TEST PASSED** | a new chat showed idle, with nothing carried over |
+| The core row, chat to home to done, three consecutive times | 1.44.74 | **DUZZ DEVICE TEST PASSED (3 of 3)** | the launcher in front, done carrying its name, no card, no ask line, in all three |
+| A system dialog parks the run instead of stopping it | 1.44.75 | **NOT TESTED** | the 1.44.74 round proved the run had already stopped at step 0; `Park` removes that stop |
+| Kill recovery | 1.44.75 | **BLOCKED** | the test task stopped itself on the stall guard ("no progress ... 3 steps in a row"), so there was nothing left to interrupt; the guard behaved correctly |
 
 ### Code complete with a test, and no device verdict
 
