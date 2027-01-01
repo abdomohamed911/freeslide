@@ -606,6 +606,20 @@ public class MainActivity extends Activity {
         // One deadline for the whole answer: the deciding call, the search and the writing all read it.
         Model.deadline = System.currentTimeMillis() + Deadline.ANSWER_MS;
         Journal.setState(Journal.State.IDLE, "reading that");
+        // The send is on the record before anything goes out. The run clears this journal when it starts, so without
+        // this a goal that took forty seconds to be read as a task left no line at all, and a dialog that was in front
+        // while it was read looked like the app doing nothing. The run writes this as its first line.
+        String askingNow = "";
+        try {
+            askingNow = Runner.permissionInFront(java.util.Collections.<String>emptyList(), "");
+        } catch (Throwable ignored) {
+        }
+        Journal.beforeRun = "the goal was sent and read as a task or a question"
+                + (askingNow.isEmpty() ? "" : " while " + askingNow + " was in front");
+        if (!askingNow.isEmpty()) {
+            Journal.line("permission: " + askingNow + " is being asked for while the goal is read");
+            Journal.setState(Journal.State.WAITING, Permission.say(askingNow));
+        }
         render();
         new Thread(() -> {
             String f = Device.facts(MainActivity.this);

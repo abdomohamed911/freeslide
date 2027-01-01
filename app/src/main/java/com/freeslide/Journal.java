@@ -51,6 +51,16 @@ public final class Journal {
             return "";
         }
     }
+    /**
+     * The line that belongs to the moment before a run starts.
+     *
+     * A goal is read as a task or a question by a model call, which on the fallback chain can take forty seconds, and
+     * the run clears this journal when it starts. A dialog in front during that wait then left no line at all, so the
+     * row looked like an app that had done nothing. This is carried across the clear and written as the run's first
+     * line.
+     */
+    public static volatile String beforeRun = "";
+
     public static volatile String status = "Nothing running.";
     public static volatile String plan = "";
     public static volatile String model = "";

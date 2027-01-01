@@ -550,7 +550,7 @@ ended. That is what killed live voice the moment another app came to the front. 
 gates every callback and the setup send on the socket still being the live one, and a failed resume no longer
 ends the call: the session only ends when no open socket is left. test/SocketsTest.java fails if the guard goes.
 
-Next step: run one full Duzz round on the 1.44.75 candidate, starting with the dialog row (a capture-consent prompt with a run inside its first step) and kill recovery on a task that gets three or four steps in before the kill.
+Next step: build and publish 1.44.76 with the pre-run window on the record, then run the dialog row again with the prompt arriving before the first step.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

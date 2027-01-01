@@ -617,6 +617,12 @@ public final class Runner implements Runnable {
         // left nothing at all on the phone: no note, no card, no interrupted chip, no explanation.
         Actions.saveCheckpoint("", "");
         Journal.clear();
+        // The clear takes the lines from before the run with it, and those lines are the only record of a goal that
+        // spent time being read as a task with a dialog in front. The last of them is written back as the run's first.
+        if (Journal.beforeRun != null && !Journal.beforeRun.trim().isEmpty()) {
+            Journal.line("start: " + Journal.beforeRun);
+            Journal.beforeRun = "";
+        }
         Journal.maxStep = Prefs.maxSteps();
         Journal.setState(Journal.State.RUNNING, "starting");
         long t0 = System.currentTimeMillis();
