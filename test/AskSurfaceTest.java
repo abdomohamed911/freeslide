@@ -77,7 +77,7 @@ public class AskSurfaceTest {
         ok(actions.contains("returned = true"), "one tap, one action: no second ask");
         // The expiry check still refused the first command after the answer, and only the re-issue got through.
         ok(actions.contains("so the answer stands"), "an answer with the same app and control is never expired");
-        ok(actions.contains("if (nowPkg.equals(askedPackage)"), "the app the question named is compared");
+        ok(actions.contains("boolean sameApp = nowPkg.equals(askedPackage)"), "the app the question named is compared");
         ok(actions.contains("so nothing was pressed"), "and it is not treated as a refusal");
         ok(actions.contains("ask: raised for "), "the raise is journaled");
         ok(actions.contains("ask: the answer came back "), "the answer is journaled");

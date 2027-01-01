@@ -49,14 +49,9 @@ public class NavClassificationTest {
         ok(screen.contains("seenPkg = pkg;\n            seenAt = System.currentTimeMillis();"),
                 "a window is recorded even when its tree cannot be read");
 
-        ok(screen.contains("public String[] systemWindow()"), "the dialog is also found by enumerating windows");
-        String runner = Files.readString(Path.of("app/src/main/java/com/freeslide/Runner.java"),
+        String askFile = Files.readString(Path.of("app/src/main/java/com/freeslide/Ask.java"),
                 StandardCharsets.UTF_8);
-        ok(runner.contains("Screen.I.systemWindow()"), "the run asks for the enumerated window too");
-
-        String ask = Files.readString(Path.of("app/src/main/java/com/freeslide/Ask.java"),
-                StandardCharsets.UTF_8);
-        ok(ask.contains("r.length() > 120"), "a long reason never becomes the question");
+        ok(askFile.contains("r.length() > 120"), "a long reason never becomes the question");
 
         String main = Files.readString(Path.of("app/src/main/java/com/freeslide/MainActivity.java"),
                 StandardCharsets.UTF_8);

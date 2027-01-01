@@ -397,10 +397,18 @@ public final class Actions {
             // The owner answered, and the app and the control are the ones the question named: that is the
             // approval, and no screen fingerprint is allowed to expire it. Before this, the expiry check still
             // ran on the first command after the answer, refused it, and only the re-issue got through.
-            if (nowPkg.equals(askedPackage)
-                    && (id <= 0 || askedLabel.isEmpty() || askedLabel.equals(svc.label(id)))) {
+            // The app and the control matching is not the whole question: the answer belongs to the screen and the
+            // task it was asked on, inside the minute. Without this the shortcut let an approval be reused on a
+            // screen that had moved and on a task that had changed, which is the hole this closes.
+            boolean sameApp = nowPkg.equals(askedPackage);
+            boolean sameControl = id <= 0 || askedLabel.isEmpty() || askedLabel.equals(svc.label(id));
+            boolean fresh = Approval.valid(askedFingerprint, svc.currentFingerprint(), askedTask, taskId,
+                    askedAtMs, System.currentTimeMillis(), 60_000L);
+            if (sameApp && sameControl && fresh) {
                 returned = true;
-                Journal.line("ask: the app and the control are the ones the question named, so the answer stands");
+                Journal.line("ask: the app, the control, the screen and the task are the ones the question named, so the answer stands");
+            } else if (sameApp && sameControl) {
+                Journal.line("ask: the app and the control match but the screen or the task moved, so the answer does not stand");
             }
             if (!returned && !nowPkg.equals(askedPackage) && !askedPackage.isEmpty()) {
                 // The owner answered in the app, so the app the question was about is no longer in front.
