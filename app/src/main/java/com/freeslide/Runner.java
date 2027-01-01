@@ -626,7 +626,8 @@ public final class Runner implements Runnable {
         // The same for the last window the event stream carried. A dialog that appears before the run starts is
         // written by the listener and then wiped by the clear above, which is how five rounds concluded the app
         // could not see a dialog when the truth was that the line had been erased a second later.
-        String carriedWindow = Screen.lastWindowLine();
+        String carriedWindow = Screen.lastDialogLine();
+        if (carriedWindow.isEmpty()) carriedWindow = Screen.lastWindowLine();
         if (carriedWindow.isEmpty()) {
             Journal.line("window: no window was recorded by the event stream before this run started");
         } else {

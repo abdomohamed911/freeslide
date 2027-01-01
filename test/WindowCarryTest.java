@@ -24,7 +24,7 @@ public class WindowCarryTest {
                 StandardCharsets.UTF_8);
         ok(screen.contains("public static String lastWindowLine()"), "the newest window line is readable");
         int note = screen.indexOf("private void noteWindow(");
-        String body = screen.substring(note, Math.min(screen.length(), note + 3600));
+        String body = screen.substring(note, Math.min(screen.length(), note + 7000));
         ok(body.contains("Journal.line(\"window: \" + triple)"), "every distinct window is written as it arrived");
         ok(!body.contains("&& !Permission.fromWindow("),
                 "and the record is not gated on the classification, which hid the erased line");

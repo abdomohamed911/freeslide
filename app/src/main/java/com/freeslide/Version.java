@@ -9,8 +9,8 @@ package com.freeslide;
  */
 public final class Version {
 
-    public static final String NAME = "1.44.80";
-    public static final int CODE = 147;
+    public static final String NAME = "1.44.81";
+    public static final int CODE = 148;
 
     private Version() {
     }

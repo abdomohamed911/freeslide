@@ -168,9 +168,9 @@ public class Screen extends AccessibilityService {
                     lastPkg = p.toString();
                     lastPkgAt = System.currentTimeMillis();
                 }
-                if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-                    noteWindow(event);
-                }
+                // Both event types, because a dialog that owns no application window can arrive only as a
+                // windows-changed: the background-run prompt did not appear as a state change at all.
+                noteWindow(event);
             }
         } catch (Throwable t) {
             callbackThrew("onAccessibilityEvent", t);
@@ -194,6 +194,13 @@ public class Screen extends AccessibilityService {
         return lastWindowLine;
     }
 
+    /** The newest window that reads as a dialog, which is the one worth carrying into a run. */
+    private static volatile String lastDialogLine = "";
+
+    public static String lastDialogLine() {
+        return lastDialogLine;
+    }
+
     /**
      * A window appeared. If it is not ours, remember what it says.
      *
@@ -206,7 +213,10 @@ public class Screen extends AccessibilityService {
         try {
             CharSequence p = event.getPackageName();
             String pkg = p == null ? "" : p.toString();
-            if (pkg.isEmpty() || Front.own(pkg, ownPackage())) return;
+            // Not "pkg.isEmpty(): return". A system dialog that belongs to no app reports no package, and dropping
+            // those is why the "Let app always run in background?" prompt never reached the record while the soft
+            // keyboard did. Only our own windows are skipped.
+            if (Front.own(pkg, ownPackage())) return;
             // The package alone is worth recording: a dialog that cannot be read is still a dialog, and the run
             // has to be able to say it is waiting on one.
             seenPkg = pkg;
@@ -254,6 +264,7 @@ public class Screen extends AccessibilityService {
                 seenLogged = triple;
                 windowsLogged++;
                 lastWindowLine = triple;
+                if (!Permission.fromWindow(seenPkg, seenClass, seenTitle, seenButtons).isEmpty()) lastDialogLine = triple;
                 Journal.line("window: " + triple);
             }
         } catch (Throwable t) {
@@ -317,8 +328,9 @@ public class Screen extends AccessibilityService {
     public String[] systemDialog() {
         long at = seenAt;
         if (at == 0 || System.currentTimeMillis() - at > 120000) return null;
-        String pkg = seenPkg;
-        if (pkg == null || pkg.isEmpty() || Front.own(pkg, ownPackage())) return null;
+        String pkg = seenPkg == null ? "" : seenPkg;
+        if (!pkg.isEmpty() && Front.own(pkg, ownPackage())) return null;
+        if (pkg.isEmpty() && Permission.fromWindow(pkg, seenClass, seenTitle, seenButtons).isEmpty()) return null;
         return new String[]{pkg, seenTitle, seenButtons, seenClass};
     }
 
@@ -330,6 +342,7 @@ public class Screen extends AccessibilityService {
         seenButtons = "";
         seenClass = "";
         seenLogged = "";
+        lastDialogLine = "";
     }
 
     /** The app in front, from the newest window event, falling back to the window root. */
