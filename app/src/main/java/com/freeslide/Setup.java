@@ -113,10 +113,20 @@ public final class Setup {
             case OFF:
                 return ar
                         ? "التحكم في الشاشة مقفول. افتحه مرة واحدة من إعدادات إمكانية الوصول، والتطبيق بياخده لوحده."
-                        : "Screen control is off. Turn it on once in accessibility settings; the app picks it up by itself.";
+                        : "Screen control is off in Android's own list, so the app cannot see or touch the screen. Find "
+                        + "\"Freeslide screen control\" in that list and turn it on; the app picks it up by itself."
+                        + lastSeen();
             default:
                 return ar ? "التحكم في الشاشة شغّال." : "Screen control is running.";
         }
+    }
+
+    /** When screen control was last seen on, in the owner's clock, or nothing when it never was. */
+    static String lastSeen() {
+        long at = Prefs.screenOnAt();
+        if (at <= 0) return "";
+        return " It was last on at " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                .format(new java.util.Date(at)) + ".";
     }
 
     /**

@@ -401,10 +401,35 @@ public class MainActivity extends Activity {
         recover();
     }
 
+    /**
+     * The switch and the service, compared every time the app comes back to the front.
+     *
+     * The card used to show whatever was true when the service last connected: the owner switched screen control off
+     * in Android and the app went on saying "switch: on, running: yes", which is the dangerous direction to be wrong
+     * in. One settings read is cheap, so it is done here and the card is corrected either way.
+     */
+    private void recheckScreenControl() {
+        try {
+            boolean listed = Setup.screenOn(this);
+            boolean running = Screen.I != null;
+            if (listed == running) return;
+            Journal.line("screen control: Android's list says " + (listed ? "on" : "off")
+                    + " and the service is " + (running ? "running" : "not running"));
+            android.widget.TextView warn = findViewById(R.id.setupWarn);
+            android.view.View card = findViewById(R.id.setupCard);
+            if (warn != null && card != null) {
+                warn.setText(Setup.line(this));
+                card.setVisibility(android.view.View.VISIBLE);
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         Journal.addListener(refresh);
+        recheckScreenControl();
         // Settings has a Models row; it opens this screen with the sheet asked for, so a model can be chosen without
         // hunting for the header chip.
         try {

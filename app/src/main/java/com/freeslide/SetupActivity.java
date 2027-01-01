@@ -205,6 +205,12 @@ public class SetupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        // The sheet can change a setting this screen shows, and the row kept reading the value it had when the screen
+        // was first built: Action speed said "Fast" while the sheet's own choice was Balanced.
+        try {
+            build();
+        } catch (Throwable ignored) {
+        }
         build();
         renderMachine();
         // The notification row is read again here, not only in onCreate: granting access in Android's own
