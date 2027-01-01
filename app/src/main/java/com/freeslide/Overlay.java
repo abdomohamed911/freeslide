@@ -650,7 +650,7 @@ public final class Overlay {
                 // task stops and the owner sees nothing. Record where it is so that can be checked.
                 int[] at = new int[2];
                 try {
-                    root.getLocationOnScreen(at);
+                    root.getLocationInWindow(at);
                 } catch (Throwable ignored) {
                 }
                 Journal.line("overlay: asking at " + at[0] + "," + at[1] + " size " + root.getWidth() + "x"
@@ -661,7 +661,17 @@ public final class Overlay {
                     root.post(() -> {
                         int[] b = new int[2];
                         try {
-                            allow.getLocationOnScreen(b);
+                            // In-window, then the window's own screen offset: the same space a tap uses. The old
+                            // number was in a different space from the one anything consumes, which sent the tester
+                            // to the wrong place on the screen.
+                            allow.getLocationInWindow(b);
+                            int[] win = new int[2];
+                            try {
+                                root.getLocationOnScreen(win);
+                            } catch (Throwable ignored) {
+                            }
+                            b[0] += win[0];
+                            b[1] += win[1];
                         } catch (Throwable ignored) {
                         }
                         Journal.line("overlay: allow at " + (b[0] + allow.getWidth() / 2) + ","
