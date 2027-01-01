@@ -260,3 +260,14 @@ Three things follow, and the app can only do the first two:
 - **The safety groups are read off words and packages.** A control labelled in a way the lists do not know
   is judged by where it is. That is why an unplaceable action is asked about rather than run.
 - **None of stages 2 to 5 has run on a phone.** Every item in the phone checklist is NOT RUN.
+
+## Approvals are finger-only, by decision
+
+The approval card is not exposed to the accessibility tree and cannot be answered by anything automated. Its buttons
+carry no id and no description, the agent cannot act on its own screen, the Control API asks Safety before it acts, and
+the relay has no path to a tap. An approval the agent can press is not an approval, so this is a decision, not a
+fallback: do not "improve" it by giving the card accessible buttons without refusing every automated path in the same
+place the tap would be dispatched, with a test for each path.
+
+The consequence is stated rather than hidden: **send, pay and delete approvals are a human test**. A device round run
+by an automated harness cannot pass those rows, and they are recorded as a human test rather than as passed.
