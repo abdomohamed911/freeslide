@@ -426,6 +426,14 @@ card's answer is three-way (allow, deny, stopped) and a stop ends the run as STO
 question was up". A long reason can no longer become the card's body. The task path asks the
 billing tier before it runs, so a working key with no declared tier no longer ends a task with the Settings sentence.
 test/NavClassificationTest.java covers all of it.
+Fixed since: "done" was gated. On 1.44.70 rep 3 the model reached the launcher, said done, and the app sent the phone home
+and raised an approval card for it, blocking the run. done, fail and stop are statements, not actions, and are bookkeeping
+now: never gated, never a card, never routed through the own-screen refusal.
+Fixed since: a stop while a card was pending still read as a denial. The decision now treats Runner.stopped() as a stop
+whatever the card answered, and the journal prints "stopped" rather than "deny".
+Fixed since: the connection test was refused while the tier was Unknown, which is the exact first-run wall the owner asked
+to remove. Model.test sets a flag that makes a model eligible regardless of tier for that one call, cleared in a finally;
+nothing else reads it, so no other request is let through. test/DoneNotGatedTest.java covers all three.
 Fixed since: a screen with no elements at all dead-ended, because a vision proposal had to resolve to a named element.
 Grid gives the 0 to 1000 grid for that one case and fences it in code: usable only when the element list is empty, never
 over a number, and a written reason of at least a dozen characters is required. The press becomes the same tap every other
@@ -538,7 +546,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.70 (137) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.71 (138) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

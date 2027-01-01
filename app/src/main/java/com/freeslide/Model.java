@@ -63,7 +63,17 @@ public final class Model {
      * This is what makes the fallback a fallback rather than a refusal: a paid model at the front of
      * the chain is skipped, not fatal.
      */
+    /**
+     * True when the connection test is running.
+     *
+     * The owner's rule is that while the tier is Unknown nothing runs except the connection test, because a new user
+     * has to be able to prove the key before choosing a tier. Nothing else reads this, so no other request is let
+     * through by it.
+     */
+    private static volatile boolean testing = false;
+
     public static boolean eligible(String model) {
+        if (testing) return Routing.eligible(model, true, Prefs.baseUrl(), Prices.Tier.PAID);
         return Routing.eligible(model, Prefs.paidEnabled(), Prefs.baseUrl(), Prefs.billingTier());
     }
 
@@ -1060,7 +1070,11 @@ public final class Model {
         List<Msg> msgs = new ArrayList<>();
         msgs.add(new Msg("user", "Reply with the single word: ok", null));
         long t0 = System.currentTimeMillis();
-        Result r = send(msgs, new Cb() {
+        // The one request allowed while the tier is Unknown: proving the key works.
+        testing = true;
+        Result r;
+        try {
+            r = send(msgs, new Cb() {
             @Override
             public void onDelta(String s) {
             }
@@ -1074,6 +1088,9 @@ public final class Model {
                 return false;
             }
         }, chain);
+        } finally {
+            testing = false;
+        }
         long ms = System.currentTimeMillis() - t0;
         StringBuilder sb = new StringBuilder();
         if (r.text != null && !r.text.trim().isEmpty() && r.error == null) {

@@ -363,13 +363,14 @@ public final class Actions {
             a.move(Action.State.WAITING_APPROVAL, System.currentTimeMillis());
             int answer = Overlay.confirm(svc, askWords);
             boolean ok = answer == 1;
-            Journal.line("ask: the answer came back " + (ok ? "allow once" : "deny")
+            Journal.line("ask: the answer came back " + (answer == 1 ? "allow once" : (answer == -1 ? "stopped" : "deny"))
                     + " (front is now " + (svc.foreground().isEmpty() ? "nothing" : svc.foreground()) + ")");
             SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
             // A live call is a run: it has an owner in front of it, so it can be asked. Answering
             // "stopped" here is what made voice refuse every risky action instead of asking.
             if (!Runner.running && !Live.active) return "stopped";
-            if (answer == -1) {
+            // A stop while the card is up is a stop, whether the card itself said so or the run was stopped under it.
+            if (answer == -1 || Runner.stopped()) {
                 // Stopping is not refusing. He asked for the two to be different things, and a STOP that reads
                 // as "you said no" tells him he declined something he never saw.
                 String r = "stopped by the owner while the question was up";
@@ -663,10 +664,13 @@ public final class Actions {
     }
 
     /** The commands that only write something down, so nothing on the screen is involved. */
-    static boolean isBookkeeping(String cmd) {
+    public static boolean isBookkeeping(String cmd) {
         String c = cmd == null ? "" : cmd.trim().toLowerCase(java.util.Locale.ROOT);
+        // done, fail and stop are statements, not actions on the phone: gating them asked the owner's permission for
+        // saying the task had finished, and the run blocked on the card until he stopped it.
         return c.equals("plan") || c.equals("note") || c.equals("say") || c.equals("observe")
-                || c.equals("apps") || c.equals("notifications") || c.equals("read");
+                || c.equals("apps") || c.equals("notifications") || c.equals("read")
+                || c.equals("done") || c.equals("fail") || c.equals("stop");
     }
 
     private static String shown(String cmd, String text) {
