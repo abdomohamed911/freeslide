@@ -56,6 +56,11 @@ public class TimerStartTest {
         ok(runner.contains("Timers.afterIntent(timerSeconds, showing)"),
                 "the run asks what to say from the screen it just read, not from the intent");
         ok(runner.contains("Timers.onScreen(timerSeconds)"), "and says so when the system path was unavailable");
+        String clock = Files.readString(Path.of("app/src/main/java/com/freeslide/ClockTimer.java"),
+                StandardCharsets.UTF_8);
+        ok(clock.contains(".putExtra(AlarmClock.EXTRA_SKIP_UI, true)"),
+                "the timer is started with no setup screen, whose last-used digits were read as the timer");
+        ok(runner.contains("NotifSvc.live()"), "and the read-back includes the shade, where the timer posts its row");
         String actions = Files.readString(Path.of("app/src/main/java/com/freeslide/Actions.java"),
                 StandardCharsets.UTF_8);
         ok(actions.contains("Timers.emptyStart(goal, cmd, label, screenNow)"),

@@ -39,12 +39,17 @@ public final class ClockTimer {
         try {
             Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
                     .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
-                    .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    // No setup screen. With the screen shown, Clock opened its timer screen holding the last used
+                    // digits (00 00 07 from an earlier task) and the run read those instead of the timer it had just
+                    // asked for, then spent its steps pressing the keypad. Skipping the screen starts the timer and
+                    // leaves nothing on Clock's screen to misread; the read-back comes from the shade, where the
+                    // timer posts its own row.
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
                     .putExtra(AlarmClock.EXTRA_MESSAGE, Timers.words(seconds))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             c.startActivity(i);
-            Journal.line("timer: asked the system Clock for " + Timers.words(seconds) + " (it opens the screen, so the "
-                    + "run reads the countdown back)");
+            Journal.line("timer: asked the system Clock for " + Timers.words(seconds)
+                    + " (no setup screen, so the run reads the timer from the shade and not from Clock's digits)");
             return true;
         } catch (Throwable t) {
             Journal.line("timer: the system would not set it (" + Crash.firstLine(t) + "), so the run does it on the screen");

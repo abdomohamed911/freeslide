@@ -741,7 +741,14 @@ public final class Runner implements Runnable {
                     msgs.add(new Msg("user", Timers.onScreen(timerSeconds), null));
                 } else {
                     Screen.sleep(1500);
-                    int showing = Timers.shown(screenText());
+                    // The shade, not only the screen: with no setup screen the timer is not on the Clock screen at
+                    // all, and its own notification row ("Timer for 7 minutes") is the only place the length appears.
+                    String readback = screenText();
+                    try {
+                        readback = readback + "\n" + String.join("\n", NotifSvc.live());
+                    } catch (Throwable ignored) {
+                    }
+                    int showing = Timers.shown(readback);
                     Journal.line("timer: after the system request the screen shows " + showing + "s of "
                             + timerSeconds + "s asked");
                     msgs.add(new Msg("user", Timers.afterIntent(timerSeconds, showing), null));
