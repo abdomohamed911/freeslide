@@ -36,6 +36,15 @@ line and the journal now say which basis was used.
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
 
+The release audit started (1.44.56, no app change). reports/release-audit/ holds the deliverables for the master
+execution prompt: 01-architecture.md (eight diagrams, each with the file and line it was read from) and
+02-feature-inventory.md (feature, in code with evidence, on a phone with the build and the date, and nothing filled in
+from source alone). README.md indexes the six and says which are not written yet. The inventory lists six gaps found
+while reading: no Quick Settings tile in the source at all, sessionResumptionUpdate never read, no cursor path for
+scroll/type/enter/open, a custom-layout notification still readable as "(no words in it)", the grounded path's
+session-long latch, and no device evidence for landscape, theme, font scale, the Control API, approvals for
+send/pay/delete or microphone audio.
+
 The version is where the page is drawn, the grounded call walks models, and the chat answer is the list (1.44.56). The
 version line was added in onCreate and build() calls rows.removeAllViews(), so it was wiped before the page appeared: the
 tester scrolled the whole of Settings and found nothing. It is added in build() now. The grounded call used one hardcoded
