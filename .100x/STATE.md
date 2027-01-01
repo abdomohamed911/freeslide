@@ -550,7 +550,7 @@ ended. That is what killed live voice the moment another app came to the front. 
 gates every callback and the setup send on the socket still being the live one, and a failed resume no longer
 ends the call: the session only ends when no open socket is left. test/SocketsTest.java fails if the guard goes.
 
-Next step: publish 1.44.96 (the screen-control sentence is in the card the owner reads, with the words to look for and the last time it was on; the card is re-checked on every resume; Settings rebuilds its rows on resume), then tomorrow's timer, Send and delete rows.
+Next step: publish 1.44.97 (the wizard step and the main card both draw Setup.recovery, one text for one switch), then tomorrow's timer, Send and delete rows.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

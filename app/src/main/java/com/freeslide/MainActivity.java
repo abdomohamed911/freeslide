@@ -453,18 +453,9 @@ public class MainActivity extends Activity {
                 // started the service. "Turn it on" without saying which is what left the owner guessing on a phone
                 // where a sideloaded app's accessibility is switched off by the system on some restarts.
                 boolean listed = Setup.screenOn(this);
-                long seen = Prefs.screenOnAt();
-                String when = seen <= 0 ? ""
-                        : " It was last on at " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
-                        .format(new java.util.Date(seen)) + ".";
-                warn.setText((listed
-                        ? "Screen control is on in Android's list, but Android has not started it, so the app cannot "
-                        + "see or touch the screen yet. Open Freeslide once more; if it stays like this, turn the "
-                        + "switch off and on again."
-                        : "Screen control is off in Android's own list, so the app cannot see or touch the screen. "
-                        + "Android can take it away when the phone sleeps, and it must be turned on by hand: in that "
-                        + "list, find \"Freeslide screen control\" and turn it on.")
-                        + when);
+                // One text for every surface that says this: Setup.recovery. A second copy here is how the card
+                // and the wizard came to say different things about the same switch.
+                warn.setText(Setup.recovery(this));
                 card.setVisibility(android.view.View.VISIBLE);
                 if (fix != null) {
                     fix.setText("Turn screen control back on");

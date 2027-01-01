@@ -150,7 +150,10 @@ public final class SetupWizardActivity extends Activity {
                         + "\n\nThe switch is in the accessibility list, under Freeslide screen control: this app cannot"
                         + " open that page directly on this version of Android, so this button opens the list.");
                 action.setText("Open the switch");
-                result.setText("Right now: " + Setup.explain(this));
+                // The long sentence, not the status chip's short one: a person on this step needs to know which side
+                // is off and what to look for, and "Screen control is off" alone is what they already knew.
+                result.setText("Right now: " + (Setup.state(this) == Setup.OFF || Setup.state(this) == Setup.REFUSED
+                        ? Setup.recovery(this) : Setup.explain(this)));
                 break;
             case PAGE_MICROPHONE:
                 title.setText("Let it hear you");
@@ -261,7 +264,8 @@ public final class SetupWizardActivity extends Activity {
         super.onResume();
         // Coming back from a settings page is the moment to say whether it worked.
         if (page == PAGE_ACCESSIBILITY) {
-            result.setText("Right now: " + Setup.explain(this));
+            result.setText("Right now: " + (Setup.state(this) == Setup.OFF || Setup.state(this) == Setup.REFUSED
+                    ? Setup.recovery(this) : Setup.explain(this)));
             if (Setup.state(this) == Setup.LIVE) pass("It can see the screen.");
         } else if (page == PAGE_BATTERY && Setup.batteryFree(this)) {
             pass("Unrestricted. The phone will not stop a long task.");
