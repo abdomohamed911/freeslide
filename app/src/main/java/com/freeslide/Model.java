@@ -409,7 +409,10 @@ public final class Model {
         Result r = send(msgs, quiet, chain);
         String text = r == null || r.text == null ? "" : r.text.trim();
         lastAnswerNote = "the write-up asked " + chain + " and got "
-                + (r == null ? "no result" : "HTTP " + r.status + ", " + text.length() + " character(s)");
+                + (r == null ? "no result"
+                : (r.error == null || r.error.isEmpty() ? "no error" : r.error)
+                        + " from " + (r.model == null || r.model.isEmpty() ? "no model" : r.model)
+                        + " in " + r.ms + " ms, " + text.length() + " character(s)");
         return text;
     }
 
