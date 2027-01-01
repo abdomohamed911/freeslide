@@ -117,6 +117,25 @@ public final class Timers {
     }
 
     /**
+     * The duration of a row that is actually about a timer, or 0 when no row is.
+     *
+     * The read-back after a system request kept quoting numbers that belong to something else on the phone: 220, 226
+     * and 245 seconds in three rounds, none of them the timer. A row that says "Timer" is the timer; anything else on
+     * that screen is an alarm, a recent timer, the time of day or a keyboard hint, and using it is how a run was told
+     * it had set 3:40 when it had set nothing.
+     */
+    public static int timerRow(String text) {
+        if (text == null || text.isEmpty()) return 0;
+        for (String row : text.split("\\n")) {
+            String r = row.toLowerCase(Locale.US);
+            if (!r.contains("timer")) continue;
+            int n = shown(row);
+            if (n > 0) return n;
+        }
+        return 0;
+    }
+
+    /**
      * The seconds a goal asks the system to set, or 0 when this is not that kind of task.
      *
      * Only a timer the owner named. An alarm, a stopwatch, or a timer with no number in it is not this path.

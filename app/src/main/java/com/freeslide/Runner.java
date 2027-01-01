@@ -748,7 +748,7 @@ public final class Runner implements Runnable {
                         readback = readback + "\n" + String.join("\n", NotifSvc.live());
                     } catch (Throwable ignored) {
                     }
-                    int showing = Timers.shown(readback);
+                    int showing = Timers.timerRow(readback);
                     Journal.line("timer: after the system request the screen shows " + showing + "s of "
                             + timerSeconds + "s asked");
                     msgs.add(new Msg("user", Timers.afterIntent(timerSeconds, showing), null));

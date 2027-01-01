@@ -30,7 +30,8 @@ public class DialogSourceTest {
         String screen = read("app/src/main/java/com/freeslide/Screen.java");
         ok(!screen.contains("if (pkg.isEmpty() || Front.own(pkg, ownPackage())) return;"),
                 "an event with no package is no longer dropped");
-        ok(screen.contains("if (Front.own(pkg, ownPackage())) return;"), "only our own windows are skipped");
+        ok(screen.contains("if (Front.own(pkg, ownPackage())) {") && screen.contains("clearSystemDialog();"),
+                "only our own windows are skipped, and one of them clears the recorded dialog");
         ok(screen.contains("noteWindow(event);") && screen.contains("TYPE_WINDOWS_CHANGED"),
                 "windows-changed is noted as well as window-state-changed");
         ok(screen.contains("public static String lastDialogLine()"), "the newest dialog is carried separately");

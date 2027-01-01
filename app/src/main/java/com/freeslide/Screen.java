@@ -171,6 +171,15 @@ public class Screen extends AccessibilityService {
                 // Both event types, because a dialog that owns no application window can arrive only as a
                 // windows-changed: the background-run prompt did not appear as a state change at all.
                 noteWindow(event);
+                // And the same stream says when it has gone. A recorded dialog was never cleared once it was
+                // answered, so the run parked on it until its ceiling while the owner had already pressed Allow:
+                // "the run is waiting, not stopping" repeated for three minutes with no window in front.
+                if (type == AccessibilityEvent.TYPE_WINDOWS_CHANGED) {
+                    try {
+                        if (systemWindow() == null && !seenPkg.isEmpty()) clearSystemDialog();
+                    } catch (Throwable ignored) {
+                    }
+                }
             }
         } catch (Throwable t) {
             callbackThrew("onAccessibilityEvent", t);
@@ -215,8 +224,12 @@ public class Screen extends AccessibilityService {
             String pkg = p == null ? "" : p.toString();
             // Not "pkg.isEmpty(): return". A system dialog that belongs to no app reports no package, and dropping
             // those is why the "Let app always run in background?" prompt never reached the record while the soft
-            // keyboard did. Only our own windows are skipped.
-            if (Front.own(pkg, ownPackage())) return;
+            // keyboard did. Only our own windows are skipped, and one of them coming to the front is the clearest
+            // sign that the dialog is answered: the app is in front again.
+            if (Front.own(pkg, ownPackage())) {
+                clearSystemDialog();
+                return;
+            }
             // The package alone is worth recording: a dialog that cannot be read is still a dialog, and the run
             // has to be able to say it is waiting on one.
             seenPkg = pkg;
