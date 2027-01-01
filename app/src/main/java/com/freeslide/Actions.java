@@ -350,6 +350,11 @@ public final class Actions {
                 id = Integer.parseInt(first);
             } catch (Throwable ignored) {
             }
+            if (id <= 0) {
+                // "press 2m" is a control name, not a number. It is looked up in the list the model was given, and
+                // only refused when the list has nothing with that name.
+                id = svc.idFor(arg);
+            }
         }
         if ("type".equals(cmd)) {
             String first = arg.split("\\s+", 2)[0];
@@ -755,10 +760,17 @@ public final class Actions {
                 pendingShot = true;
                 return "screenshot will be attached to the next view";
             case "press":
-                if (id <= 0) return "error: press needs an element number";
+                if (id <= 0) {
+                    return "error: no control on this screen is named \"" + text + "\". Nothing was pressed and the "
+                            + "phone is fine: use the number of the control you mean from the list, and only the "
+                            + "names that are in that list exist";
+                }
                 return svc.press(id, false);
             case "long":
-                if (id <= 0) return "error: long needs an element number";
+                if (id <= 0) {
+                    return "error: no control on this screen is named \"" + text + "\". Nothing was pressed and the "
+                            + "phone is fine: use the number of the control you mean from the list";
+                }
                 return svc.press(id, true);
             case "type":
                 if (text.isEmpty()) {

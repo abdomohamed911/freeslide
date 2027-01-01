@@ -327,7 +327,7 @@ public final class Overlay {
                     lastX = p.x;
                     lastY = p.y;
                     Prefs.setBarY(p.y);
-                    Journal.line("overlay: put at " + p.x + "," + p.y);
+                    Journal.line("overlay: put at screen " + p.x + "," + p.y);
                     return true;
             }
             return false;

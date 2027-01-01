@@ -1241,6 +1241,36 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    /**
+     * The element whose own words are this name, or 0 when none is.
+     *
+     * A model that writes "press 2m" means the control labelled 2m, not element number 2m. The list it was given is
+     * the authority, so the name is looked up there before the command is refused.
+     */
+    public synchronized int idFor(String name) {
+        if (name == null) return 0;
+        String want = name.trim().toLowerCase(java.util.Locale.ROOT);
+        if (want.isEmpty()) return 0;
+        for (int i = 0; i < labels.size(); i++) {
+            String own = wordsOf(labels.get(i));
+            if (own.equals(want)) return i + 1;
+        }
+        for (int i = 0; i < labels.size(); i++) {
+            String own = wordsOf(labels.get(i));
+            if (!own.isEmpty() && (own.startsWith(want) || own.contains(want))) return i + 1;
+        }
+        return 0;
+    }
+
+    /** The control's own words out of a rendered element line: '#28 [Button] "Start chat" @500,187' -> start chat. */
+    private static String wordsOf(String line) {
+        if (line == null) return "";
+        int q1 = line.indexOf('"');
+        int q2 = q1 < 0 ? -1 : line.indexOf('"', q1 + 1);
+        String own = q1 >= 0 && q2 > q1 ? line.substring(q1 + 1, q2) : line;
+        return own.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
     public synchronized String label(int id) {
         if (id < 1 || id > labels.size()) return "";
         return labels.get(id - 1);

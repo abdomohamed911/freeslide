@@ -30,6 +30,9 @@ public class WelcomeAndDepthTest {
                 "a first-run welcome button in a messaging app is navigation, not a send");
         ok(!Policy.mustAsk(Policy.of("press", msg, "Get started")), "so is Get started");
         ok(!Policy.mustAsk(Policy.of("press", msg, "Not now")), "and Not now");
+        ok(!Policy.mustAsk(Policy.of("press", msg, "#23 [Button] \"Start chat\" id=start click")),
+                "starting a conversation is navigation: no message leaves until Send");
+        ok(!Policy.mustAsk(Policy.of("press", msg, "New message")), "so is New message");
         ok(Policy.mustAsk(Policy.of("press", msg, "Send")), "but Send is still a send");
         ok(Policy.mustAsk(Policy.of("press", msg, "Send and continue")),
                 "and a control that sends while it moves on is still a send");
@@ -45,8 +48,11 @@ public class WelcomeAndDepthTest {
                 StandardCharsets.UTF_8);
         ok(overlay.contains("overlay: asking at layer "), "the card's own coordinates are labelled as layer coordinates");
 
+        ok(screen.contains("public synchronized int idFor(String name)"),
+                "a control name is looked up in the list before it is refused");
         String actions = Files.readString(Path.of("app/src/main/java/com/freeslide/Actions.java"),
                 StandardCharsets.UTF_8);
+        ok(actions.contains("no control on this screen is named"), "and a refusal says the phone was fine");
         ok(actions.contains("the phone has not named the app in front, so this list may be a stale reading"),
                 "and nothing list-based is pressed on an unnamed screen");
         System.out.println("  ok    welcome: navigation is not a send; the list reaches the controls");

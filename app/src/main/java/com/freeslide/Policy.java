@@ -135,7 +135,11 @@ public final class Policy {
         // a guess about someone else's message, and that rule has to stand.
         return s.equals("continue") || s.startsWith("continue as") || s.startsWith("continue with")
                 || s.equals("get started") || s.equals("not now") || s.equals("got it")
-                || s.equals("no thanks") || s.contains("continue as ") || s.startsWith("continue,");
+                || s.equals("no thanks") || s.contains("continue as ") || s.startsWith("continue,")
+                // Opening a conversation is navigation inside the app: no message leaves until Send is pressed.
+                || s.equals("start chat") || s.equals("new chat") || s.equals("new conversation")
+                || s.equals("new message") || s.equals("compose") || s.equals("start conversation")
+                || s.startsWith("start chat") || s.startsWith("new message") || s.startsWith("new conversation");
     }
 
     /** True when the owner has to say yes to this one, whatever the model says. */
