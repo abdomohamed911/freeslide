@@ -426,6 +426,16 @@ card's answer is three-way (allow, deny, stopped) and a stop ends the run as STO
 question was up". A long reason can no longer become the card's body. The task path asks the
 billing tier before it runs, so a working key with no declared tier no longer ends a task with the Settings sentence.
 test/NavClassificationTest.java covers all of it.
+Fixed since: a screen with no elements at all dead-ended, because a vision proposal had to resolve to a named element.
+Grid gives the 0 to 1000 grid for that one case and fences it in code: usable only when the element list is empty, never
+over a number, and a written reason of at least a dozen characters is required. The press becomes the same tap every other
+action uses, so the safety groups are untouched, and it is journalled as "coordinate-fallback: grid x,y -> px".
+Fixed since: the fingerprint cannot see a spinner, a video or a canvas. Screen computes a 64 sample grey thumbnail on every
+capture and journals "pixels: moved N% since the last picture". It is a signal for a fresh frame and never a proof: nothing
+in Outcome reads it, and a test asserts that.
+Fixed since: a resumed run now reads the screen again before it does anything, and an action that was in flight is never
+replayed by itself: it is put back as unknown-pending, so a repeat is asked about. The 12 hour expiry and the no-screen-text
+rule are unchanged.
 Fixed since: the approval shortcut in Actions stood on "the app and the control match" alone, so an approval could be
 reused on a screen that had moved and on a task that had changed. It now also requires Approval.valid with the stamped
 fingerprint, the task and the 60 second limit, and says in the journal when the screen or the task moved instead.
@@ -528,7 +538,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.69 (136) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.70 (137) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

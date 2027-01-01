@@ -48,6 +48,22 @@ public class Screen extends AccessibilityService {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
 
+    /** How many elements the newest read holds, for the grid fence. */
+    public int elementCount() {
+        synchronized (this) {
+            return nodes.size();
+        }
+    }
+
+    /** The last thumbnail and its difference, so the app can tell a moving screen from a still one. */
+    private static volatile byte[] lastThumb = null;
+    private static volatile int lastDiffPct = -1;
+
+    /** How much the picture moved since the last capture, 0 to 100, or -1 when there is nothing to compare. */
+    public static int lastPixelDiffPct() {
+        return lastDiffPct;
+    }
+
     /** Nodes of the newest dump; element #N is nodes.get(N-1). */
     private final List<AccessibilityNodeInfo> nodes = new ArrayList<>();
     /** Which pane each of those nodes was in, so its line can be rebuilt after the order changes. */
@@ -1970,6 +1986,15 @@ public class Screen extends AccessibilityService {
                                 scaled = drawable;
                             }
                         }
+                        // A thumbnail difference is the only way to see a spinner, a video or a canvas: the
+                        // fingerprint cannot, because none of them changes a node. It is a signal, never a proof.
+                        byte[] thumb = thumb(scaled);
+                        int diff = Pixels.diffPct(lastThumb, thumb);
+                        lastDiffPct = diff;
+                        lastThumb = thumb;
+                        if (diff >= 0 && Pixels.moved(diff)) {
+                            Journal.line("pixels: moved " + diff + "% since the last picture");
+                        }
                         ByteArrayOutputStream baos = new ByteArrayOutputStream();
                         scaled.compress(Bitmap.CompressFormat.JPEG, quality, baos);
                         out.set(baos.toByteArray());
@@ -1994,6 +2019,34 @@ public class Screen extends AccessibilityService {
             Journal.line("screenshot unavailable: " + t.getClass().getSimpleName());
         }
         return out.get();
+    }
+
+    /** A 64 sample grey thumbnail: 8 by 8 cells, each the mean of its cell. */
+    private static byte[] thumb(Bitmap bmp) {
+        byte[] out = new byte[Pixels.SAMPLES];
+        try {
+            int w = bmp.getWidth();
+            int h = bmp.getHeight();
+            for (int cy = 0; cy < 8; cy++) {
+                for (int cx = 0; cx < 8; cx++) {
+                    int x0 = cx * w / 8, x1 = Math.max(x0 + 1, (cx + 1) * w / 8);
+                    int y0 = cy * h / 8, y1 = Math.max(y0 + 1, (cy + 1) * h / 8);
+                    long sum = 0;
+                    int n = 0;
+                    for (int y = y0; y < y1; y += Math.max(1, (y1 - y0) / 4)) {
+                        for (int x = x0; x < x1; x += Math.max(1, (x1 - x0) / 4)) {
+                            int c = bmp.getPixel(x, y);
+                            int g = (((c >> 16) & 0xFF) * 30 + ((c >> 8) & 0xFF) * 59 + (c & 0xFF) * 11) / 100;
+                            sum += g;
+                            n++;
+                        }
+                    }
+                    out[cy * 8 + cx] = (byte) (n == 0 ? 0 : sum / n);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return out;
     }
 
     /** A theme colour from the service's own context, for the drawing that happens off the UI thread. */

@@ -629,6 +629,20 @@ public final class Runner implements Runnable {
                         .append("you cannot see.\n");
             }
             msgs.add(new Msg("user", rb.toString(), null));
+            // A resumed run re-observes before it does anything, and an action that was in flight is never replayed
+            // by itself: whether it happened is unknown, so it is asked about again if the model wants it.
+            try {
+                if (Screen.I != null) {
+                    Screen.I.observe();
+                    Journal.line("checkpoint: the screen was read again before anything was done");
+                }
+            } catch (Throwable t) {
+                Journal.line("checkpoint: the screen could not be read again: " + Crash.firstLine(t));
+            }
+            if (saved.hasPending() && Actions.unknownPending.isEmpty()) {
+                Actions.unknownPending = saved.pending.trim();
+                Journal.line("checkpoint: " + saved.pending + " was in flight, so it is never replayed without asking");
+            }
             Journal.line("checkpoint: picked up a run that stopped at step " + saved.step
                     + (saved.hasPending() ? " with " + saved.pending + " in flight" : ""));
         }

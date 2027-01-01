@@ -694,6 +694,41 @@ public final class Actions {
                 return svc.enter();
             case "keys":
                 return svc.pressKeys(arg);
+            case "grid": {
+                // The last resort, fenced: only when the screen gave nothing to press by name, and only with a
+                // written reason. It never overrides a number, and the safety groups are untouched.
+                if (!Grid.usable(svc.elementCount())) return Grid.notNeeded(svc.elementCount());
+                String[] parts = text.trim().split("\\s+", 3);
+                if (parts.length < 2) return "error: grid needs x y, 0 to 1000";
+                int gx, gy;
+                try {
+                    gx = Integer.parseInt(parts[0]);
+                    gy = Integer.parseInt(parts[1]);
+                } catch (Throwable t) {
+                    return "error: grid needs two numbers, 0 to 1000";
+                }
+                String why = parts.length > 2 ? parts[2].trim() : "";
+                if (why.length() < 12) {
+                    return "hard:a grid press needs the reason written out, at least a dozen characters, "
+                            + "because it is the least safe thing this app can do";
+                }
+                String size = svc.screenSize();
+                int w = 1080, h = 2400;
+                int x = size == null ? -1 : size.indexOf('x');
+                if (x > 0) {
+                    try {
+                        w = Integer.parseInt(size.substring(0, x).trim());
+                        h = Integer.parseInt(size.substring(x + 1).trim());
+                    } catch (Throwable ignored) {
+                    }
+                }
+                int[] px = Grid.toPixels(gx, gy, w, h);
+                Journal.line(Grid.line(gx, gy, px, why));
+                arg = px[0] + " " + px[1];
+                text = arg;
+                cmd = "tap";
+            }
+            // falls through to the tap below with the pixels the grid produced
             case "tap": {
                 int[] p = nums(arg);
                 // "tap search" names an element instead of a point. It is the same request as press, and
