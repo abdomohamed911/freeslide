@@ -1801,6 +1801,17 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    /** The element number of a timer column, by name, or 0 when that column is not on the screen. */
+    public synchronized int timerColumnId(String which) {
+        String want = which == null ? "" : which.toLowerCase(java.util.Locale.ROOT);
+        for (int i = 0; i < labels.size(); i++) {
+            String low = labels.get(i) == null ? "" : labels.get(i).toLowerCase(java.util.Locale.ROOT);
+            if (!low.contains(want + "_text")) continue;
+            return i + 1;
+        }
+        return 0;
+    }
+
     /** Which timer column is active: the one whose own label does not say disabled. Empty when this is not a timer. */
     public synchronized String timerColumn() {
         for (String l : labels) {

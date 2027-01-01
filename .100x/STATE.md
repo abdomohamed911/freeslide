@@ -550,7 +550,7 @@ ended. That is what killed live voice the moment another app came to the front. 
 gates every callback and the setup send on the socket still being the live one, and a failed resume no longer
 ends the call: the session only ends when no open socket is left. test/SocketsTest.java fails if the guard goes.
 
-Next step: publish 1.44.92 (a digit pressed twice is not a repeat, search is navigation, back closes the sheet from the activity, the not-installed refusal always says something), then the timer row and the Send row.
+Next step: publish 1.44.93 (the wrong-column refusal names the minute column's element number), then wait for the device's model quota to reset and run the timer 07:00 row, Send and delete.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

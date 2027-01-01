@@ -254,10 +254,13 @@ public final class Actions {
                     && lab.contains("digit")) {
                 int want = Timers.asked(goal);
                 if (want >= 60 && "seconds".equals(col)) {
-                    Journal.line("timer: refused a digit while the seconds column was active and the goal asks for minutes");
+                    int minuteId = svc.timerColumnId("minute");
+                    Journal.line("timer: refused a digit while the seconds column was active and the goal asks for "
+                            + "minutes (the minute column is element " + minuteId + ")");
                     return "hard:the seconds column of the timer is active and the goal asks for minutes, so a digit "
-                            + "here would set seconds. Press the minute column first (its label does not say disabled), "
-                            + "then the digits, then Start";
+                            + "here would set seconds. "
+                            + (minuteId > 0 ? "Press " + minuteId + " first (the minute column), then the digits, then Start"
+                            : "Press the minute column first (its label does not say disabled), then the digits, then Start");
                 }
             }
         } catch (Throwable ignored) {
