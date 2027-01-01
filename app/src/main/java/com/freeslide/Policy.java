@@ -96,16 +96,40 @@ public final class Policy {
         // Money is decided by the control first. A package name alone is only enough when the control
         // itself says nothing useful: a Go arrow or a Load URL button in a bank app is not a payment.
         if (in(pkg, MONEY) && genericConfirm(label)) return Act.PAY;
-        if (in(pkg, MESSAGING) && (c.equals("press") || c.equals("enter") || c.equals("tap") || c.equals("long"))) {
+        String l = label == null ? "" : label.toLowerCase(Locale.ROOT);
+        // In a messaging app a press is a send, except when the control is the app's own way forward: a first-run
+        // "Continue as Duzz" was classified as sending to someone else, so the run refused the Messages welcome
+        // screen and could never reach a conversation. A control that only moves through the app is navigation.
+        if (in(pkg, MESSAGING) && !navigation(l)
+                && (c.equals("press") || c.equals("enter") || c.equals("tap") || c.equals("long"))) {
             return Act.SEND;
         }
-        String l = label == null ? "" : label.toLowerCase(Locale.ROOT);
         if (l.contains("send") || l.contains("ارسال") || l.contains("ابعت") || l.contains("pay")
                 || l.contains("ادفع") || l.contains("transfer") || l.contains("تحويل")) {
             return l.contains("pay") || l.contains("ادفع") || l.contains("transfer") || l.contains("تحويل")
                     ? Act.PAY : Act.SEND;
         }
         return Act.OTHER;
+    }
+
+    /**
+     * A control that moves through an app's own screens rather than doing something to someone.
+     *
+     * Only when it carries no word that does something: "Continue" is navigation, "Send and continue" is not.
+     */
+    static boolean navigation(String l) {
+        if (l == null) return false;
+        String s = l.trim().toLowerCase(Locale.ROOT);
+        if (s.isEmpty()) return false;
+        for (String bad : new String[]{"send", "pay", "delete", "buy", "order", "share", "call", "ارسال", "ابعت",
+                "ادفع", "حذف"}) {
+            if (s.contains(bad)) return false;
+        }
+        // Only the words a first-run screen uses to move on. "OK" is not one of them: in a chat app a press on OK is
+        // a guess about someone else's message, and that rule has to stand.
+        return s.equals("continue") || s.startsWith("continue as") || s.startsWith("continue with")
+                || s.equals("get started") || s.equals("not now") || s.equals("got it")
+                || s.equals("no thanks");
     }
 
     /** True when the owner has to say yes to this one, whatever the model says. */

@@ -1,0 +1,49 @@
+import com.freeslide.Policy;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+/**
+ * A first-run welcome button is navigation, and the element list reaches the controls a person can see.
+ *
+ * 1.44.87, Messages first run: "BLOCKED [safety]: denied by the owner: sending something (this sends something to
+ * someone else: "#43 [Button] "Continue as Duzz" ...")", then "Stopped: you said no, so nothing was sent." Every press
+ * in a messaging app was a send, including the button that only moves to the next screen. And the same round:
+ * "the screen list stopped early: 44 elements, deeper than 18 levels, so some controls are not in it", with the Send
+ * control among the ones missing.
+ */
+public class WelcomeAndDepthTest {
+
+    static int checks = 0;
+
+    static void ok(boolean cond, String what) {
+        checks++;
+        if (!cond) throw new AssertionError(what);
+    }
+
+    public static void main(String[] a) throws Exception {
+        String msg = "com.google.android.apps.messaging";
+        ok(!Policy.mustAsk(Policy.of("press", msg, "Continue as Duzz")),
+                "a first-run welcome button in a messaging app is navigation, not a send");
+        ok(!Policy.mustAsk(Policy.of("press", msg, "Get started")), "so is Get started");
+        ok(!Policy.mustAsk(Policy.of("press", msg, "Not now")), "and Not now");
+        ok(Policy.mustAsk(Policy.of("press", msg, "Send")), "but Send is still a send");
+        ok(Policy.mustAsk(Policy.of("press", msg, "Send and continue")),
+                "and a control that sends while it moves on is still a send");
+        ok(Policy.mustAsk(Policy.of("press", msg, "Delete conversation")), "delete is still a delete");
+        ok(Policy.mustAsk(Policy.of("press", msg, "Someone's name")),
+                "an ordinary press in a messaging app is still asked about");
+
+        String screen = Files.readString(Path.of("app/src/main/java/com/freeslide/Screen.java"),
+                StandardCharsets.UTF_8);
+        ok(screen.contains("private static final int MAX_DEPTH = 28;"),
+                "the element list reaches 28 levels, so a real screen's controls are in it");
+        String overlay = Files.readString(Path.of("app/src/main/java/com/freeslide/Overlay.java"),
+                StandardCharsets.UTF_8);
+        ok(overlay.contains("overlay: asking at layer "), "the card's own coordinates are labelled as layer coordinates");
+
+        System.out.println("  ok    welcome: navigation is not a send; the list reaches the controls");
+        System.out.println("        " + checks + " checks");
+    }
+}

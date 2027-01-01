@@ -70,7 +70,10 @@ public class Screen extends AccessibilityService {
     // Clock's timer screen puts the 1m/5m/10m/15m chips and Start below twelve levels of containers, so the
     // chips were never numbered and the model tapped coordinates it read off the picture: luck, not a
     // mechanism. Eighteen levels reaches them and the element cap still bounds the list.
-    private static final int MAX_DEPTH = 18;
+    // 18 was too shallow for a real screen: a messaging app's first-run flow reported "44 elements, deeper than 18
+    // levels", and the Send control the task needed was not in the list at all. 28 reaches the controls a person can
+    // see, and the character budget still bounds the list.
+    private static final int MAX_DEPTH = 28;
 
     @Override
     public void onCreate() {
