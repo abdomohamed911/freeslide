@@ -423,10 +423,19 @@ whichever way it is sent, so Safety classifies those labels (and their Arabic) a
 bookkeeping commands (plan, note, say, observe, apps, notifications, read) are never gated at all - a "plan" line was
 being treated as an action, which sent the phone home and then raised a card for it. Stopping is no longer a denial: the
 card's answer is three-way (allow, deny, stopped) and a stop ends the run as STOPPED with "stopped by the owner while the
-question was up". A long reason can no longer become the card's body. The dialog is now also found by enumerating
-TYPE_SYSTEM windows, not only from the window event, because both dialogs in round 1 went unnamed. The task path asks the
+question was up". A long reason can no longer become the card's body. The task path asks the
 billing tier before it runs, so a working key with no declared tier no longer ends a task with the Settings sentence.
 test/NavClassificationTest.java covers all of it.
+Fixed since: the approval shortcut in Actions stood on "the app and the control match" alone, so an approval could be
+reused on a screen that had moved and on a task that had changed. It now also requires Approval.valid with the stamped
+fingerprint, the task and the 60 second limit, and says in the journal when the screen or the task moved instead.
+test/ApprovalShortcutTest.java covers the four cases.
+Fixed since: the approval card journalled a position in a different space from the one the app's taps use, which sent the
+tester to the wrong place on the screen. Both the card and its Allow button are now logged in screen coordinates. The card
+stays finger-only: it is an accessibility overlay window, its buttons carry no id and no description, and every automated
+path goes through the gate or Safety before it could press anything, so an approval cannot be answered by the agent, Live,
+the Control API or the relay. test/ApprovalFingerOnlyTest.java covers that. Send, pay and delete approvals are therefore a
+human test, which is the honest limitation.
 Fixed since: the surfaces could disagree about what a run was doing. AgentState.surface is the one line the notification,
 the call screen and the run card show, and the notification's plain and rich forms read AgentState.label(Journal.agent)
 rather than the words "working" or "step N". The call screen shows the run's state whenever the run is not autonomous, so a

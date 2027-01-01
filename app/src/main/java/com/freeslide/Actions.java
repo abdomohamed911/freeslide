@@ -401,13 +401,13 @@ public final class Actions {
             // task it was asked on, inside the minute. Without this the shortcut let an approval be reused on a
             // screen that had moved and on a task that had changed, which is the hole this closes.
             boolean sameApp = nowPkg.equals(askedPackage);
-            boolean sameControl = id <= 0 || askedLabel.isEmpty() || askedLabel.equals(svc.label(id));
+            boolean controlMatches = id <= 0 || askedLabel.isEmpty() || askedLabel.equals(svc.label(id));
             boolean fresh = Approval.valid(askedFingerprint, svc.currentFingerprint(), askedTask, taskId,
                     askedAtMs, System.currentTimeMillis(), 60_000L);
-            if (sameApp && sameControl && fresh) {
+            if (sameApp && controlMatches && fresh) {
                 returned = true;
                 Journal.line("ask: the app, the control, the screen and the task are the ones the question named, so the answer stands");
-            } else if (sameApp && sameControl) {
+            } else if (sameApp && controlMatches) {
                 Journal.line("ask: the app and the control match but the screen or the task moved, so the answer does not stand");
             }
             if (!returned && !nowPkg.equals(askedPackage) && !askedPackage.isEmpty()) {
