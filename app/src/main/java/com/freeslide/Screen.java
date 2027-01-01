@@ -688,27 +688,58 @@ public class Screen extends AccessibilityService {
         }
     }
 
+    /** The screen's height in pixels, for the top and bottom bands. */
+    private int screenHeight() {
+        try {
+            return getResources().getDisplayMetrics().heightPixels;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     private synchronized String readScreen() {
         readSeq++;
         nodes.clear();
         nodePanes.clear();
         readings.next();
         labels.clear();
+        // Every window, not only the active one: the status bar, a dialog and the keyboard are windows of their
+        // own, and reading one root left them invisible. This app's own overlay is skipped, and so is any window
+        // of this app: a run must never act on its own screen.
+        List<AccessibilityNodeInfo> roots = new ArrayList<>();
+        try {
+            java.util.List<android.view.accessibility.AccessibilityWindowInfo> wins = getWindows();
+            if (wins != null) {
+                for (android.view.accessibility.AccessibilityWindowInfo w : wins) {
+                    if (w == null) continue;
+                    if (w.getType() == android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                    AccessibilityNodeInfo r = w.getRoot();
+                    if (r == null) continue;
+                    CharSequence pk = r.getPackageName();
+                    if (pk != null && Front.own(pk.toString(), ownPackage())) continue;
+                    roots.add(r);
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         AccessibilityNodeInfo root;
         try {
             root = getRootInActiveWindow();
         } catch (Throwable t) {
             root = null;
         }
-        if (root == null) return "(nothing readable: this app may block screen access)";
+        if (roots.isEmpty() && root != null) roots.add(root);
+        if (roots.isEmpty()) return "(nothing readable: this app may block screen access)";
 
         StringBuilder sb = new StringBuilder();
         Set<String> seen = new HashSet<>();
         List<Rect> panes = panes();
         ArrayDeque<AccessibilityNodeInfo> queue = new ArrayDeque<>();
         ArrayDeque<Integer> depth = new ArrayDeque<>();
-        queue.add(root);
-        depth.add(0);
+        for (AccessibilityNodeInfo r : roots) {
+            queue.add(r);
+            depth.add(0);
+        }
         int chars = 0;
         boolean cutShort = false;
         boolean toldAboutADeadNode = false;
@@ -750,7 +781,55 @@ public class Screen extends AccessibilityService {
                 }
             }
         }
-        if (cutShort || nodes.size() >= MAX_ELEMENTS || chars >= MAX_CHARS) {
+        boolean truncated = cutShort || nodes.size() >= MAX_ELEMENTS || chars >= MAX_CHARS;
+        if (truncated) {
+            // The top and bottom of the screen are where the controls live: YouTube's search icon, its tab strip
+            // under the status bar, and its bottom navigation were the three things the owner could neither see
+            // nor press. Whatever the caps did, those bands are read and kept.
+            int h = screenHeight();
+            int band = Math.max(1, h * 15 / 100);
+            int added = 0;
+            for (AccessibilityNodeInfo r : roots) {
+                ArrayDeque<AccessibilityNodeInfo> q2 = new ArrayDeque<>();
+                ArrayDeque<Integer> d2 = new ArrayDeque<>();
+                q2.add(r);
+                d2.add(0);
+                while (!q2.isEmpty() && nodes.size() < MAX_ELEMENTS + 40) {
+                    AccessibilityNodeInfo n = q2.poll();
+                    Integer db = d2.poll();
+                    int d = db == null ? 0 : db;
+                    if (n == null || d > MAX_DEPTH + 2) continue;
+                    try {
+                        Rect b = box(n);
+                        if (b != null && b.width() > 0 && b.height() > 0 && worthShowing(n)
+                                && (b.top < band || b.bottom > h - band)
+                                && !Front.own(packageOf(n), ownPackage())) {
+                            String pane = paneOf(b, panes);
+                            String line = render(n, nodes.size() + 1) + (pane.isEmpty() ? "" : " in " + pane);
+                            if (seen.add(line)) {
+                                nodes.add(n);
+                                labels.add(line);
+                                nodePanes.add(pane);
+                                sb.append(line).append('\n');
+                                added++;
+                            }
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    for (int i = 0; i < childCount(n); i++) {
+                        AccessibilityNodeInfo c = childOf(n, i);
+                        if (c != null) {
+                            q2.add(c);
+                            d2.add(d + 1);
+                        }
+                    }
+                }
+            }
+            if (added > 0) {
+                Journal.line("screen list: kept " + added + " control(s) from the top and bottom of the screen");
+            }
+        }
+        if (truncated) {
             // A list that stopped early must say so. Without it the model reads the list as the whole screen
             // and taps coordinates it guessed off a screenshot, which is how the 5m chip was pressed.
             Journal.line("the screen list stopped early: " + nodes.size() + " elements, "

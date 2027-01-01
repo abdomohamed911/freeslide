@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.54 (code 121) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.55 (code 122) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,29 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The notification path is named and both paths go through it (1.44.55). The question "what notifications are on my
+phone" never runs a task: MainActivity.think builds the facts and appends NotifSvc.digest(6), which goes to Model.triage.
+Every fix so far landed on dump(), which is the run's command, so the device saw nothing three times. digest() and dump()
+are now one method, answerText(max, who), and the journal line says which caller asked and how many lines it handed over.
+The chat answer path also now clears the live bubble and re-renders before showing the source, which is the "stuck on
+Checking dates until Stop" fault: renderChat() returns early while a live answer exists, so the stored answer waited for
+Stop.
+
+The second opinion is not starved (1.44.55). Decider forced Math.max(1L, cost), so a free model was asked for as if it
+cost money and the ledger refused it: every run carried on unverified and said "no credits for the second opinion" on a
+fresh balance. SecondCost.microUsd keeps the price as it is, refuses an unknown one, and forces nothing up to a minimum.
+Held by must-not-break/the-second-opinion-is-not-starved.txt (test/SecondCostTest.java).
+
+Screen reading covers every window and keeps the top and bottom bands (1.44.55). The read used only
+getRootInActiveWindow(), so the status bar, dialogs and the keyboard were invisible, and when the caps cut the walk the
+top and bottom of the screen were the first things lost: on the owner's YouTube screenshot the search icon, the tab strip
+under the status bar and the bottom navigation were the three things he could neither see nor press. The read now gathers
+every window that is not this app's and not an overlay, and after a truncated walk it keeps the controls in the top and
+bottom 15 per cent, journalling how many it kept.
+
+The version is visible (1.44.55): at the top of Settings and in the journal's first line, because builds were only
+distinguishable by hash.
 
 The notification list is handed over as a numbered list and written to the journal (1.44.54). Answers kept being one
 item short, and the two things missing were different each time, which is the shape of an answer that compresses rather
