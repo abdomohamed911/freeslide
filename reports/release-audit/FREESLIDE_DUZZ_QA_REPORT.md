@@ -69,7 +69,7 @@ with no round behind them, and it is the honest measure of how much of this syst
 ## Not tested
 
 Everything in the matrix with no round behind it: approvals for send, pay and delete; the cursor on any action; the
-Quick Settings tile (which does not exist in the source); memory lessons after a real task; Recap; the log page's
+Quick Settings tile (which exists in the source and has no device result); memory lessons after a real task; Recap; the log page's
 scrolling; light theme; font scale 2.0; 320 dp width; TalkBack; landscape; Android 15 and below; the overlay on a
 real screen; the Control API; session resumption after a dropped call; the app on the owner's own phone beyond the
 rows he reported himself.

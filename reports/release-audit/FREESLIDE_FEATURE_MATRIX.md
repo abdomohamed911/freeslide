@@ -51,7 +51,7 @@ stated. Nothing here is filled in from the source.
 | --- | --- | --- | --- |
 | Notification reader | `NotifSvc.java:264` | HALF 1 Jan: payload right, answer compressed; the timer's own words still read as "(no words in it)" | |
 | Control API over HTTP | `HttpApi.java:25` | NOT TESTABLE on Duzz (no reachable address); the owner's phone | |
-| Quick Settings tile | not found in source | NOT RUN | a gap, not a pass |
+| Quick Settings tile | `VoiceTile.java` (`extends TileService`), declared in `AndroidManifest.xml` with `BIND_QUICK_SETTINGS_TILE` and the `QS_TILE` intent filter; the Add button is `SetupActivity.java:416-425` calling `requestAddTileService` | NOT RUN | exists in source; no device result |
 | First-run wizard | `SetupWizardActivity.java` | PASS 1 Jan, 1.44.45/1.44.52: screen-control step opens the accessibility list, key step lands on the key box, Save reachable with the keyboard up | |
 | Drawer and chat list | `MainActivity.openDrawer` | PASS 1 Jan, 1.44.43: sideways swipe in the chat opens it | |
 | Logs page | `LogsActivity.java` | FAIL 1 Jan, 1.44.54: the log does not scroll past the first screenful | which view was dragged is still unknown |
@@ -61,7 +61,7 @@ stated. Nothing here is filled in from the source.
 
 ## Gaps this inventory found in the source
 
-1. **No Quick Settings tile anywhere in the code.** The matrix lists it; it does not exist.
+1. ~~No Quick Settings tile anywhere in the code.~~ CORRECTED 1 Jan: the tile exists (`VoiceTile`, a `TileService`, declared in the manifest with the tile permission and intent filter, with the Add button at `SetupActivity.java:416-425`). The earlier finding came from a keyword search, not from reading the manifest, and it was wrong.
 2. **`sessionResumptionUpdate` is never read**, so the resumption handle is sent but the answer is ignored.
 3. **The cursor has no path for scroll, type, enter or open**: `Actions.pointsFor` returns a path for tap, swipe,
    drag, press and long only.

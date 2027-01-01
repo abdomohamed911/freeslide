@@ -97,7 +97,7 @@ offline wake word / Whisper / Piper (`audio/*`), CDP browser control.
    has not asked yet). Estimated cost: one file, one flag, one UI control, half a day.
 2. **Read `sessionResumptionUpdate` and reuse the handle** (small, and it makes a dropped call recoverable).
    Estimated cost: half a day, no device test possible on Duzz for a dropped-call case.
-3. **Quick Settings tile** (absent from the source entirely; the matrix lists it). Estimated cost: one day.
+3. **Quick Settings tile**: CORRECTED 1 Jan, it exists. `VoiceTile.java` extends `TileService` and is declared in the manifest with `BIND_QUICK_SETTINGS_TILE` and the `QS_TILE` intent filter; the Add button is `SetupActivity.java:416-425`. It is NOT TESTED on a device. The earlier "absent from the source" line was wrong and came from a keyword search rather than a manifest read.
 
 Not recommended: the false-click phrase guard (FreeSlide verifies from the screen, which is stronger), wake word and
 offline speech (weeks, untestable on Duzz without a microphone, not asked for).
@@ -300,7 +300,7 @@ with no evidence are either run or recorded as limitations.
 3. The notification layout read for a running timer, held until the tester's payload line arrives.
 4. The opt-in screen-sharing toggle for a live call.
 5. Read `sessionResumptionUpdate` and reuse the handle.
-6. Quick Settings tile.
+6. Quick Settings tile (exists in source; NOT TESTED).
 7. The matrix rows with no evidence: landscape, light theme, font scale, the Control API, approvals for send, pay
    and delete, memory lessons after a real task.
 8. The log card that does not scroll, once the tester says which view he dragged.
