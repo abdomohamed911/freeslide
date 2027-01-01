@@ -76,6 +76,9 @@ public final class Permission {
         String c = cls == null ? "" : cls.toLowerCase(Locale.ROOT);
         String all = ((title == null ? "" : title) + " " + (buttons == null ? "" : buttons))
                 .toLowerCase(Locale.ROOT);
+        // Nothing at all is not a dialog. An empty record was read as "something Android needs you to decide", which
+        // is the sentence that parked a run for three minutes with no prompt on the screen.
+        if (p.isEmpty() && c.isEmpty() && all.trim().isEmpty()) return "";
         if (c.contains("dialog") && !all.trim().isEmpty()) {
             return "something Android needs you to decide";
         }

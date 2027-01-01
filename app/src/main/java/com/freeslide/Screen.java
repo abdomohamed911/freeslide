@@ -230,6 +230,9 @@ public class Screen extends AccessibilityService {
                 clearSystemDialog();
                 return;
             }
+            // A record with nothing in it is not a window: it was stored as the newest dialog-shaped one and then
+            // read back as a live decision request, which parked every run at step 0 with no dialog on the screen.
+            if (pkg.isEmpty() && seenClass.isEmpty()) return;
             // The package alone is worth recording: a dialog that cannot be read is still a dialog, and the run
             // has to be able to say it is waiting on one.
             seenPkg = pkg;
@@ -316,6 +319,20 @@ public class Screen extends AccessibilityService {
         try {
             for (AccessibilityWindowInfo w : getWindows()) {
                 if (w == null || w.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
+                // The status bar, the navigation bar, the shade and the quick settings panel are TYPE_SYSTEM too.
+                // Treating them as a dialog parked every run on a decision nobody was being asked for: with no dialog
+                // on the screen at all, a run waited for three minutes and was stopped by hand.
+                String where = "";
+                try {
+                    CharSequence t = w.getTitle();
+                    where = t == null ? "" : t.toString().toLowerCase(java.util.Locale.ROOT);
+                } catch (Throwable ignored) {
+                }
+                if (where.contains("status bar") || where.contains("navigation bar")
+                        || where.contains("notification shade") || where.contains("quick settings")
+                        || where.contains("recents")) {
+                    continue;
+                }
                 AccessibilityNodeInfo root = null;
                 try {
                     root = w.getRoot();
@@ -325,11 +342,20 @@ public class Screen extends AccessibilityService {
                 CharSequence p = root.getPackageName();
                 String pkg = p == null ? "" : p.toString();
                 if (pkg.isEmpty() || Front.own(pkg, ownPackage())) continue;
+                // And the window's own class has to say dialog. A system window that is not a dialog is the phone's
+                // furniture, not a question, and it is never something to wait on.
+                CharSequence rc = null;
+                try {
+                    rc = root.getClassName();
+                } catch (Throwable ignored) {
+                }
+                String cls = rc == null ? "" : rc.toString();
+                if (!cls.toLowerCase(java.util.Locale.ROOT).contains("dialog")) continue;
                 StringBuilder title = new StringBuilder();
                 StringBuilder buttons = new StringBuilder();
                 collect(root, title, buttons, 0);
                 if (title.length() == 0 && buttons.length() == 0) continue;
-                return new String[]{pkg, title.toString().trim(), buttons.toString().trim()};
+                return new String[]{pkg, title.toString().trim(), buttons.toString().trim(), cls};
             }
         } catch (Throwable t) {
             callbackThrew("systemWindow", t);

@@ -34,6 +34,12 @@ public class DialogClearedTest {
         ok(body.contains("clearSystemDialog();") && body.contains("if (Front.own(pkg, ownPackage())) {"),
                 "and our own app coming back to the front clears it too");
 
+        ok(com.freeslide.Permission.fromWindow("", "", "", "").isEmpty(),
+                "an empty record is not a dialog, which is the sentence that parked a run with no prompt up");
+        ok(screen.contains("if (!cls.toLowerCase(java.util.Locale.ROOT).contains(\"dialog\")) continue;"),
+                "a system window has to say dialog in its class before it counts");
+        ok(screen.contains("if (pkg.isEmpty() && seenClass.isEmpty()) return;"),
+                "and a record with nothing in it is never stored");
         ok(Timers.timerRow("Timer for 7 seconds 00 00 07") == 7, "a timer row is read");
         ok(Timers.timerRow("3:40\\nTimer for 7 minutes") == 420, "and wins over a bare time on the same screen");
         ok(Timers.timerRow("Alarm 6:30\\n15:40\\nkeyboard") == 0,
