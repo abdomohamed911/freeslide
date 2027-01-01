@@ -230,38 +230,6 @@ public class Screen extends AccessibilityService {
         }
     }
 
-    /**
-     * The system window that is on screen now, found by enumerating the windows rather than by waiting for an event.
-     *
-     * Two dialogs went unnamed in one round, so the event is not the only route to take: getWindows() returns the
-     * windows Android reports, each with a type, and a dialog is a TYPE_SYSTEM window that is not ours. This reads it
-     * where it is, whatever events did or did not arrive.
-     */
-    public String[] systemWindow() {
-        try {
-            for (AccessibilityWindowInfo w : getWindows()) {
-                if (w == null || w.getType() != AccessibilityWindowInfo.TYPE_SYSTEM) continue;
-                AccessibilityNodeInfo root = null;
-                try {
-                    root = w.getRoot();
-                } catch (Throwable ignored) {
-                }
-                if (root == null) continue;
-                CharSequence p = root.getPackageName();
-                String pkg = p == null ? "" : p.toString();
-                if (pkg.isEmpty() || Front.own(pkg, ownPackage())) continue;
-                StringBuilder title = new StringBuilder();
-                StringBuilder buttons = new StringBuilder();
-                collect(root, title, buttons, 0);
-                if (title.length() == 0 && buttons.length() == 0) continue;
-                return new String[]{pkg, title.toString().trim(), buttons.toString().trim()};
-            }
-        } catch (Throwable t) {
-            callbackThrew("systemWindow", t);
-        }
-        return null;
-    }
-
     /** The dialog that appeared and is not ours, as package, title and buttons, or null when there is none. */
     public String[] systemDialog() {
         long at = seenAt;
