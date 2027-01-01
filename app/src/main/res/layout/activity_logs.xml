@@ -96,6 +96,22 @@
                         android:text="Copy log" />
 
                     <Button
+                        android:id="@+id/olderLog"
+                        style="@style/Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="6dp"
+                        android:text="Older" />
+
+                    <Button
+                        android:id="@+id/newerLog"
+                        style="@style/Chip"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginLeft="6dp"
+                        android:text="Newer" />
+
+                    <Button
                         android:id="@+id/exportLog"
                         style="@style/Chip"
                         android:layout_width="wrap_content"

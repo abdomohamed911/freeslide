@@ -145,6 +145,21 @@ public final class Journal {
         }
     }
 
+    /** A page of the log, counted from the newest line: 0 is the last page, 1 the one before it. */
+    public static java.util.List<String> page(int fromNewest, int count) {
+        java.util.List<String> all = tailAll();
+        int end = Math.max(0, all.size() - Math.max(0, fromNewest) * Math.max(1, count));
+        int start = Math.max(0, end - Math.max(1, count));
+        return new java.util.ArrayList<>(all.subList(start, end));
+    }
+
+    /** How many pages of this size the log holds. */
+    public static int pages(int count) {
+        int n = tailAll().size();
+        int size = Math.max(1, count);
+        return Math.max(1, (n + size - 1) / size);
+    }
+
     /** Every line still kept, for an export. The screen shows a window of these; a file holds all of them. */
     public static java.util.List<String> tailAll() {
         synchronized (LINES) {

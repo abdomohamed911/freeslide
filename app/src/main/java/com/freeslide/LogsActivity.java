@@ -22,6 +22,10 @@ public class LogsActivity extends Activity {
     private LinearLayout runs;
     private final Runnable refresh = this::render;
 
+    /** Which page of the log is on screen, counted from the newest line. 0 is the last page. */
+    private int page = 0;
+    private static final int PAGE_LINES = 30;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -49,6 +53,18 @@ public class LogsActivity extends Activity {
         findViewById(R.id.copyRuns).setOnClickListener(v -> copy(runsText(), "the runs"));
         // A file, not a clipboard: the copy cannot be read back on a test device, and a log nobody can read in
         // full cannot prove anything about a run.
+        findViewById(R.id.olderLog).setOnClickListener(v -> {
+            if (page + 1 < Journal.pages(PAGE_LINES)) {
+                page++;
+                render();
+            }
+        });
+        findViewById(R.id.newerLog).setOnClickListener(v -> {
+            if (page > 0) {
+                page--;
+                render();
+            }
+        });
         findViewById(R.id.exportLog).setOnClickListener(v -> {
             String path = LogFile.save(this);
             android.widget.Toast.makeText(this,
@@ -74,8 +90,15 @@ public class LogsActivity extends Activity {
     private void render() {
         status.setText(Journal.status == null || Journal.status.isEmpty() ? "Nothing running." : Journal.status);
         plan.setText(Journal.plan == null ? "" : Journal.plan);
-        List<String> lines = Journal.tail(400);
+        // One screenful at a time, with the page number said out loud: on a test device the log cannot be pulled off
+        // as a file, so successive screenshots of successive pages are how a long run gets read at all.
+        int pages = Journal.pages(PAGE_LINES);
+        if (page >= pages) page = pages - 1;
+        if (page < 0) page = 0;
+        List<String> lines = Journal.page(page, PAGE_LINES);
         StringBuilder sb = new StringBuilder();
+        sb.append("page ").append(page + 1).append(" of ").append(pages)
+                .append(page == 0 ? "  (newest)" : "  (").append(page == 0 ? "" : (page * PAGE_LINES) + " line(s) newer").append(page == 0 ? "" : ")").append('\n');
         for (String s : lines) sb.append(s).append('\n');
         if (lines.isEmpty()) {
             // An empty mono box looks like a log that failed to load. Say what it is instead.

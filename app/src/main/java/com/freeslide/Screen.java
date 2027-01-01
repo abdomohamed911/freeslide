@@ -159,10 +159,84 @@ public class Screen extends AccessibilityService {
                     lastPkg = p.toString();
                     lastPkgAt = System.currentTimeMillis();
                 }
+                if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+                    noteWindow(event);
+                }
             }
         } catch (Throwable t) {
             callbackThrew("onAccessibilityEvent", t);
         }
+    }
+
+    /** The last window that appeared and was not ours: the dialog a run has to stop for. */
+    private static volatile String seenPkg = "";
+    private static volatile String seenTitle = "";
+    private static volatile String seenButtons = "";
+    private static volatile long seenAt = 0;
+
+    /**
+     * A window appeared. If it is not ours, remember what it says.
+     *
+     * The active window is event-driven: it is whichever window fired the last state-change event. A dialog that
+     * appears is exactly that, so this is where it is seen first, before the run loop next reads the screen. The tree
+     * is read from the event's own source, which is that window's, and only the title and the button labels are kept:
+     * enough to say in plain words what the phone is asking, in the language it is asking in.
+     */
+    private void noteWindow(AccessibilityEvent event) {
+        try {
+            CharSequence p = event.getPackageName();
+            String pkg = p == null ? "" : p.toString();
+            if (pkg.isEmpty() || Front.own(pkg, ownPackage())) return;
+            AccessibilityNodeInfo src = event.getSource();
+            if (src == null) return;
+            StringBuilder title = new StringBuilder();
+            StringBuilder buttons = new StringBuilder();
+            collect(src, title, buttons, 0);
+            if (title.length() == 0 && buttons.length() == 0) return;
+            seenPkg = pkg;
+            seenTitle = title.toString().trim();
+            seenButtons = buttons.toString().trim();
+            seenAt = System.currentTimeMillis();
+        } catch (Throwable t) {
+            callbackThrew("noteWindow", t);
+        }
+    }
+
+    private void collect(AccessibilityNodeInfo n, StringBuilder title, StringBuilder buttons, int depth) {
+        if (n == null || depth > 12) return;
+        try {
+            CharSequence t = n.getText();
+            CharSequence d = n.getContentDescription();
+            CharSequence cls = n.getClassName();
+            String text = t != null ? t.toString() : (d != null ? d.toString() : "");
+            boolean button = cls != null && cls.toString().toLowerCase(java.util.Locale.ROOT).contains("button");
+            if (!text.trim().isEmpty()) {
+                if (button) {
+                    if (buttons.length() < 200) buttons.append(buttons.length() == 0 ? "" : " / ").append(text.trim());
+                } else if (title.length() < 200) {
+                    title.append(title.length() == 0 ? "" : " ").append(text.trim());
+                }
+            }
+            for (int i = 0; i < n.getChildCount(); i++) collect(n.getChild(i), title, buttons, depth + 1);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** The dialog that appeared and is not ours, as package, title and buttons, or null when there is none. */
+    public String[] systemDialog() {
+        long at = seenAt;
+        if (at == 0 || System.currentTimeMillis() - at > 120000) return null;
+        String pkg = seenPkg;
+        if (pkg == null || pkg.isEmpty() || Front.own(pkg, ownPackage())) return null;
+        return new String[]{pkg, seenTitle, seenButtons};
+    }
+
+    /** Forget the dialog once it has been answered or has gone. */
+    public void clearSystemDialog() {
+        seenAt = 0;
+        seenPkg = "";
+        seenTitle = "";
+        seenButtons = "";
     }
 
     /** The app in front, from the newest window event, falling back to the window root. */

@@ -57,6 +57,29 @@ public final class Permission {
         return "";
     }
 
+    /**
+     * The permission a window is asking for, from the window's owner and its own words.
+     *
+     * This is the classification the platform supports: the owner of the window says which kind of prompt it is, and
+     * the title and buttons are read off the dialog itself, so it works on an Arabic screen as well as an English one.
+     */
+    public static String fromWindow(String pkg, String title, String buttons) {
+        String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
+        String all = ((title == null ? "" : title) + " " + (buttons == null ? "" : buttons))
+                .toLowerCase(Locale.ROOT);
+        if (p.contains("systemui") && (all.contains("cast") || all.contains("record") || all.contains("screen")
+                || all.contains("allow once") || all.contains("do this"))) {
+            return "sharing your screen";
+        }
+        if (p.contains("permissioncontroller") || p.contains("packageinstaller")) {
+            return "a phone permission the app behind it is asking for";
+        }
+        if (p.equals("android") || p.contains("systemui")) {
+            return "something Android needs you to decide";
+        }
+        return "";
+    }
+
     /** What the owner is told: what is being asked, that it is his decision, and what happens either way. */
     public static String say(String permission) {
         String what = permission == null || permission.isEmpty() ? "a permission" : permission;

@@ -33,8 +33,11 @@ public final class LogFile {
                 if (out == null) return "";
                 out.write(bytes);
             }
-            Journal.line("log: exported " + bytes.length + " bytes to " + LogExport.FOLDER + "/" + name);
-            return LogExport.FOLDER + "/" + name;
+            // The path the system actually reports, as well as the one a person reads: a pull command needs a string
+            // that exists on the device, and a constructed path is not the same thing as the provider's own.
+            String where = LogExport.FOLDER + "/" + name;
+            Journal.line("log: exported " + bytes.length + " bytes to " + where + " uri " + uri);
+            return where;
         } catch (Throwable t) {
             Journal.line("log: the export failed: " + Crash.firstLine(t));
             return "";

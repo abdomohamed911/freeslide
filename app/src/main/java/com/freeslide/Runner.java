@@ -1178,7 +1178,16 @@ public final class Runner implements Runnable {
             String dialog = Dialogs.note(obs.foregroundPackage, obs.list);
             // A permission dialog is the owner's decision: name it, stop touching the screen, and give up rather
             // than wait forever. This runs on every observation, not only when a run is picked up at step 0.
-            String perm = Permission.name(obs.foregroundPackage, obs.list);
+            // The window event names the dialog even when the foreground read cannot: the dialog is its own window, so
+            // the active window stays FreeSlide's or the launcher's and the package never gives it away.
+            String perm = "";
+            String[] win = null;
+            try {
+                win = Screen.I == null ? null : Screen.I.systemDialog();
+            } catch (Throwable ignored) {
+            }
+            if (win != null && win.length >= 3) perm = Permission.fromWindow(win[0], win[1], win[2]);
+            if (perm.isEmpty()) perm = Permission.name(obs.foregroundPackage, obs.list);
             if (!perm.isEmpty()) {
                 if (!perm.equals(lastPermission)) {
                     Journal.line("permission: " + perm + " is being asked for");
@@ -1201,6 +1210,10 @@ public final class Runner implements Runnable {
                 permissionLooks = 0;
                 if (Journal.state == Journal.State.WAITING) {
                     Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Journal.maxStep);
+                }
+                try {
+                    if (Screen.I != null) Screen.I.clearSystemDialog();
+                } catch (Throwable ignored) {
                 }
             }
             if (!dialog.isEmpty()) {
