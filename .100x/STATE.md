@@ -419,6 +419,13 @@ Fixed since: the run went looking for an add button on a screen that already sho
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
 Fixed since: the interrupted bubble had a doubled period when the goal ended with one.
+Fixed since: the grounded walk stopped at its first candidate. On a device gemini-3.5-flash-lite answered 429 and the
+app fell back to web search with two working models never asked, because only a 404 advanced the walk. Grounded.after
+now moves on for a 404, a 429, no response and a 5xx, and stops for a 400 or 403 (the request is wrong, so asking
+another model only spends allowance). The loop is in Model.grounded and each attempt is journalled.
+test/GroundedWalkTest.java fails if the walk stops early again.
+Fixed since: an empty write-up said nothing anywhere. Model.lastAnswerNote records the chain and the status, and the
+chat writes it to the journal as "answer: ...", so the James Webb row has a reason next time.
 Fixed since: the cursor drew nothing for scroll, type, enter or open, so on the owner's frame "scroll down" showed no
 pointer at all. Places.path gives scroll a finger line through the middle of the screen in the direction the finger
 travels, points type and enter at the control when the action names one, and stretches any line shorter than
@@ -446,7 +453,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.58 (125) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.59 (126) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

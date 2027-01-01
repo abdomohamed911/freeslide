@@ -794,6 +794,8 @@ public class MainActivity extends Activity {
         progress.step("Checking dates", hits.size() + " result(s)", System.currentTimeMillis());
         runOnUiThread(() -> showLiveAnswer("Checking dates"));
         String answer = Model.answer(question, hits, Device.facts(this), history);
+        // Why the write-up came back empty, when it does: the James Webb row took a minute and said nothing.
+        Journal.line("answer: " + Model.lastAnswerNote);
         String body = answer == null ? "" : answer.trim();
         String source = "";
         if (!body.isEmpty()) {

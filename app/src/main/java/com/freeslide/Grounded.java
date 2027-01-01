@@ -34,6 +34,11 @@ public final class Grounded {
     private static final java.util.Set<String> NOT_FOUND = java.util.Collections.synchronizedSet(new java.util.LinkedHashSet<String>());
     private static volatile String using = "";
 
+    /** The model that last answered, so the next question starts where the walk ended. */
+    static void used(String model) {
+        if (model != null && !model.isEmpty() && !NOT_FOUND.contains(model)) using = model;
+    }
+
     /** The model to call: the first candidate that has not answered 404 in this session. */
     static String model() {
         String u = using;
@@ -61,6 +66,45 @@ public final class Grounded {
         note("grounded: " + model + " answered " + status
                 + (next.isEmpty() ? ", and no candidate is left, so live search is off" : ", so " + next + " is tried next"));
     }
+    /** The first candidate to try for a new question. */
+    public static String first() {
+        return CANDIDATES[0];
+    }
+
+    /**
+     * The model to try after this one refused, or "" when there is nothing left to try.
+     *
+     * A 404 is one model being unavailable to this key. A 429 is this model's own allowance being spent, and
+     * each model has its own: on a device the first candidate answered 429 and the walk stopped there, so two
+     * working models were never asked. A dropped connection or a server error is worth one more try on the next
+     * model too. Anything else - a 400, a 403 - is this request being wrong, and asking another model the same
+     * wrong question only spends more of his allowance.
+     */
+    public static String after(String model, int status) {
+        if (!retryable(status)) return "";
+        int i = indexOf(model);
+        if (i < 0) return "";
+        return i + 1 < CANDIDATES.length ? CANDIDATES[i + 1] : "";
+    }
+
+    /** True when another model is worth trying after this status. */
+    public static boolean retryable(int status) {
+        return status == 404 || status == 429 || status == 0 || status >= 500;
+    }
+
+    private static int indexOf(String model) {
+        if (model == null) return -1;
+        for (int i = 0; i < CANDIDATES.length; i++) {
+            if (CANDIDATES[i].equals(model)) return i;
+        }
+        return -1;
+    }
+
+    /** How many models the walk may try. */
+    public static int candidates() {
+        return CANDIDATES.length;
+    }
+
     /** Lines for the journal, kept here because this class is plain Java and cannot write to it itself. */
     private static final java.util.List<String> NOTES = java.util.Collections.synchronizedList(new java.util.ArrayList<String>());
 
@@ -360,6 +404,12 @@ public final class Grounded {
     /** The streamed call, with its own time budget and the same way to stop it. */
     public static Result askStream(String key, String question, String history, String today,
                                    int timeoutMs, Sink sink, Stop stop) {
+        return askStream(key, model(), question, history, today, timeoutMs, sink, stop);
+    }
+
+    /** The streamed call on a named model. */
+    public static Result askStream(String key, String forModel, String question, String history, String today,
+                                   int timeoutMs, Sink sink, Stop stop) {
         Result r = new Result();
         if (key == null || key.trim().isEmpty()) {
             r.why = "no key";
@@ -369,7 +419,7 @@ public final class Grounded {
         StringBuilder all = new StringBuilder();
         StringBuilder grounding = new StringBuilder();
         try {
-            String url = endpoint() + model() + ":streamGenerateContent?alt=sse";
+            String url = endpoint() + forModel + ":streamGenerateContent?alt=sse";
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
             int budget = Math.max(500, timeoutMs);
@@ -387,10 +437,10 @@ public final class Grounded {
             if (r.status != 200) {
                 InputStream err = conn.getErrorStream();
                 if (err != null) r.body = read(err);
-                if (r.status == 404) notFound(model(), 404);
+                if (r.status == 404) notFound(forModel, 404);
                 r.why = r.status == 429 ? "the live search allowance is spent for now"
                         : "the search call was refused (" + r.status + ")";
-                note("grounded: " + model() + " answered HTTP " + r.status + " (streamed call)");
+                note("grounded: " + forModel + " answered HTTP " + r.status + " (streamed call)");
                 return r;
             }
             java.io.BufferedReader in = new java.io.BufferedReader(
@@ -447,6 +497,12 @@ public final class Grounded {
 
     /** The same, with the time this call may take and a way to stop it. */
     public static Result ask(String key, String question, String history, String today, int timeoutMs, Stop stop) {
+        return ask(key, model(), question, history, today, timeoutMs, stop);
+    }
+
+    /** The same, on a named model, so a refusal on one candidate can be followed by the next. */
+    public static Result ask(String key, String forModel, String question, String history, String today,
+                             int timeoutMs, Stop stop) {
         Result r = new Result();
         if (key == null || key.trim().isEmpty()) {
             r.why = "no key";
@@ -454,7 +510,7 @@ public final class Grounded {
         }
         HttpURLConnection conn = null;
         try {
-            String url = endpoint() + model() + ":generateContent";
+            String url = endpoint() + forModel + ":generateContent";
             conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setRequestMethod("POST");
             int budget = Math.max(500, timeoutMs);
@@ -473,7 +529,7 @@ public final class Grounded {
             if (in != null) r.body = read(in);
             if (r.status == 429) r.why = "the live search allowance is spent for now";
             else if (r.status >= 400) r.why = "the search call was refused (" + r.status + ")";
-            if (r.status != 200) note("grounded: " + model() + " answered HTTP " + r.status);
+            if (r.status != 200) note("grounded: " + forModel + " answered HTTP " + r.status);
         } catch (Throwable t) {
             r.status = 0;
             r.why = t.getClass().getSimpleName();

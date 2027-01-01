@@ -407,7 +407,10 @@ public final class Model {
         List<String> chain = Prefs.answerChain();
         if (chain.size() > 2) chain = new ArrayList<>(chain.subList(0, 2));
         Result r = send(msgs, quiet, chain);
-        return r == null || r.text == null ? "" : r.text.trim();
+        String text = r == null || r.text == null ? "" : r.text.trim();
+        lastAnswerNote = "the write-up asked " + chain + " and got "
+                + (r == null ? "no result" : "HTTP " + r.status + ", " + text.length() + " character(s)");
+        return text;
     }
 
     /** What a grounded answer came back with. */
@@ -488,9 +491,28 @@ public final class Model {
             return g;
         }
         int budget = progress == null ? 20000 : (int) Math.max(500L, progress.callTimeout(System.currentTimeMillis()));
-        Grounded.Result r = sink == null
-                ? Grounded.ask(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), budget, stop)
-                : Grounded.askStream(Prefs.apiKey(), q, h, NewsDate.day(System.currentTimeMillis()), budget, sink, stop);
+        // The walk: a refusal on one model is not the end of live search, because each candidate has its own
+        // availability and its own allowance. On a device the first candidate answered 429 and the app fell
+        // straight back to web search with two working models never asked, which is what this loop is for.
+        String day = NewsDate.day(System.currentTimeMillis());
+        String forModel = Grounded.first();
+        Grounded.Result r = null;
+        for (int attempt = 0; attempt < Grounded.candidates() && !forModel.isEmpty(); attempt++) {
+            r = sink == null
+                    ? Grounded.ask(Prefs.apiKey(), forModel, q, h, day, budget, stop)
+                    : Grounded.askStream(Prefs.apiKey(), forModel, q, h, day, budget, sink, stop);
+            if (r != null && r.status == 200) {
+                Grounded.used(forModel);
+                break;
+            }
+            String next = r == null ? "" : Grounded.after(forModel, r.status);
+            Journal.line("grounded: " + forModel + " answered "
+                    + (r == null || r.status == 0 ? "no response" : "HTTP " + r.status)
+                    + (next.isEmpty() ? ", and no model is left to try" : ", so " + next + " is tried next"));
+            if (next.isEmpty()) break;
+            forModel = next;
+        }
+        if (r == null) r = new Grounded.Result();
         // What the grounded call ran into, in the journal: which model answered which status, and whether live
         // search was turned off because every candidate refused.
         String groundedNotes = Grounded.takeNotes();
@@ -788,6 +810,14 @@ public final class Model {
 
     /** The end of the answer being written, in milliseconds, or 0 for a task run, which keeps its own rules. */
     public static volatile long deadline = 0;
+
+    /**
+     * What the last write-up did, in one line, for the journal.
+     *
+     * The James Webb question came back as "I found these but could not put them into an answer just now" after
+     * about a minute, and nothing anywhere said why the write-up was empty. This is that line.
+     */
+    public static volatile String lastAnswerNote = "";
 
     private static Attempt once(String model, List<Msg> msgs, Cb cb, boolean stream) {
         Attempt a = new Attempt();
