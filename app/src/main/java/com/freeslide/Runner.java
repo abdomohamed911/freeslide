@@ -990,7 +990,7 @@ public final class Runner implements Runnable {
                             + refused.get(0));
                     StringBuilder rb = new StringBuilder("NONE OF THAT COULD BE RUN, so nothing on the phone changed. ")
                             .append("The app refused the commands for these reasons:\n");
-                    for (String r : refused) rb.append("- ").append(r).append('\n');
+                    for (String why : refused) rb.append("- ").append(why).append('\n');
                     rb.append("Write the same intent again as commands the app accepts: press <number>, ")
                             .append("type <number> <text>, keys <digits>, open <app name>. Use the numbers from the ")
                             .append("element list you were given.");
