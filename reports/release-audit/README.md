@@ -1,19 +1,17 @@
 # Release audit
 
-Deliverables for the master execution prompt, in the order they are being written. Evidence rule for every file
-here: a claim about the code names the file and the line; a claim about the phone names the round, the build and the
-journal line or screenshot. Nothing is marked passed from source alone.
+The six deliverables the master prompt asks for, in `reports/release-audit/`. Evidence rule for every file here: a
+claim about the code names the file and the line; a claim about the phone names the round, the build and the journal
+line or screenshot. Nothing is marked passed from source alone.
 
-| # | File | State |
-| --- | --- | --- |
-| 1 | `01-architecture.md` | written, from source at 249e167 (1.44.56) |
-| 2 | `02-feature-inventory.md` | written, from source at 249e167, device column from rounds to 1 Jan 11:43 |
-| 3 | `03-jarvis-comparison.md` | not started. The comparison report the prompt references was never delivered, so this is rebuilt from the Jarvis source |
-| 4 | `04-gap-analysis-and-plan.md` | not started |
-| 5 | `05-qa-report.md` | not started. Device sections stay empty until the tester's evidence arrives |
-| 6 | `06-bug-tracker.md` | not started |
+| File | State |
+| --- | --- |
+| `FREESLIDE_MASTER_ENGINEERING_REPORT.md` | started: scope, branch note, Phase 1 index, Phase 2 Jarvis comparison from the Jarvis source. Phases 3 and 4 and the audit sections pending |
+| `FREESLIDE_FEATURE_MATRIX.md` | written from source at 249e167, device column from the rounds to 1 Jan 11:43 |
+| `FREESLIDE_ARCHITECTURE_GUIDE.md` | written from source at 249e167 |
+| `FREESLIDE_DUZZ_QA_REPORT.md` | not started: device sections stay empty until the tester's evidence arrives |
+| `FREESLIDE_BUG_TRACKER.md` | not started |
+| `FREESLIDE_RELEASE_CHECKLIST.md` | not started |
 
-Branch: all work is on `feature/ui-chatgpt`, which is the branch every published build and every tester round has
-used. `main` and `feature/realtime-agent` are untouched. The master prompt names `feature/realtime-agent` as the
-working branch; that is flagged for a decision rather than switched silently, because switching would break the
-release and tester pipeline mid-round.
+Branch: everything here is `feature/ui-chatgpt`, the branch every published build and every tester round has used.
+`main` and `feature/realtime-agent` are untouched.
