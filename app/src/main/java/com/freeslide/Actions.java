@@ -187,7 +187,17 @@ public final class Actions {
         // will not name. From the last two only the commands that leave a screen are allowed, so a run
         // that starts on this app's own screen can still get out instead of pressing nothing.
         String blocked = Gate.foreground(cmd, arg, svc.where(), svc.ownPackage(), svc.locked());
-        if (blocked != null) return blocked;
+        if (blocked != null) {
+            // Our own screen is a known state with a known way out, not a wall. Refusing alone is what left the
+            // agent apologising on the owner's phone: every step hit the same refusal and nothing ever moved.
+            if (Nav.shouldGoHome(blocked, cmd, arg)) {
+                boolean went = svc.key(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
+                Journal.line("nav: the screen was Freeslide's own, so " + cmd
+                        + " was not run and the phone was sent home (" + (went ? "home" : "home did not go through") + ")");
+                return Nav.wentHome(cmd);
+            }
+            return blocked;
+        }
         if (Observe.fromList(cmd) && Observe.outdated(promptFingerprint, svc.currentFingerprint())) {
             return "hard:the screen has changed since the list this command came from, so what it names "
                     + "may not be there any more: read the screen again and use the new numbers";

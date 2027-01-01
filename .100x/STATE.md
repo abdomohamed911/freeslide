@@ -418,7 +418,12 @@ refusal, so the round can see which models answer.
 Fixed since: the run went looking for an add button on a screen that already showed preset chips and Start. The
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
-Fixed since: the interrupted bubble had a doubled period when the goal ended with one.
+Fixed since: the navigation deadlock on the owner's phone. From this app's own screen the gate allowed only open, home
+and key home, so back and recents were refused with "hard:this is Freeslide's own screen...", and every tap or press was
+refused with the same sentence - including a tap on the phone's own Home button, which is listed in the tree. A live
+voice model that tried the nav bar got the same refusal every step and gave up. Gate.isEscape now allows back, recents
+and app_switch, and Nav.shouldGoHome makes a refusal about our own screen a way out: the app sends the phone home
+itself, writes "nav: ..." to the journal, and tells the model it went home. test/NavTest.java covers both.
 Fixed since: the grounded walk stopped at its first candidate. On a device gemini-3.5-flash-lite answered 429 and the
 app fell back to web search with two working models never asked, because only a 404 advanced the walk. Grounded.after
 now moves on for a 404, a 429, no response and a 5xx, and stops for a 400 or 403 (the request is wrong, so asking

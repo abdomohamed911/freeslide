@@ -36,6 +36,11 @@ public class GateTest {
         ok(Gate.foreground("open", "com.android.chrome", own(), ownPkg) == null, "own screen: open is allowed");
         ok(Gate.foreground("key", "home", own(), ownPkg) == null, "own screen: home is allowed");
         ok(Gate.foreground("home", "", own(), ownPkg) == null, "own screen: home by name is allowed");
+        // Back and Recents are the phone's own navigation and are legal from any screen, including ours.
+        ok(Gate.foreground("key", "back", own(), ownPkg) == null, "own screen: back is allowed");
+        ok(Gate.foreground("back", "", own(), ownPkg) == null, "own screen: back by name is allowed");
+        ok(Gate.foreground("key", "recents", own(), ownPkg) == null, "own screen: recents is allowed");
+        ok(Gate.foreground("recents", "", own(), ownPkg) == null, "own screen: recents by name is allowed");
         ok(Gate.foreground("tap", "120 300", own(), ownPkg) != null, "own screen: a tap is refused");
         ok(Gate.foreground("press", "3", own(), ownPkg) != null, "own screen: a press is refused");
         ok(Gate.foreground("type", "hello", own(), ownPkg) != null, "own screen: typing is refused");

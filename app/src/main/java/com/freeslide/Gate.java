@@ -28,8 +28,12 @@ public final class Gate {
         String c = cmd == null ? "" : cmd.trim().toLowerCase(Locale.ROOT);
         String a = arg == null ? "" : arg.trim().toLowerCase(Locale.ROOT);
         if (c.equals("open") || c.equals("home")) return true;
-        // Home reaches the gate as a key press, which is how the phone's own button is sent.
-        return c.equals("key") && a.equals("home");
+        // Home, Back and Recents reach the gate as key presses, which is how the phone's own buttons are sent.
+        // Back and Recents were refused here, so the one screen that needs navigation most - this app's own -
+        // was the one screen the phone's own buttons could not leave, and the agent apologised in a loop.
+        if (c.equals("back") || c.equals("recents") || c.equals("app_switch")) return true;
+        return c.equals("key") && (a.equals("home") || a.equals("back") || a.equals("recents")
+                || a.equals("app_switch"));
     }
 
     /**
