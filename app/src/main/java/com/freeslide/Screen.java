@@ -181,7 +181,10 @@ public class Screen extends AccessibilityService {
     private static volatile String seenPkg = "";
     private static volatile String seenTitle = "";
     private static volatile String seenButtons = "";
+    private static volatile String seenClass = "";
     private static volatile long seenAt = 0;
+    /** The last window triple written to the journal, so the same dialog is not written on every event. */
+    private static volatile String seenLogged = "";
 
     /**
      * A window appeared. If it is not ours, remember what it says.
@@ -200,20 +203,45 @@ public class Screen extends AccessibilityService {
             // has to be able to say it is waiting on one.
             seenPkg = pkg;
             seenAt = System.currentTimeMillis();
-            AccessibilityNodeInfo src = event.getSource();
-            if (src == null) {
-                seenTitle = "";
-                seenButtons = "";
-                return;
+            CharSequence cls = event.getClassName();
+            seenClass = cls == null ? "" : cls.toString();
+            // The event's own words, which arrive even when its source does not. A system dialog that belongs to
+            // another app has no source to read in most cases, and the window walk returns nothing at all while it
+            // owns the screen, so this list is the only place its title and buttons exist.
+            StringBuilder fromEvent = new StringBuilder();
+            try {
+                java.util.List<CharSequence> texts = event.getText();
+                if (texts != null) {
+                    for (CharSequence t : texts) {
+                        if (t == null || t.toString().trim().isEmpty()) continue;
+                        if (fromEvent.length() < 200) fromEvent.append(fromEvent.length() == 0 ? "" : " ").append(t.toString().trim());
+                    }
+                }
+                CharSequence desc = event.getContentDescription();
+                if (fromEvent.length() == 0 && desc != null && !desc.toString().trim().isEmpty()) {
+                    fromEvent.append(desc.toString().trim());
+                }
+            } catch (Throwable ignored) {
             }
+            AccessibilityNodeInfo src = event.getSource();
             StringBuilder title = new StringBuilder();
             StringBuilder buttons = new StringBuilder();
-            collect(src, title, buttons, 0);
-            if (title.length() == 0 && buttons.length() == 0) return;
+            if (src != null) {
+                collect(src, title, buttons, 0);
+            }
+            if (title.length() == 0 && fromEvent.length() > 0) title.append(fromEvent);
             seenPkg = pkg;
             seenTitle = title.toString().trim();
             seenButtons = buttons.toString().trim();
             seenAt = System.currentTimeMillis();
+            // What the event actually carried, once per distinct window, and only when it reads as a dialog. A round
+            // that still sees nothing named can then tell "the event never arrived" from "it arrived and said
+            // nothing", which is the difference between a listener problem and a wording problem.
+            String triple = seenPkg + "|" + seenClass + "|" + seenTitle + "|" + seenButtons;
+            if (!triple.equals(seenLogged) && !Permission.fromWindow(seenPkg, seenClass, seenTitle, seenButtons).isEmpty()) {
+                seenLogged = triple;
+                Journal.line("window: a dialog appeared, as the event carried it: " + triple);
+            }
         } catch (Throwable t) {
             callbackThrew("noteWindow", t);
         }
@@ -277,7 +305,7 @@ public class Screen extends AccessibilityService {
         if (at == 0 || System.currentTimeMillis() - at > 120000) return null;
         String pkg = seenPkg;
         if (pkg == null || pkg.isEmpty() || Front.own(pkg, ownPackage())) return null;
-        return new String[]{pkg, seenTitle, seenButtons};
+        return new String[]{pkg, seenTitle, seenButtons, seenClass};
     }
 
     /** Forget the dialog once it has been answered or has gone. */
@@ -286,6 +314,8 @@ public class Screen extends AccessibilityService {
         seenPkg = "";
         seenTitle = "";
         seenButtons = "";
+        seenClass = "";
+        seenLogged = "";
     }
 
     /** The app in front, from the newest window event, falling back to the window root. */

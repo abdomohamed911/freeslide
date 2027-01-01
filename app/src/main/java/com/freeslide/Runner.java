@@ -531,7 +531,7 @@ public final class Runner implements Runnable {
         } catch (Throwable ignored) {
         }
         if (win != null && win.length >= 3) {
-            String p = Permission.fromWindow(win[0], win[1], win[2]);
+            String p = Permission.fromWindow(win[0], win.length >= 4 ? win[3] : "", win[1], win[2]);
             if (!p.isEmpty()) return p;
         }
         return Permission.name(foregroundPackage, labels);

@@ -61,9 +61,24 @@ public final class Permission {
      * the title and buttons are read off the dialog itself, so it works on an Arabic screen as well as an English one.
      */
     public static String fromWindow(String pkg, String title, String buttons) {
+        return fromWindow(pkg, "", title, buttons);
+    }
+
+    /**
+     * The same, with the window's class name.
+     *
+     * The class name is the one part of a dialog the accessibility event always carries: a dialog from an app that
+     * is not ours has no source to read, and the window walk answers nothing while it owns the screen, so the class
+     * (android.app.AlertDialog and its relatives) is what tells a dialog from an app that has just opened.
+     */
+    public static String fromWindow(String pkg, String cls, String title, String buttons) {
         String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
+        String c = cls == null ? "" : cls.toLowerCase(Locale.ROOT);
         String all = ((title == null ? "" : title) + " " + (buttons == null ? "" : buttons))
                 .toLowerCase(Locale.ROOT);
+        if (c.contains("dialog") && !all.trim().isEmpty()) {
+            return "something Android needs you to decide";
+        }
         if (p.contains("systemui") && (all.contains("cast") || all.contains("record") || all.contains("screen")
                 || all.contains("allow once") || all.contains("do this"))) {
             return "sharing your screen";
