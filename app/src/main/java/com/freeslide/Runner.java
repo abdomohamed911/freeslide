@@ -36,7 +36,11 @@ public final class Runner implements Runnable {
             "inside the app or Settings: use the search field at the top",
             "the screen in front of you: press the element number, or tap its coordinates",
             "a different app, and only when the named app cannot do the job at all",
-            "ask the owner one question with say, then fail"
+            // Not "ask the owner with say, then fail". That line is what a delete run obeyed: it read the file's menu
+            // perfectly, wrote "please confirm you want to delete", read the silence as a no, and closed with "you
+            // said no, so nothing was deleted" without ever pressing Delete and without the card being raised.
+            "press the control that does it: sending, paying and deleting raise the app's own card, and the owner "
+                    + "answers there, so press it and wait for his answer instead of asking him in the chat"
     };
 
     private static String trim(String s, int n) {

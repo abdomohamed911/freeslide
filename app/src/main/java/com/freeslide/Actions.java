@@ -555,6 +555,14 @@ public final class Actions {
                     result = result + " (already selected, so nothing needed to change)";
                     noChange = 0;
                     kindFails.remove(cmd);
+                } else if ("open".equals(cmd)) {
+                    // The app was already in front, so opening it changed nothing, which is what success looks like
+                    // here. It used to read as "retry 1 of 1 for open", and a timer run spent its whole budget
+                    // re-opening Clock instead of pressing the digits on the screen it was already looking at.
+                    result = result + " (the app was already in front, so there was nothing to open: carry on with the "
+                            + "task on this screen)";
+                    noChange = 0;
+                    kindFails.remove(cmd);
                 } else {
                 noChange++;
                 int cap = capFor(cmd);
