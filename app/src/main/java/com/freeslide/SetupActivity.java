@@ -111,6 +111,15 @@ public class SetupActivity extends Activity {
         try {
             LinearLayout rows = findViewById(R.id.rows);
             if (rows != null) {
+                // At the very top, because the owner installs several builds a day and the round has to match
+                // hashes to tell them apart. It used to be only at the bottom, under ABOUT, where nobody looks.
+                android.widget.TextView version = new android.widget.TextView(this);
+                version.setText("Freeslide " + Version.line());
+                version.setTextSize(12f);
+                version.setTextColor(getColor(R.color.dim));
+                version.setPadding(0, dp(2), 0, dp(6));
+                version.setContentDescription("Freeslide version " + Version.line());
+                rows.addView(version, 0);
                 android.widget.TextView voiceHead = new android.widget.TextView(this);
                 voiceHead.setText("VOICE");
                 voiceHead.setTextSize(13f);

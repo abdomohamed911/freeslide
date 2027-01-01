@@ -82,6 +82,8 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Prefs.init(this);
+        Journal.line("freeslide " + Version.line() + " starting on " + android.os.Build.MODEL
+                + ", Android " + android.os.Build.VERSION.RELEASE);
         Chats.init(this);
         Lessons.init(this);
         Crash.install(this);
@@ -865,13 +867,24 @@ public class MainActivity extends Activity {
         // its date and no links at all.
         String stored = worked == null || worked.isEmpty() ? body : body + "\n\n" + worked;
         Chats.add(chatId, "agent", stored);
-        if (!source.isEmpty() || (suggestionBlock != null && !suggestionBlock.isEmpty())) {
-            showLiveAnswer(body + (source.isEmpty() ? "" : "\n\nSource: " + source));
-            if (suggestionBlock != null && !suggestionBlock.isEmpty()) {
-                chatList.addView(suggestions(suggestionBlock));
-            }
-            if (chatScroll != null) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+        // The answer is stored now, so the live bubble has to go: renderChat() returns early while it exists, and
+        // the stored answer only appeared once Stop cleared it. That is the "stuck on Checking dates until Stop"
+        // the tester saw twice, and it is the bubble, not the model, that was late.
+        clearLiveAnswer();
+        chatLines = "";
+        renderChat();
+        if (!source.isEmpty()) {
+            TextView src = new TextView(this);
+            src.setText("Source: " + source);
+            src.setTextSize(12f);
+            src.setTextColor(getColor(R.color.dim));
+            src.setPadding(dp(6), dp(2), dp(6), dp(6));
+            chatList.addView(src);
         }
+        if (suggestionBlock != null && !suggestionBlock.isEmpty()) {
+            chatList.addView(suggestions(suggestionBlock));
+        }
+        if (chatScroll != null) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
     }
 
     /** Everything the run needs, taken here, so nothing stops it in the middle. */
