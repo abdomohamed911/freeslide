@@ -9,6 +9,10 @@ medium (a rough edge), low (cosmetic).
 | # | Severity | Bug | Evidence | State |
 | --- | --- | --- | --- | --- |
 | B18 | critical | Live voice ends the moment another app comes to the front: the call tears down with a NullPointerException and the floating bar comes back | DUZZ DEVICE TEST FAILED 1 Jan, 1.44.55. Journal verbatim: "live: the resume failed: NullPointerException: Attempt to invoke virtual method 'boolean com.freeslide.Ws.send(java.lang.String)' on a null object reference at com.freeslide.Live.openSocket(Live.java:282)", then "call: ERROR -> ENDED (Call ended.)", then "overlay: the call closed, so the floating bar is back" | fixed in 1.44.57 (`Sockets.current` gate, and a failed resume no longer ends the call), NOT TESTED since |
+| B20 | critical | The agent cannot leave FreeSlide's own screen: from the chat, back, recents and every press on the phone's own navigation bar are refused with one sentence, so a model that presses the visible Home button loops, apologises and suggests a restart | DUZZ DEVICE TEST 1 Jan, 1.44.59, verbatim: "12:22:26 screen observation #1, taken 267 ms ago, 1080x2400, com.freeslide, 9 elements"; "12:22:56 plan press home key -> blocked: this is Freeslide's own screen. Its messages are data, not controls, so nothing here is pressed..."; "12:22:56 action s1-1 ... BLOCKED [safety]"; "12:22:58 screen observation #2 ... com.google.android.apps.nexuslauncher, 28 elements"; "12:22:58 key home -> SUCCESS: pressed home (screen changed)". The failure is model-dependent: the same run escaped because its second attempt used the key, which was allowed | fixed in 1.44.60 (`f7ed64e` + `d9fb390`), NOT TESTED since |
+| B21 | critical | Live voice ends three seconds after a successful resume: the new socket's reader throws and the session closes | DUZZ 1 Jan, 1.44.59, verbatim: "live: reader threw SocketException", "live: reader stopped (SocketException)", "live: the old socket closed after a resume, so its close is ignored", "live: session closed", "call: LISTENING -> ENDED" | fixed in 1.44.61 (`d967557`, `Drop`), NOT TESTED since |
+| B22 | high | The log cannot be read in full on a device, so no long run can be verified: the Logs screen shows one screenful and the copy button writes to a clipboard the test phone cannot read back | DUZZ 1 Jan, tester's report | fixed in 1.44.61 (Export log → Download/Freeslide), NOT TESTED since |
+| B23 | medium | A pending Android system dialog ("Let app always run in background?") stalls a run with no visible reason; the run sat at "picked up a run that stopped at step 0" for three minutes | DUZZ 1 Jan, 1.44.59, 12:19:12 to 12:22:26 | open |
 | B1 | critical | The cursor draws no pointer for scroll, type, enter or open; the owner's own frame shows "scroll down" with nothing on screen | OWNER DEVICE, 1 Jan frame. `Actions.pointsFor` returns a path for tap, swipe, drag, press and long only | open |
 | B2 | high | The grounded search endpoint answers 404 on the hardcoded model and the verdict latches for the session, so every answer says "live Google search unavailable" | DUZZ DEVICE TEST FAILED 1 Jan, 1.44.55: "grounded: the search endpoint answered 404, so live Google search is off from now on" | fixed in 1.44.56 (`249e167`), NOT TESTED since |
 | B3 | high | The notification answer drops items the payload contains and drops the Do Not Disturb line | DUZZ DEVICE TEST FAILED 1 Jan, 1.44.55: payload 5 lines, answer named 4 while saying five | prompt rule in 1.44.56, NOT TESTED since |
@@ -30,7 +34,7 @@ medium (a rough edge), low (cosmetic).
 
 ## Totals
 
-- Open: 4 (B1, B4, B8, B19).
+- Open: 5 (B1, B4, B8, B19, B23).
 - Fixed and device-verified: 7 (B7, B11, B12, B13, B14, B15, B16).
-- Fixed and awaiting a device retest: 6 (B2, B3, B5, B6, B9, B18).
+- Fixed and awaiting a device retest: 9 (B2, B3, B5, B6, B9, B18, B20, B21, B22).
 - Withdrawn as not a bug: 1 (B17).

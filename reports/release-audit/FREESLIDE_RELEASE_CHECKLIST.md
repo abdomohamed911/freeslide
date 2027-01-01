@@ -23,5 +23,17 @@ audit can establish.
 | 15 | Store assets (icon, screenshots, description, privacy policy) | NOT DONE | no store assets exist in the repository and no privacy policy is published |
 | 16 | Remaining blockers before release | OPEN | B1 cursor, B2 grounded 404 (fixed, not retested), B3 notification answer (fixed, not retested), B4 timer words, B8 log scrolling, plus the NOT TESTED matrix |
 
+## Builds that exist but are not releases
+
+| Build | Commit | What it carries | State |
+| --- | --- | --- | --- |
+| 1.44.57 (124) | `5209385` | live socket guard: a replaced socket is inert | unverified candidate |
+| 1.44.58 (125) | `574868e` | cursor path for scroll, a dot for open/key/wait/done | unverified candidate |
+| 1.44.59 (126) | `37f693b` | grounded walk on 429/5xx/no response; "answer:" line for an empty write-up | unverified candidate |
+| 1.44.60 (127) | `d9fb390` | navigation: back and recents allowed from our own screen, auto-home on a non-navigation action there | unverified candidate, the tester's nav row |
+| 1.44.61 (128) | `d967557` | a dropped live connection is resumed, not the end of the call; Export log to a file | unverified candidate |
+
+None of these is a release. Each is a candidate for one device row, and each is described as such in its own release notes.
+
 **Verdict: NOT READY FOR RELEASE.** Items 10 and 16 are open, and the rule this audit follows is that the verdict
 cannot be READY while a critical or high-severity issue is open.
