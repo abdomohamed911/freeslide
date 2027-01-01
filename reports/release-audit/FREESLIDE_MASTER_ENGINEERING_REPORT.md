@@ -304,3 +304,50 @@ with no evidence are either run or recorded as limitations.
 7. The matrix rows with no evidence: landscape, light theme, font scale, the Control API, approvals for send, pay
    and delete, memory lessons after a real task.
 8. The log card that does not scroll, once the tester says which view he dragged.
+
+## P0 status, 1 January 2027, 14:25
+
+This is the section to read first. It separates the three things that get confused in a hurry: what a device has
+actually shown, what only a test has shown, and what nobody knows yet.
+
+### Device verdicts that exist
+
+| Row | Build | Verdict | Evidence |
+| --- | --- | --- | --- |
+| Chat screen to Android home, FreeSlide in front | 1.44.70 | **DUZZ DEVICE TEST PASSED**, one clean repetition | launcher in front at 13:55:10, card "DONE · Pixel Launcher · done: On the Android home screen." at 13:56:33, nothing asked |
+| The same row, repetition 2 | 1.44.70 | **INCONCLUSIVE**, not failed | two `SocketTimeoutException`s and one 307 second step: the model, not the app |
+| Settings top line shows the version | 1.44.56 | **DUZZ DEVICE TEST PASSED** | "Freeslide 1.44.56 (123)" without scrolling |
+| The gate refusing an action on FreeSlide's own screen | 1.44.59 | **DUZZ DEVICE TEST PASSED** as evidence of the fault | "blocked: this is Freeslide's own screen..." fired at 12:22:56, then the same run escaped with the home key |
+| Log paging | 1.44.70 | **DUZZ DEVICE TEST PASSED** | "page 1 of 2", "page 2 of 2 (30 line(s) newer)", a complete journal from screenshots |
+| Live voice ending on a dropped connection | 1.44.59 | **DUZZ DEVICE TEST FAILED** | reader threw `SocketException` three seconds after a successful resume |
+
+### Code complete with a test, and no device verdict
+
+- The approval shortcut now checks the screen, the task and the 60 second limit (`65a9e6a`).
+- Navigation is never an approval; a stop is never a denial; the connection test is allowed while the tier is Unknown;
+  declaring Paid with paid requests off says so (`65a9e6a`, `5ea9fff`, `1c7ae97`, `05ca91d`).
+- The approval card's logged position is in tap space, and the card is finger-only by decision (`5ea9fff`,
+  `docs/KNOWN_LIMITATIONS.md`).
+- `done`, `fail` and `stop` are bookkeeping and never gated (`1c7ae97`).
+- The grid for an element-free screen, the picture difference, and a resumed run that reads the screen before acting
+  (`38f5191`).
+- The chip is scoped to its own run (`5950521`).
+- One authoritative state with the live axis, and one label on every surface (`2b303e5`, `f1406c2`).
+- The dialog named from the window event, the window list, and at the checkpoint pickup (`47564d8`, `560ecfe`).
+
+### Still unknown, and honest about it
+
+- Whether a permission dialog now produces the waiting line on a device. The last three attempts did not, and the
+  reason was finally found to be structural rather than a missing detector: every mechanism hung off the observation
+  path and the run in that row never observed. That fix has not been seen on a phone.
+- Send, pay and delete approvals: a human test by decision, because the card cannot be pressed by anything automated.
+- The cursor on a device. The code draws a path for every action; no screenshot has shown it since.
+- Live voice with another app in front after the reconnect fixes. It failed on 1.44.59 and has not been re-run.
+- The perception engine (P2) and screen sharing (P4) have not started.
+
+### The lesson this section records
+
+Three separate failures today had one shape: a fix landed on a function the running path does not call, or a mechanism
+hung off a path the situation never reaches. The dialog row is the clearest case: the event fired, the window list would
+have answered, and nothing asked either because the run was parked. The fix is not another detector; it is one method with
+every caller named and a test that proves each caller exists.
