@@ -1775,6 +1775,44 @@ public class Screen extends AccessibilityService {
         return swipe(x, from, x, to, 320) ? "scrolled (by swipe)" : "nothing scrollable here";
     }
 
+    /**
+     * Installed apps that could stand in for the one that was asked for.
+     *
+     * Only used to make a refusal useful: the run asked for an app that is not here, and the answer names what is.
+     */
+    private String installedAlternative(String asked) {
+        try {
+            String a = asked == null ? "" : asked.toLowerCase(java.util.Locale.ROOT);
+            boolean talking = a.contains("whats") || a.contains("sms") || a.contains("messag") || a.contains("chat");
+            if (!talking) return "";
+            StringBuilder sb = new StringBuilder();
+            PackageManager pm = getPackageManager();
+            for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+                String p = ai.packageName == null ? "" : ai.packageName.toLowerCase(java.util.Locale.ROOT);
+                if (!(p.contains("messag") || p.contains(".mms") || p.contains("sms"))) continue;
+                if (pm.getLaunchIntentForPackage(ai.packageName) == null) continue;
+                String label = Apps.label(this, ai.packageName);
+                if (sb.indexOf(label) >= 0) continue;
+                sb.append(sb.length() == 0 ? "" : ", ").append(label).append(" (").append(ai.packageName).append(')');
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
+    /** Which timer column is active: the one whose own label does not say disabled. Empty when this is not a timer. */
+    public synchronized String timerColumn() {
+        for (String l : labels) {
+            String low = l == null ? "" : l.toLowerCase(java.util.Locale.ROOT);
+            if (low.contains(" disabled")) continue;
+            if (low.contains("hour_text")) return "hours";
+            if (low.contains("minute_text")) return "minutes";
+            if (low.contains("second_text")) return "seconds";
+        }
+        return "";
+    }
+
     public String openApp(String pkg) {
         try {
             PackageManager pm = getPackageManager();
@@ -1803,23 +1841,15 @@ public class Screen extends AccessibilityService {
                 }
             }
             if (i == null) {
-                // An app that is not here is not the end of the step: if there is a browser, it can open
-                // the same place, and a search for the name is the next best thing to opening the app.
-                String browser = firstBrowser();
-                if (browser != null) {
-                    Intent web = new Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/search?q="
-                            + android.net.Uri.encode(asked)));
-                    web.setPackage(browser);
-                    web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try {
-                        startActivity(web);
-                        Journal.line("open " + asked + ": no app by that name, used the browser " + browser);
-                        return "no app called " + asked + " is installed, so the browser " + browser
-                                + " was opened to search for it instead";
-                    } catch (Throwable ignored) {
-                    }
-                }
-                return "no app on this phone has the package " + pkg + ", and no browser was found to open it instead; use apps to look it up";
+                // An app that is not here is a refusal, not a browser search. On the owner's phone a run asked for
+                // WhatsApp, which is not installed, was handed a Chrome search, then a Play Store listing, and spent
+                // the whole task there while Messages sat installed. The refusal names what is installed instead, and
+                // it says plainly that installing is not the way to do this task.
+                String alternative = installedAlternative(asked);
+                Journal.line("open " + asked + ": no app by that name is installed, so nothing was opened");
+                return "error: no app called " + asked + " is installed on this phone, so nothing was opened"
+                        + (alternative.isEmpty() ? "" : ". Apps that are installed and could do this: " + alternative)
+                        + ". Do not install anything: use an app that is already here";
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             // A launch request being accepted is not the app coming forward. On the owner's phone a launch reported

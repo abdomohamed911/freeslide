@@ -243,6 +243,25 @@ public final class Actions {
             }
         } catch (Throwable ignored) {
         }
+        // Clock's timer has three columns and the digits land in whichever one is active. A run asked for a seven
+        // minute timer pressed 7 into the seconds column, the screen read "Timer for 7 seconds", and the task ended on
+        // the no-progress guard. The active column is readable from the tree, so a digit into the wrong one is refused
+        // with what to do instead of being spent.
+        try {
+            String col = svc.timerColumn();
+            String lab = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT);
+            if (Timers.asks(goal) && !col.isEmpty() && ("press".equals(cmd) || "tap".equals(cmd))
+                    && lab.contains("digit")) {
+                int want = Timers.asked(goal);
+                if (want >= 60 && "seconds".equals(col)) {
+                    Journal.line("timer: refused a digit while the seconds column was active and the goal asks for minutes");
+                    return "hard:the seconds column of the timer is active and the goal asks for minutes, so a digit "
+                            + "here would set seconds. Press the minute column first (its label does not say disabled), "
+                            + "then the digits, then Start";
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         String blocked = Gate.foreground(cmd, arg, svc.where(), svc.ownPackage(), svc.locked());
         if (blocked != null) {
             // Our own screen is a known state with a known way out, not a wall. Refusing alone is what left the

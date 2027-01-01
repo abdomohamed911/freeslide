@@ -1880,6 +1880,27 @@ public class MainActivity extends Activity {
             w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             w.setWindowAnimations(android.R.style.Animation_Dialog);
         }
+        // A sheet with no way out is worse than the row it costs: on a device the owner was left on this sheet with
+        // no tap and no back key that closed it. It closes on a tap outside, on the back key, and on a control of its
+        // own, and none of the three depends on the other two working.
+        sheet.setCancelable(true);
+        sheet.setCanceledOnTouchOutside(true);
+        TextView close = new TextView(this);
+        close.setText("Close");
+        close.setTextSize(15f);
+        close.setTextColor(getColor(R.color.accent));
+        close.setGravity(Gravity.END);
+        close.setPadding(0, 0, 0, dp(8));
+        close.setContentDescription("Close this sheet");
+        close.setOnClickListener(v -> sheet.dismiss());
+        box.addView(close, 0);
+        sheet.setOnKeyListener((d, code, e) -> {
+            if (code == android.view.KeyEvent.KEYCODE_BACK) {
+                d.dismiss();
+                return true;
+            }
+            return false;
+        });
         sheet.show();
         if (w != null) {
             w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,

@@ -760,6 +760,13 @@ public final class Runner implements Runnable {
                     int showing = Timers.timerRow(readback);
                     Journal.line("timer: after the system request the screen shows " + showing + "s of "
                             + timerSeconds + "s asked");
+                    if (showing <= 0) {
+                        // Said plainly, because the line above says the request went out and the number here says it
+                        // did nothing. On this phone the system request is ignored by the Clock app; the run sets the
+                        // timer on the screen instead.
+                        Journal.line("timer: the system request produced no timer on this phone, so it is set on the "
+                                + "Clock screen instead");
+                    }
                     msgs.add(new Msg("user", Timers.afterIntent(timerSeconds, showing), null));
                 }
             }

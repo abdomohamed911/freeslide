@@ -55,6 +55,20 @@ public class WelcomeAndDepthTest {
         ok(actions.contains("no control on this screen is named"), "and a refusal says the phone was fine");
         ok(actions.contains("the phone has not named the app in front, so this list may be a stale reading"),
                 "and nothing list-based is pressed on an unnamed screen");
+        ok(screen.contains("public synchronized String timerColumn()"),
+                "the active timer column is read from the tree, not guessed");
+        ok(actions.contains("the seconds column of the timer is active and the goal asks for minutes"),
+                "and a digit into the wrong column is refused with what to do instead");
+        ok(screen.contains("no app called \" + asked + \" is installed on this phone, so nothing was opened"),
+                "an app that is not installed is a refusal, not a browser search");
+        ok(!screen.contains("was opened to search for it instead"),
+                "the browser fallback that walked a run into Play Store is gone");
+        String main = Files.readString(Path.of("app/src/main/java/com/freeslide/MainActivity.java"),
+                StandardCharsets.UTF_8);
+        ok(main.contains("sheet.setCanceledOnTouchOutside(true)"), "the model sheet closes on a tap outside it");
+        ok(main.contains("KEYCODE_BACK") && main.contains("d.dismiss();"),
+                "and on the back key, whatever the activity does with back");
+        ok(main.contains("close.setText(\"Close\")"), "and on a control of its own, so it can never trap the owner");
         System.out.println("  ok    welcome: navigation is not a send; the list reaches the controls");
         System.out.println("        " + checks + " checks");
     }
