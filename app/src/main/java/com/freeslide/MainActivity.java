@@ -418,7 +418,7 @@ public class MainActivity extends Activity {
             android.widget.TextView warn = findViewById(R.id.setupWarn);
             android.view.View card = findViewById(R.id.setupCard);
             if (warn != null && card != null) {
-                warn.setText(Setup.line(this));
+                warn.setText(Setup.explain(this));
                 card.setVisibility(android.view.View.VISIBLE);
             }
         } catch (Throwable ignored) {
