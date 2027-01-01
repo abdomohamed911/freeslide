@@ -583,6 +583,13 @@ public class MainActivity extends Activity {
 
     /** Asks the model whether this is a task or just talk, so a greeting never becomes a run. */
     private void think(final String chatId, final String t) {
+        // A fresh install has no billing tier, and an unknown tier sends nothing: the owner asked a question
+        // and saw "Nothing was sent. Open Settings, find Billing tier". Asking him here, where he asked, makes
+        // it one tap and the request carries on by itself.
+        if (Prefs.hasKey() && Prefs.billingTier() == Prices.Tier.UNKNOWN) {
+            askTier(chatId, t);
+            return;
+        }
         // One deadline for the whole answer: the deciding call, the search and the writing all read it.
         Model.deadline = System.currentTimeMillis() + Deadline.ANSWER_MS;
         Journal.setState(Journal.State.IDLE, "reading that");
@@ -620,6 +627,48 @@ public class MainActivity extends Activity {
                 }
             });
         }, "triage").start();
+    }
+
+    /**
+     * Which project this key belongs to, asked in the chat with two buttons.
+     *
+     * Nothing is sent while the tier is unknown, which is right: the tier decides what may be called. What was
+     * wrong was where the answer lived, three screens away in Settings, so a first question looked like it had
+     * done nothing at all.
+     */
+    private void askTier(final String chatId, final String pending) {
+        Journal.setState(Journal.State.IDLE, "which project is this key");
+        Chats.add(chatId, "agent", "Before I can send anything I need to know which project this key belongs to. "
+                + "Your key is either on Google's free tier or on a paid one. Which is it?");
+        render();
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(6), 0, dp(6));
+        Button free = new Button(this);
+        free.setText("My key is Free");
+        free.setAllCaps(false);
+        free.setOnClickListener(v -> {
+            Prefs.setBillingTier(Prices.Tier.FREE);
+            Chats.add(chatId, "owner", "My key is Free");
+            row.setVisibility(View.GONE);
+            render();
+            if (pending != null && !pending.trim().isEmpty()) think(chatId, pending);
+        });
+        Button paid = new Button(this);
+        paid.setText("My key is Paid");
+        paid.setAllCaps(false);
+        paid.setOnClickListener(v -> {
+            Prefs.setBillingTier(Prices.Tier.PAID);
+            Chats.add(chatId, "owner", "My key is Paid");
+            row.setVisibility(View.GONE);
+            render();
+            if (pending != null && !pending.trim().isEmpty()) think(chatId, pending);
+        });
+        row.addView(free);
+        row.addView(paid);
+        chatList.addView(row);
+        scrollToNewest();
+        render();
     }
 
     /** The answer as it arrives: one bubble that grows, and the final message replaces it. */

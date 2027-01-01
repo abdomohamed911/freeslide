@@ -1543,9 +1543,20 @@ public class Screen extends AccessibilityService {
                 return "no app on this phone has the package " + pkg + ", and no browser was found to open it instead; use apps to look it up";
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-            boolean there = waitForPackage(asked, 7000);
-            return there ? "opened " + asked : "opened " + asked + " but the screen is still " + foreground();
+            // A launch request being accepted is not the app coming forward. On the owner's phone a launch reported
+            // done three times while the screen stayed on Settings, so every attempt is proved by a fresh read of
+            // what is actually in front, and one more attempt is allowed before saying plainly that it did not work.
+            for (int attempt = 1; attempt <= 2; attempt++) {
+                startActivity(i);
+                if (waitForPackage(asked, attempt == 1 ? 4000 : 7000)) {
+                    Journal.line("open " + asked + ": in front after attempt " + attempt);
+                    return "opened " + asked;
+                }
+                Journal.line("open " + asked + ": not in front after attempt " + attempt
+                        + " (the screen shows " + foreground() + ")");
+            }
+            return "opened " + asked + " but the phone is showing " + foreground()
+                    + ", so it did not come forward. Do not press anything expecting it to be there";
         } catch (Throwable t) {
             return "could not open " + pkg + ": " + t.getClass().getSimpleName();
         }

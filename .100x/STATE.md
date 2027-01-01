@@ -418,6 +418,26 @@ refusal, so the round can see which models answer.
 Fixed since: the run went looking for an add button on a screen that already showed preset chips and Start. The
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
+Fixed since: the run had no single authoritative state, which is how a card could say "working" while the run was blocked
+on a dialog. AgentState holds the owner's four states (AUTONOMOUS, APPROVAL_REQUIRED, WAITING_FOR_SYSTEM_OR_USER,
+VERIFIED_COMPLETE) with an explicit transition table, a live axis (IDLE, CONNECTING, CONNECTED, RECONNECTING,
+DISCONNECTED, FAILED), a session-token rule so a replaced connection's callback cannot mutate a live one
+(AgentState.callbackApplies, the socket guard generalised), and mayComplete(freshObservation, outcomeVerified) so a run is
+never done because a gesture was sent. Journal.agent is the one field every surface reads and Actions refuses to dispatch
+unless mayDispatch. Every transition is logged with state, event, reason, task and evidence. test/AgentStateTest (31
+checks) and test/StateIntegrityTest (23 checks) cover the transitions, the invalid ones, the three reproduced mismatches
+and the live cases.
+Fixed since: a permission dialog was not a state the run could be in. Permission.name recognises the screen-capture
+consent prompt and phone permission prompts, the run goes to WAITING with the permission named in plain words, every
+action is refused while it is up ("Do not press Allow or Deny"), and after Permission.GIVE_UP_AFTER (3) looks the run
+stops with a sentence instead of waiting for a grant that is not coming. It is evaluated on every observation, not only
+on a picked-up run.
+Fixed since: a launch was reported done while the screen stayed on Settings. Screen.openApp now proves each attempt with
+a fresh read of what is in front, allows one more attempt, and then says plainly that the app did not come forward.
+Fixed since: a fresh install with no billing tier answered a question with "Nothing was sent. Open Settings, find
+Billing tier" and looked like it had done nothing. The question is now asked in the chat as two buttons ("My key is
+Free" / "My key is Paid"), and the request he made carries on from the tap. The safe default is unchanged: nothing is
+sent before the tap. test/TierAskTest.java covers it.
 Fixed since: a run stalled for three minutes behind Android's "Let app always run in background?" dialog with nothing on
 screen saying why. A new dialog now sets the run to WAITING with "Android is asking: <dialog>. Answer it and the run
 carries on.", once per dialog, and the run goes back to RUNNING when it clears. test/DialogStallTest.java covers it.
@@ -471,7 +491,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.62 (129) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.65 (132) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

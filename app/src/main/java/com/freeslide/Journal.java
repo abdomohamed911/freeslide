@@ -23,6 +23,34 @@ public final class Journal {
     private static final SimpleDateFormat CLOCK = new SimpleDateFormat("HH:mm:ss", Locale.US);
 
     public static volatile State state = State.IDLE;
+
+    /**
+     * The authoritative state a run is in. Every surface reads this, and the dispatcher refuses to act unless it is
+     * AUTONOMOUS. `state` above stays as the view's own word for the same thing, mapped in setState.
+     */
+    public static volatile AgentState.S agent = AgentState.S.AUTONOMOUS;
+
+    /** Move to a new state, with the reason and the evidence, and log the transition. */
+    public static void agent(AgentState.S to, AgentState.Event event, String reason, String evidence) {
+        AgentState.S from = agent;
+        AgentState.S next = AgentState.next(from, event);
+        if (next == null) {
+            line("state: " + (event == null ? "?" : event.name().toLowerCase(java.util.Locale.ROOT))
+                    + " is not allowed from " + from.name() + ", so nothing changed");
+            return;
+        }
+        agent = next;
+        line(AgentState.line(from, next, event, reason, taskId(), evidence));
+        fire();
+    }
+
+    private static String taskId() {
+        try {
+            return Actions.taskId;
+        } catch (Throwable t) {
+            return "";
+        }
+    }
     public static volatile String status = "Nothing running.";
     public static volatile String plan = "";
     public static volatile String model = "";
@@ -194,6 +222,11 @@ public final class Journal {
 
     public static void setState(State s, String text) {
         state = s;
+        // One authoritative state behind the view's word: a done card is a verified run, a waiting card is a run
+        // waiting on a person, and anything else is a run that may act.
+        if (s == State.DONE) agent = AgentState.S.VERIFIED_COMPLETE;
+        else if (s == State.WAITING) agent = AgentState.S.WAITING_FOR_SYSTEM_OR_USER;
+        else agent = AgentState.S.AUTONOMOUS;
         if (text != null) status = text;
         fire();
     }

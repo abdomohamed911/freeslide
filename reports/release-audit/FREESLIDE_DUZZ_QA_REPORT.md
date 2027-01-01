@@ -66,6 +66,21 @@ with no round behind them, and it is the honest measure of how much of this syst
 | Landscape and rotation | no rotation control on the Duzz phone |
 | Control API over HTTP | no reachable address or tunnel from Duzz |
 
+## State integrity
+
+The owner's standard: a screenshot showing the right label is not enough; the underlying state, the dispatcher and every
+visible status surface must agree. This section's rows count in the totals above.
+
+| Row | Build | Verdict | Evidence |
+| --- | --- | --- | --- |
+| A permission dialog moves the run to waiting | 1.44.62+ | NOT TESTED | source: `Permission.name` + `Journal.setState(WAITING)` in `Runner.observation` |
+| The dispatcher refuses while waiting | 1.44.65 | NOT TESTED | source: `Actions.check` → `AgentState.mayDispatch(Journal.agent)`; `StateIntegrityTest` |
+| A run is not complete without a fresh look and a verified outcome | 1.44.65 | NOT TESTED | source: `AgentState.mayComplete`; `StateIntegrityTest` |
+| A replaced live session's callback cannot change state | 1.44.65 | NOT TESTED | source: `AgentState.callbackApplies`, `Sockets.current`; `StateIntegrityTest` |
+| Every surface shows one state | 1.44.65 | PARTIAL | the card and the chat read `Journal.state`, which now maps from `Journal.agent`; the notification and the Live screen still carry their own words, so this is not yet one field everywhere |
+
+Any mismatch found on a device is recorded here as a failure, not as a note.
+
 ## Not tested
 
 Everything in the matrix with no round behind it: approvals for send, pay and delete; the cursor on any action; the

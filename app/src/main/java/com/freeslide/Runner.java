@@ -495,6 +495,16 @@ public final class Runner implements Runnable {
 
     /** Set while the owner has asked for a pause. The loop honours it at the next step boundary. */
     static volatile boolean paused = false;
+
+    /** The permission a dialog in front is asking for, in plain words, while the run is waiting on the owner. */
+    private static volatile String permissionUp = "";
+    private static String lastPermission = "";
+    private static int permissionLooks = 0;
+
+    /** What a permission dialog is asking for right now, or "" when there is none in front. */
+    static String permissionUp() {
+        return permissionUp;
+    }
     private volatile boolean pauseAsked = false;
 
     /** Pause at the next step boundary: nothing is lost, and Resume carries on from the same step. */
@@ -1166,6 +1176,33 @@ public final class Runner implements Runnable {
         // A dialog is not the task. It is named once, here, so the next step is a decision about it.
         if (s != null && obs != null) {
             String dialog = Dialogs.note(obs.foregroundPackage, obs.list);
+            // A permission dialog is the owner's decision: name it, stop touching the screen, and give up rather
+            // than wait forever. This runs on every observation, not only when a run is picked up at step 0.
+            String perm = Permission.name(obs.foregroundPackage, obs.list);
+            if (!perm.isEmpty()) {
+                if (!perm.equals(lastPermission)) {
+                    Journal.line("permission: " + perm + " is being asked for");
+                    lastPermission = perm;
+                    permissionLooks = 0;
+                }
+                permissionUp = perm;
+                permissionLooks++;
+                sb.append("note: ").append(Permission.say(perm)).append('\n');
+                Journal.setState(Journal.State.WAITING, Permission.say(perm));
+                if (permissionLooks >= Permission.GIVE_UP_AFTER) {
+                    Journal.line("permission: " + Permission.gaveUp(perm));
+                    Journal.setState(Journal.State.FAILED, "I stopped: " + Permission.gaveUp(perm));
+                    stop();
+                }
+            } else if (!permissionUp.isEmpty()) {
+                Journal.line("permission: the dialog about " + permissionUp + " is gone");
+                permissionUp = "";
+                lastPermission = "";
+                permissionLooks = 0;
+                if (Journal.state == Journal.State.WAITING) {
+                    Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Journal.maxStep);
+                }
+            }
             if (!dialog.isEmpty()) {
                 sb.append("note: ").append(dialog).append('\n');
                 if (!dialog.equals(lastDialog)) {

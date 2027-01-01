@@ -186,6 +186,16 @@ public final class Actions {
         // The screen in front, in three states rather than two: another app, this app, or one the phone
         // will not name. From the last two only the commands that leave a screen are allowed, so a run
         // that starts on this app's own screen can still get out instead of pressing nothing.
+        // The dispatcher's own rule, before any other check: nothing is dispatched unless the run may act. A view
+        // that says "working" while the state is waiting is the bug this stops at the source.
+        if (!AgentState.mayDispatch(Journal.agent)) {
+            return "hard:the run is " + Journal.agent.name().toLowerCase(java.util.Locale.ROOT)
+                    + ", so nothing is pressed until that is answered";
+        }
+        // A permission dialog in front is the owner's decision, and nothing on that screen is the run's to press:
+        // answering it for him is the one thing this app must never do.
+        String asking = Runner.permissionUp();
+        if (asking != null && !asking.isEmpty()) return Permission.refused(asking);
         String blocked = Gate.foreground(cmd, arg, svc.where(), svc.ownPackage(), svc.locked());
         if (blocked != null) {
             // Our own screen is a known state with a known way out, not a wall. Refusing alone is what left the

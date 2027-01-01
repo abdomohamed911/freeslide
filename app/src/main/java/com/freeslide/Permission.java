@@ -1,0 +1,81 @@
+package com.freeslide;
+
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * A permission dialog is a decision only the owner can make, and a run must treat it as one.
+ *
+ * On the owner's phone a screen-capture consent prompt sat over the launcher while the run looked busy and did
+ * nothing, and the app never said what it was waiting for. The rule is not "press Allow for him": it is to name the
+ * permission in plain words, stop touching the screen, wait for his decision, and carry on or stop according to what he
+ * chose. A dialog is never progress, and waiting for a grant that is not coming is not waiting, it is a loop.
+ *
+ * Plain Java, so the recognition is tested without a phone.
+ */
+public final class Permission {
+
+    private Permission() {
+    }
+
+    /** How many times the same dialog may be seen before the run gives up on it. */
+    public static final int GIVE_UP_AFTER = 3;
+
+    private static boolean has(List<String> labels, String... words) {
+        if (labels == null) return false;
+        for (String line : labels) {
+            if (line == null) continue;
+            String l = line.toLowerCase(Locale.ROOT);
+            for (String w : words) {
+                if (l.contains(w.toLowerCase(Locale.ROOT))) return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The permission a dialog in front is asking for, in plain words, or "" when this is not a permission dialog.
+     *
+     * @param pkg    the package in front
+     * @param labels the numbered element lines of the current reading
+     */
+    public static String name(String pkg, List<String> labels) {
+        String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
+        boolean consent = has(labels, "allow once", "start recording", "start capturing", "screen capture",
+                "cast", "record or cast");
+        if (consent) return "sharing your screen";
+        if (has(labels, "allow all the time", "while using the app", "only this time")
+                && has(labels, "deny", "don't allow", "dont allow")) {
+            if (has(labels, "camera", "microphone", "photos", "files", "location", "contacts", "notifications")) {
+                return "a phone permission the app behind it is asking for";
+            }
+            return "a phone permission";
+        }
+        if (p.contains("permissioncontroller") || p.contains("packageinstaller")) {
+            return "a phone permission";
+        }
+        return "";
+    }
+
+    /** What the owner is told: what is being asked, that it is his decision, and what happens either way. */
+    public static String say(String permission) {
+        String what = permission == null || permission.isEmpty() ? "a permission" : permission;
+        return "Android is asking about " + what + ". That is your decision, so I am not touching the screen: "
+                + "press Allow or Deny on the phone. If you allow it I carry on, and if you deny it I will tell you "
+                + "what I could not do.";
+    }
+
+    /** What the model is told while a permission dialog is in front: nothing on the screen is its to press. */
+    public static String refused(String permission) {
+        String what = permission == null || permission.isEmpty() ? "a permission" : permission;
+        return "hard:a dialog about " + what + " is in front and it is the owner's decision, so nothing is pressed "
+                + "until it is answered. Do not press Allow or Deny";
+    }
+
+    /** The line a run ends with when the dialog never got answered. */
+    public static String gaveUp(String permission) {
+        String what = permission == null || permission.isEmpty() ? "a permission" : permission;
+        return "the dialog about " + what + " was still there after " + GIVE_UP_AFTER
+                + " looks, so I stopped instead of waiting for an answer that is not coming";
+    }
+}
