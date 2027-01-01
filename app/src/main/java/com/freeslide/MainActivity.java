@@ -1390,8 +1390,15 @@ public class MainActivity extends Activity {
     }
 
     private void render() {
+        // The chip describes the run, and a run belongs to one chat. A brand-new chat was showing "done" and "stopped"
+        // from the chat before it, which is the same fault as a card disagreeing with the state, one level up: the
+        // surface was not scoped to the thing it describes.
         Journal.State s = Journal.state;
-        chip.setText(label(s));
+        String runChat = Actions.chatId;
+        String openNow = Chats.openId();
+        boolean mine = runChat == null || runChat.isEmpty() || openNow == null || openNow.isEmpty()
+                || runChat.equals(openNow);
+        chip.setText(label(mine ? s : Journal.State.IDLE));
         Chats.Chat open = Chats.open();
         chatTitle.setText(open == null ? "Freeslide" : open.shownTitle());
         renderChat();

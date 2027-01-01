@@ -426,6 +426,12 @@ card's answer is three-way (allow, deny, stopped) and a stop ends the run as STO
 question was up". A long reason can no longer become the card's body. The task path asks the
 billing tier before it runs, so a working key with no declared tier no longer ends a task with the Settings sentence.
 test/NavClassificationTest.java covers all of it.
+Fixed since: the chat's chip carried another chat's state: a new chat showed "done" and then "stopped" from the chat before
+it, with nothing run in it. The chip now reads the run's own chat id against the chat on screen and falls back to idle, so a
+surface cannot describe a run that is not its own. test/ChipScopeTest.java covers it.
+Fixed since: the background dialog was still not named. The window event missed both dialogs, so the run now also enumerates
+TYPE_SYSTEM windows and reads the first that is not ours, independent of events. This is the patch that was held out of the
+previous build, landed with the investigation rather than before it.
 Fixed since: "done" was gated. On 1.44.70 rep 3 the model reached the launcher, said done, and the app sent the phone home
 and raised an approval card for it, blocking the run. done, fail and stop are statements, not actions, and are bookkeeping
 now: never gated, never a card, never routed through the own-screen refusal.
@@ -546,7 +552,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.71 (138) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.72 (139) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

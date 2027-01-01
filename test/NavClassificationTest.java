@@ -53,6 +53,11 @@ public class NavClassificationTest {
                 StandardCharsets.UTF_8);
         ok(askFile.contains("r.length() > 120"), "a long reason never becomes the question");
 
+        ok(screen.contains("public String[] systemWindow()"), "the dialog is also found by enumerating windows");
+        String runner = Files.readString(Path.of("app/src/main/java/com/freeslide/Runner.java"),
+                StandardCharsets.UTF_8);
+        ok(runner.contains("Screen.I.systemWindow()"), "the run asks for the enumerated window too");
+
         String main = Files.readString(Path.of("app/src/main/java/com/freeslide/MainActivity.java"),
                 StandardCharsets.UTF_8);
         int begin = main.indexOf("private void begin(");

@@ -1200,6 +1200,11 @@ public final class Runner implements Runnable {
                 win = Screen.I == null ? null : Screen.I.systemDialog();
             } catch (Throwable ignored) {
             }
+            if (win == null && Screen.I != null) {
+                // The event path missed both dialogs in one round, so the windows are enumerated as well: a
+                // TYPE_SYSTEM window that is not ours is a dialog whether or not an event announced it.
+                win = Screen.I.systemWindow();
+            }
             if (win != null && win.length >= 3) perm = Permission.fromWindow(win[0], win[1], win[2]);
             if (perm.isEmpty()) perm = Permission.name(obs.foregroundPackage, obs.list);
             if (!perm.isEmpty()) {
