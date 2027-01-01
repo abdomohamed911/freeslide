@@ -251,6 +251,13 @@ public final class Live {
                     return;
                 }
                 if (why != null && !why.isEmpty() && !why.equals("closed")) lastClose = why;
+                // The connection dropped, not the conversation. On the owner's phone this line was the end of a
+                // call that had just resumed successfully: a SocketException three seconds after the resume.
+                if (Drop.resume(why, active, resuming, resumesThisCall)) {
+                    Journal.line("live: the connection dropped (" + why + "), so the session is resumed instead of closed");
+                    resume("the connection dropped");
+                    return;
+                }
                 if (active) {
                     // A session that drops on its own is not restarted behind the owner's back: one
                     // offer, in plain words, and he decides. A reconnect loop would burn his quota.

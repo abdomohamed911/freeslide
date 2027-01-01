@@ -47,6 +47,14 @@ public class LogsActivity extends Activity {
             copy(all.toString().trim(), "the log, " + all.length() + " characters");
         });
         findViewById(R.id.copyRuns).setOnClickListener(v -> copy(runsText(), "the runs"));
+        // A file, not a clipboard: the copy cannot be read back on a test device, and a log nobody can read in
+        // full cannot prove anything about a run.
+        findViewById(R.id.exportLog).setOnClickListener(v -> {
+            String path = LogFile.save(this);
+            android.widget.Toast.makeText(this,
+                    path.isEmpty() ? "The log could not be written." : "Saved to " + path,
+                    android.widget.Toast.LENGTH_LONG).show();
+        });
         render();
     }
 

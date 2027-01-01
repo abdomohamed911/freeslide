@@ -117,6 +117,13 @@ public final class Journal {
         }
     }
 
+    /** Every line still kept, for an export. The screen shows a window of these; a file holds all of them. */
+    public static java.util.List<String> tailAll() {
+        synchronized (LINES) {
+            return new java.util.ArrayList<>(LINES);
+        }
+    }
+
     /** Which chat a line belongs to: the running task's own chat, otherwise the one on screen. */
     public static String targetChat() {
         String run = Runner.runningChat();
