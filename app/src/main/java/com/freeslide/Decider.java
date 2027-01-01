@@ -145,7 +145,12 @@ public final class Decider {
         // decider stays quiet and the run carries on without it.
         String reqId = "d" + step + "-" + Long.toString(System.currentTimeMillis(), 36);
         int estimate = 1;
-        long microUsd = Math.max(1L, Prices.costMicroUsd(model, 1000, 200, Prefs.billingTier(), Prefs.baseUrl(), System.currentTimeMillis()));
+        // The forced minimum of one micro-dollar is what stopped the second opinion on a fresh balance: a free
+        // model was priced at zero and then asked for as if it cost money, so the ledger refused it and every run
+        // carried on unverified. The price is the price.
+        long microUsd = SecondCost.microUsd(Prices.costMicroUsd(model, 1000, 200, Prefs.billingTier(),
+                Prefs.baseUrl(), System.currentTimeMillis()));
+        if (microUsd < 0) throw new IllegalStateException("there is no price for the second opinion");
         Credits ledger = CreditStore.get();
         if (ledger == null) throw new IllegalStateException("no credit ledger");
         if (ledger.reserve(reqId, model, "second opinion", estimate, microUsd) != Credits.Result.OK) {

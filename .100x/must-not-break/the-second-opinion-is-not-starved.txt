@@ -1,0 +1,13 @@
+Failure: the second opinion never ran on a fresh balance. The journal said "no credits are left for a second opinion, so
+it is skipped" on a device with credits, so every run carried on unverified and the card read UNCERTAIN for a clean run.
+Cause: Decider forced Math.max(1L, cost), so a free model priced at zero was asked for as if it cost money and the ledger
+refused the reservation.
+Expected result: the second opinion reserves the price itself. A free model reserves nothing, a priced model reserves its
+price, and an unknown price is a refusal rather than a guess. Nothing is forced up to a minimum.
+Check: test/SecondCostTest.java
+Failing run, 1.44.54 before the fix:
+Exception in thread "main" java.lang.AssertionError: a free model reserves nothing, not one micro-dollar
+TESTS FAILED
+Passing run, 1.44.55:
+SecondCostTest ok: 4 checks
+TESTS PASSED
