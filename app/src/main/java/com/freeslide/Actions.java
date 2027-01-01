@@ -211,6 +211,18 @@ public final class Actions {
         // answering it for him is the one thing this app must never do.
         String asking = Runner.permissionUp();
         if (asking != null && !asking.isEmpty()) return Permission.refused(asking);
+        // A timer with nothing entered does not start: pressing Start on 00:00:00 changes nothing, and twice of it
+        // ends the run on the no-progress guard with the goal unfinished. The duration is the task, so the press is
+        // refused with the thing to do instead.
+        try {
+            String screenNow = text(svc.snapshot());
+            String noDuration = Timers.emptyStart(goal, cmd, label, screenNow);
+            if (!noDuration.isEmpty()) {
+                Journal.line("timer: refused " + cmd + " on an empty timer");
+                return "hard:" + noDuration;
+            }
+        } catch (Throwable ignored) {
+        }
         String blocked = Gate.foreground(cmd, arg, svc.where(), svc.ownPackage(), svc.locked());
         if (blocked != null) {
             // Our own screen is a known state with a known way out, not a wall. Refusing alone is what left the

@@ -120,6 +120,49 @@ public final class Timers {
                 + "number you read.";
     }
 
+    /**
+     * What the model is told once the system has been asked, checked against what the screen actually shows.
+     *
+     * The Clock app on this phone answers the system request by opening its timer screen at 00:00:00 without a
+     * duration, and the run was told "the timer was set through the system ... do not touch the keypad". It then read
+     * no countdown and pressed Start on an empty timer, which changed nothing twice and ended the task on the
+     * no-progress guard. The line has to match the screen, not the intent.
+     */
+    public static String afterIntent(int wanted, int shown) {
+        if (wanted <= 0) return "";
+        if (shown == wanted) return told(wanted);
+        if (shown <= 0) {
+            return "The system request did not put a duration in the timer: the screen still shows 00:00:00. Set it "
+                    + "on the keypad now, for " + words(wanted) + ", and press Start only after the digits are in. "
+                    + "A Start pressed on an empty timer does nothing.";
+        }
+        return "The timer on the screen reads " + words(shown) + " but the owner asked for " + words(wanted)
+                + ". Correct it before anything else, and do not report done until it reads " + words(wanted) + ".";
+    }
+
+    /** What the model is told when the system path was not available at all. */
+    public static String onScreen(int wanted) {
+        return "The timer could not be asked of the system on this phone, so set it on the Clock screen: enter "
+                + words(wanted) + " on the keypad, then press Start. Do not press Start before the digits are in.";
+    }
+
+    /**
+     * Why pressing Start on a timer with no duration is refused, or "" when the press is something else.
+     *
+     * A press that changes nothing is not free: it costs a step and, repeated, ends the run on the guard that stops a
+     * loop. The duration is the task here, so the press is refused with the thing to do instead.
+     */
+    public static String emptyStart(String goal, String cmd, String label, String screenText) {
+        if (!asks(goal)) return "";
+        String c = cmd == null ? "" : cmd.toLowerCase(Locale.US);
+        if (!c.equals("press") && !c.equals("tap") && !c.equals("click")) return "";
+        String l = label == null ? "" : label.toLowerCase(Locale.US);
+        if (!l.contains("start")) return "";
+        if (shown(screenText) > 0) return "";
+        return "the timer has no duration in it yet, so Start would do nothing. Enter " + words(asked(goal))
+                + " on the keypad first, then press Start";
+    }
+
     /** Seconds as the words a person reads: 7 minutes, 8 minutes 13 seconds. */
     public static String words(int seconds) {
         if (seconds <= 0) return "no time";

@@ -722,8 +722,20 @@ public final class Runner implements Runnable {
             // the done check compares it with the duration, so this is a different way to set it, not a way to
             // skip checking it. A failed intent falls through to the screen path.
             int timerSeconds = Timers.wanted(goal);
-            if (timerSeconds > 0 && ClockTimer.set(ctx(), timerSeconds)) {
-                msgs.add(new Msg("user", Timers.told(timerSeconds), null));
+            if (timerSeconds > 0) {
+                boolean asked = ClockTimer.set(ctx(), timerSeconds);
+                if (!asked) {
+                    // Said, not silent: the run then sets it on the screen instead of pressing Start on an empty
+                    // timer, which is what ended a 7 minute timer task on the owner's phone.
+                    Journal.line("timer: the system path was not available, so the run sets it on the screen");
+                    msgs.add(new Msg("user", Timers.onScreen(timerSeconds), null));
+                } else {
+                    Screen.sleep(1500);
+                    int showing = Timers.shown(screenText());
+                    Journal.line("timer: after the system request the screen shows " + showing + "s of "
+                            + timerSeconds + "s asked");
+                    msgs.add(new Msg("user", Timers.afterIntent(timerSeconds, showing), null));
+                }
             }
             while (!stop) {
                 if (Prefs.maxSteps() > 0 && step >= Prefs.maxSteps()) {

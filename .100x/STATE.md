@@ -550,7 +550,7 @@ ended. That is what killed live voice the moment another app came to the front. 
 gates every callback and the setup send on the socket still being the live one, and a failed resume no longer
 ends the call: the session only ends when no open socket is left. test/SocketsTest.java fails if the guard goes.
 
-Next step: build and publish 1.44.77 with the dialog named from the accessibility event, then the timer row with the nine-page journal in hand, since which of the intent and the keypad failed is not visible from the tester's summary.
+Next step: publish 1.44.78 with the timer Start fix and the dialog named from the event, then run the timer row and the dialog row on it.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

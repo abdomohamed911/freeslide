@@ -28,8 +28,14 @@ public final class ClockTimer {
      * request was launched, false when this phone has nothing to answer it, and the caller falls back to the screen.
      */
     public static boolean set(Context c, int seconds) {
-        if (c == null || seconds <= 0) return false;
-        if (Build.VERSION.SDK_INT < 19) return false;
+        if (c == null || seconds <= 0) {
+            Journal.line("timer: no context or no duration, so the system was not asked (" + seconds + "s)");
+            return false;
+        }
+        if (Build.VERSION.SDK_INT < 19) {
+            Journal.line("timer: this Android is too old for the system timer request");
+            return false;
+        }
         try {
             Intent i = new Intent(AlarmClock.ACTION_SET_TIMER)
                     .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
