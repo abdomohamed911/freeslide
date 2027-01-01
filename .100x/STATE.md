@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.52 (code 119) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.53 (code 120) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,18 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The shade answer says when Do Not Disturb is hiding it, and reads a timer's own layout (1.44.53). Do Not Disturb was
+on by default on the test image, so the shade reported "Notifications paused by Do Not Disturb" and hid everything: the
+reader now reads the interruption filter (and zen_mode behind it) and says so at the top of the answer, because a
+confident short list that omits what was asked about is worse than a short one that explains itself. A timer keeps its
+words only in its own layout, so when the usual fields are empty the RemoteViews are inflated and their text read: the
+answer called a notification "without text" while the shade showed "7 minutes" and a live countdown on it. A run's
+finished notice now stays in the shade until he dismisses it, so a question asked after a run can include the app's own
+notice. The wizard's screen step says the switch is in the accessibility list and that this button opens the list,
+because the direct page needs the signature permission OPEN_ACCESSIBILITY_DETAILS_SETTINGS, which the app cannot hold
+(the journal line naming that SecurityException is kept exactly as it was). Held by
+must-not-break/the-shade-answer-explains-itself.txt (test/ShadeDndTest.java).
 
 The shade answer includes this app's own notice and names the app (1.44.52). The reader dropped its own package, which
 on that device was the only notification in the shade: the owner asking what is on his phone should hear about the one he

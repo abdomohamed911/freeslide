@@ -82,7 +82,41 @@ public class SessionService extends Service {
 
     public static void finished() {
         SessionService s = instance;
-        if (s != null) s.stopSelf();
+        if (s != null) {
+            s.keepFinalNotice();
+            s.stopSelf();
+        }
+    }
+
+    /**
+     * Leaves one notice in the shade when a run ends.
+     *
+     * The progress notice is a foreground one and goes with the service, so a question asked after a run found no
+     * Freeslide notification at all: the one thing the owner might want to act on was the one thing that was gone.
+     * This one stays until he dismisses or opens it.
+     */
+    private void keepFinalNotice() {
+        try {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm == null) return;
+            String line = Journal.status == null || Journal.status.trim().isEmpty()
+                    ? "the task ended" : Journal.status.trim();
+            PendingIntent open = PendingIntent.getActivity(this, 1,
+                    new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            Notification n = new Notification.Builder(this, CHANNEL)
+                    .setSmallIcon(R.drawable.ic_stat)
+                    .setContentTitle("Freeslide")
+                    .setContentText(line.length() > 120 ? line.substring(0, 120) + "..." : line)
+                    .setStyle(new Notification.BigTextStyle().bigText(line))
+                    .setOngoing(false)
+                    .setAutoCancel(true)
+                    .setContentIntent(open)
+                    .build();
+            nm.notify(ID + 1, n);
+            Journal.line("notifications: the finished notice stays in the shade until he dismisses it");
+        } catch (Throwable t) {
+            Journal.line("notifications: the finished notice could not be posted: " + Crash.firstLine(t));
+        }
     }
 
     @Override

@@ -146,7 +146,9 @@ public final class SetupWizardActivity extends Activity {
                         + "accessibility service; nothing leaves the phone except what the model needs to decide the "
                         + "next step.\n\nIf Android ever says the service is malfunctioning, that is its own safety "
                         + "switch: it blacklists a service that crashes repeatedly. The app now survives its own errors "
-                        + "instead of falling over, and turning the switch off and on again clears the blacklist.");
+                        + "instead of falling over, and turning the switch off and on again clears the blacklist."
+                        + "\n\nThe switch is in the accessibility list, under Freeslide screen control: this app cannot"
+                        + " open that page directly on this version of Android, so this button opens the list.");
                 action.setText("Open the switch");
                 result.setText("Right now: " + Setup.explain(this));
                 break;

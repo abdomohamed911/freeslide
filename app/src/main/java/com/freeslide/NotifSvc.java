@@ -1,6 +1,8 @@
 package com.freeslide;
 
 import android.app.Notification;
+import android.app.NotificationManager;
+import android.content.Context;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
 
@@ -107,7 +109,51 @@ public class NotifSvc extends NotificationListenerService {
             }
         }
         if (sb.length() == 0 && n.tickerText != null) sb.append(n.tickerText.toString().trim());
+        // A timer's words are often only in its layout: the shade showed "7 minutes" and a live countdown on a
+        // notification whose title, text and sub-text were all empty, and the answer called it "without text".
+        if (sb.length() == 0) sb.append(fromLayout(n));
         return sb.toString();
+    }
+
+    /** The text inside a notification's own layout, for the ones that keep no words in the usual fields. */
+    private static String fromLayout(Notification n) {
+        NotifSvc s = I;
+        if (s == null) return "";
+        StringBuilder out = new StringBuilder();
+        try {
+            collect(s, n.contentView, out);
+            if (out.length() == 0) collect(s, n.bigContentView, out);
+        } catch (Throwable t) {
+            Journal.line("notifications: the layout could not be read: " + Crash.firstLine(t));
+        }
+        return out.toString();
+    }
+
+    private static void collect(Context c, android.widget.RemoteViews rv, StringBuilder out) {
+        if (rv == null) return;
+        try {
+            android.view.View v = rv.apply(c, new android.widget.FrameLayout(c));
+            walk(v, out);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private static void walk(android.view.View v, StringBuilder out) {
+        if (v == null) return;
+        if (v instanceof android.widget.TextView) {
+            CharSequence t = ((android.widget.TextView) v).getText();
+            if (t != null) {
+                String s = t.toString().trim();
+                if (!s.isEmpty() && !out.toString().contains(s)) {
+                    if (out.length() > 0) out.append(": ");
+                    out.append(s);
+                }
+            }
+        }
+        if (v instanceof android.view.ViewGroup) {
+            android.view.ViewGroup g = (android.view.ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) walk(g.getChildAt(i), out);
+        }
     }
 
     @Override
@@ -205,11 +251,49 @@ public class NotifSvc extends NotificationListenerService {
      */
     public static String dump() {
         java.util.List<String> now = live();
-        if (now.isEmpty()) return "(nothing on the shade right now)";
         StringBuilder sb = new StringBuilder();
+        String dnd = doNotDisturb();
+        if (!dnd.isEmpty()) {
+            // With Do Not Disturb on, the shade hides what is there and reports only that it is paused, so a
+            // confident short list would omit exactly what the owner asked about. It has to be said out loud.
+            sb.append("Do Not Disturb is on (").append(dnd).append("), so the phone is hiding notifications: ")
+                    .append("what follows may not be everything that arrived.").append('\n');
+        }
+        if (now.isEmpty()) {
+            sb.append(dnd.isEmpty()
+                    ? "(nothing on the shade right now)"
+                    : "(nothing readable on the shade while Do Not Disturb is on)");
+            return sb.toString().trim();
+        }
         sb.append("the shade right now, ").append(now.size())
                 .append(now.size() == 1 ? " notification:" : " notifications:").append('\n');
         for (String s : now) sb.append("- ").append(s).append('\n');
         return sb.toString().trim();
+    }
+
+    /** Whether Do Not Disturb is on, in words, or empty when it is off. */
+    public static String doNotDisturb() {
+        NotifSvc s = I;
+        if (s != null) {
+            try {
+                int f = s.getCurrentInterruptionFilter();
+                if (f == NotificationManager.INTERRUPTION_FILTER_ALL) return "";
+                if (f != NotificationManager.INTERRUPTION_FILTER_UNKNOWN) {
+                    return f == NotificationManager.INTERRUPTION_FILTER_NONE ? "everything silenced"
+                            : f == NotificationManager.INTERRUPTION_FILTER_ALARMS ? "alarms only"
+                            : "priority only";
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        try {
+            android.content.Context c = s == null ? null : s.getApplicationContext();
+            if (c == null) return "";
+            int zen = android.provider.Settings.Global.getInt(c.getContentResolver(), "zen_mode", 0);
+            if (zen == 0) return "";
+            return zen == 1 ? "priority only" : zen == 2 ? "everything silenced" : "alarms only";
+        } catch (Throwable t) {
+            return "";
+        }
     }
 }
