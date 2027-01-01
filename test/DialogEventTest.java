@@ -29,14 +29,14 @@ public class DialogEventTest {
         String screen = read("app/src/main/java/com/freeslide/Screen.java");
         int note = screen.indexOf("private void noteWindow(");
         ok(note > 0, "the window event is noted in one place");
-        String body = screen.substring(note, Math.min(screen.length(), note + 3200));
+        String body = screen.substring(note, Math.min(screen.length(), note + 6000));
         ok(body.contains("event.getText()"), "the event's own words are read, not only its source's tree");
         ok(body.contains("event.getClassName()"), "and its class, which a dialog always carries");
         ok(body.indexOf("event.getText()") < body.indexOf("AccessibilityNodeInfo src = event.getSource();"),
                 "before the source is asked for, which is null for another app's dialog");
         ok(body.contains("if (title.length() == 0 && fromEvent.length() > 0) title.append(fromEvent);"),
                 "so a dialog with no readable tree still has a title");
-        ok(body.contains("window: a dialog appeared, as the event carried it: "),
+        ok(screen.contains("Journal.line(\"window: \" + triple)"),
                 "and what the event carried is written once, so a round can tell a missing event from a silent one");
         ok(screen.contains("return new String[]{pkg, seenTitle, seenButtons, seenClass};"),
                 "the recorded window carries its class to the reader");

@@ -185,6 +185,14 @@ public class Screen extends AccessibilityService {
     private static volatile long seenAt = 0;
     /** The last window triple written to the journal, so the same dialog is not written on every event. */
     private static volatile String seenLogged = "";
+    /** The newest window line, kept across a run's journal clear so the round can still read it. */
+    private static volatile String lastWindowLine = "";
+    private static volatile int windowsLogged = 0;
+
+    /** The newest window the event stream carried, as package|class|title|buttons, or "" when none was recorded. */
+    public static String lastWindowLine() {
+        return lastWindowLine;
+    }
 
     /**
      * A window appeared. If it is not ours, remember what it says.
@@ -237,10 +245,16 @@ public class Screen extends AccessibilityService {
             // What the event actually carried, once per distinct window, and only when it reads as a dialog. A round
             // that still sees nothing named can then tell "the event never arrived" from "it arrived and said
             // nothing", which is the difference between a listener problem and a wording problem.
+            // Every distinct window that is not ours, once, exactly as the event carried it. Not only the ones that
+            // read as a dialog: a dialog that appears before a run starts is written and then wiped by the run's own
+            // Journal.clear(), and gating this line on a classification meant the round could not tell "no event"
+            // from "event wiped". Capped, so a session cannot flood the log with app switches.
             String triple = seenPkg + "|" + seenClass + "|" + seenTitle + "|" + seenButtons;
-            if (!triple.equals(seenLogged) && !Permission.fromWindow(seenPkg, seenClass, seenTitle, seenButtons).isEmpty()) {
+            if (!triple.equals(seenLogged) && windowsLogged < 40) {
                 seenLogged = triple;
-                Journal.line("window: a dialog appeared, as the event carried it: " + triple);
+                windowsLogged++;
+                lastWindowLine = triple;
+                Journal.line("window: " + triple);
             }
         } catch (Throwable t) {
             callbackThrew("noteWindow", t);
