@@ -505,6 +505,27 @@ public final class Runner implements Runnable {
     static String permissionUp() {
         return permissionUp;
     }
+
+    /**
+     * The permission a dialog is asking for, from the window event first and the window list second.
+     *
+     * A run parked on a checkpoint used to sit behind a system dialog for minutes without a word, because nothing
+     * read the screen until it started stepping. This is the same check, called from the pickup as well as from every
+     * observation.
+     */
+    static String permissionInFront(java.util.List<String> labels, String foregroundPackage) {
+        String[] win = null;
+        try {
+            win = Screen.I == null ? null : Screen.I.systemDialog();
+            if (win == null && Screen.I != null) win = Screen.I.systemWindow();
+        } catch (Throwable ignored) {
+        }
+        if (win != null && win.length >= 3) {
+            String p = Permission.fromWindow(win[0], win[1], win[2]);
+            if (!p.isEmpty()) return p;
+        }
+        return Permission.name(foregroundPackage, labels);
+    }
     private volatile boolean pauseAsked = false;
 
     /** Pause at the next step boundary: nothing is lost, and Resume carries on from the same step. */
@@ -635,6 +656,15 @@ public final class Runner implements Runnable {
                 if (Screen.I != null) {
                     Screen.I.observe();
                     Journal.line("checkpoint: the screen was read again before anything was done");
+                    // A dialog that was up while the run was parked is named here, at the pickup, instead of two
+                    // minutes later: this is the row that made a first task look stalled with no reason.
+                    String asking = permissionInFront(java.util.Collections.<String>emptyList(), Screen.I.foreground());
+                    if (!asking.isEmpty()) {
+                        permissionUp = asking;
+                        lastPermission = asking;
+                        Journal.line("permission: " + asking + " is being asked for (seen at the pickup)");
+                        Journal.setState(Journal.State.WAITING, Permission.say(asking));
+                    }
                 }
             } catch (Throwable t) {
                 Journal.line("checkpoint: the screen could not be read again: " + Crash.firstLine(t));
@@ -1194,19 +1224,7 @@ public final class Runner implements Runnable {
             // than wait forever. This runs on every observation, not only when a run is picked up at step 0.
             // The window event names the dialog even when the foreground read cannot: the dialog is its own window, so
             // the active window stays FreeSlide's or the launcher's and the package never gives it away.
-            String perm = "";
-            String[] win = null;
-            try {
-                win = Screen.I == null ? null : Screen.I.systemDialog();
-            } catch (Throwable ignored) {
-            }
-            if (win == null && Screen.I != null) {
-                // The event path missed both dialogs in one round, so the windows are enumerated as well: a
-                // TYPE_SYSTEM window that is not ours is a dialog whether or not an event announced it.
-                win = Screen.I.systemWindow();
-            }
-            if (win != null && win.length >= 3) perm = Permission.fromWindow(win[0], win[1], win[2]);
-            if (perm.isEmpty()) perm = Permission.name(obs.foregroundPackage, obs.list);
+            String perm = permissionInFront(obs.list, obs.foregroundPackage);
             if (!perm.isEmpty()) {
                 if (!perm.equals(lastPermission)) {
                     Journal.line("permission: " + perm + " is being asked for");

@@ -426,6 +426,10 @@ card's answer is three-way (allow, deny, stopped) and a stop ends the run as STO
 question was up". A long reason can no longer become the card's body. The task path asks the
 billing tier before it runs, so a working key with no declared tier no longer ends a task with the Settings sentence.
 test/NavClassificationTest.java covers all of it.
+Fixed since: a run parked on a checkpoint sat behind a system dialog for minutes with nothing said, because no screen was
+read until the run started stepping. The dialog check is now one method, permissionInFront, called from every observation
+AND from the checkpoint pickup right after the fresh read, so a dialog that is up while a run is parked is named at once
+and the run goes to waiting. test/DialogAtPickupTest.java covers it.
 Fixed since: the chat's chip carried another chat's state: a new chat showed "done" and then "stopped" from the chat before
 it, with nothing run in it. The chip now reads the run's own chat id against the chat on screen and falls back to idle, so a
 surface cannot describe a run that is not its own. test/ChipScopeTest.java covers it.
@@ -552,7 +556,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.72 (139) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.73 (140) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.
