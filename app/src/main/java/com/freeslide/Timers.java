@@ -57,6 +57,22 @@ public final class Timers {
      */
     public static int shown(String screenText) {
         if (screenText == null || screenText.isEmpty()) return 0;
+        String low = screenText.toLowerCase(Locale.US);
+        // Clock's own row for the timer it is running is a sentence: "Timer for 7 minutes". That row is the timer. A
+        // bare m:ss on the same screen may be an alarm, a recent timer or a row from another tab, and on the owner's
+        // phone the reading took 3:40 (220 seconds) from somewhere else while the timer the app had just set was
+        // seven minutes. The named row wins, and the bare times are only used when there is no named row at all.
+        java.util.regex.Matcher named = java.util.regex.Pattern
+                .compile("timer for (\\d{1,4})\\s*(hours?|hrs?|minutes?|mins?|seconds?|secs?)").matcher(low);
+        if (named.find()) {
+            try {
+                int n = Integer.parseInt(named.group(1));
+                String u = named.group(2);
+                int each = u.startsWith("h") ? 3600 : u.startsWith("m") ? 60 : 1;
+                if (n > 0) return n * each;
+            } catch (Throwable ignored) {
+            }
+        }
         java.util.regex.Matcher clock = java.util.regex.Pattern
                 .compile("(\\d{1,2}):(\\d{2})(?::(\\d{2}))?").matcher(screenText);
         int best = 0;

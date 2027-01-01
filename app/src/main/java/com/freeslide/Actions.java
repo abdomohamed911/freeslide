@@ -721,7 +721,12 @@ public final class Actions {
                 if (id <= 0) return "error: long needs an element number";
                 return svc.press(id, true);
             case "type":
-                if (text.isEmpty()) return "error: type needs text";
+                if (text.isEmpty()) {
+                    // The shape, not just the complaint: "type 0700" reads as an element number with no text, which
+                    // is how a run trying to set a timer ended on a dead end instead of pressing the digits.
+                    return "error: type needs text: write it as type <element number> <text>, and to press digits on a "
+                            + "keypad use keys 0 7 0 0";
+                }
                 return svc.type(id, text);
             case "enter":
                 return svc.enter();

@@ -38,6 +38,10 @@ public class TimerStartTest {
         ok(wrong.contains("8 minutes 13 seconds") && wrong.contains("7 minutes"),
                 "when the screen shows another duration, both numbers are said");
 
+        ok(Timers.shown("Timer for 7 minutes") == 420, "the timer's own row is read as 420 seconds");
+        ok(Timers.shown("3:40\nTimer for 7 minutes") == 420,
+                "and it wins over a bare 3:40 on the same screen, which is what the round read as 220");
+        ok(Timers.shown("3:40") == 220, "a bare countdown is still read when there is no timer row");
         ok(!Timers.emptyStart("start a 7 minute timer", "press", "Start", "Timer 00:00:00\nStart").isEmpty(),
                 "pressing Start on an empty timer is refused");
         ok(Timers.emptyStart("start a 7 minute timer", "press", "Start", "Timer 07:00\nPause").isEmpty(),
