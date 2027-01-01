@@ -110,6 +110,9 @@ public class Screen extends AccessibilityService {
             super.onServiceConnected();
             I = this;
             applyInfo();
+            // Kept on disk, not only in the journal: a restart that takes screen control away is only visible after
+            // the fact if the last time it was on survives the restart.
+            Prefs.setScreenOnAt(System.currentTimeMillis());
             Journal.line("screen control on");
         } catch (Throwable t) {
             // Never let this throw: Android marks a service that throws here as malfunctioning and

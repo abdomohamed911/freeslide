@@ -56,6 +56,22 @@ public final class Prefs {
     }
 
     /** The same store, for the parts of the app that keep their own counters. */
+    /** When screen control was last seen on, wall clock, 0 when it has never been seen on this install. */
+    public static long screenOnAt() {
+        try {
+            return p().getLong("screen_on_at", 0L);
+        } catch (Throwable t) {
+            return 0L;
+        }
+    }
+
+    static void setScreenOnAt(long at) {
+        try {
+            p().edit().putLong("screen_on_at", at).apply();
+        } catch (Throwable ignored) {
+        }
+    }
+
     static SharedPreferences prefs() {
         return p();
     }

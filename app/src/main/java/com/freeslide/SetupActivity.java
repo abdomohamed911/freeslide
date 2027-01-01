@@ -461,6 +461,19 @@ public class SetupActivity extends Activity {
         // or which path, and without that the only thing left to do is guess.
         // How long the cursor takes to reach a control. It changes that delay and nothing else: the
         // gesture path, the safety gate and the verification are the same at every speed.
+        // A way in to the model sheet from Settings: the tester looked here for it and found nothing, and the Logs
+        // chip that used to look like the way in did nothing at all.
+        row("Models",
+                (Prefs.model() == null || Prefs.model().isEmpty() ? "the default" : Prefs.model())
+                        + " · " + ModelSheet.header(),
+                "Open",
+                () -> {
+                    Intent i = new Intent(this, MainActivity.class);
+                    i.putExtra("show_models", true);
+                    startActivity(i);
+                },
+                true);
+
         row("Action speed",
                 Speeds.line(Prefs.actionSpeed()),
                 Speeds.label(Speeds.next(Prefs.actionSpeed())),

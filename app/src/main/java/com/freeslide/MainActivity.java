@@ -106,6 +106,10 @@ public class MainActivity extends Activity {
         setupBtn = findViewById(R.id.setupBtn);
         chip = findViewById(R.id.chip);
         chatTitle.setOnClickListener(v -> showModelSheet());
+        // The chip is the thing a person taps: it carries the run's state and sits beside the title. On a device the
+        // Logs chip did nothing and the title was the only way in, which is not a way in at all when the sheet is the
+        // only place a model can be chosen.
+        chip.setOnClickListener(v -> showModelSheet());
         setupWarn = findViewById(R.id.setupWarn);
         ensureJumpButton();
         setupCard = findViewById(R.id.setupCard);
@@ -401,6 +405,15 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Journal.addListener(refresh);
+        // Settings has a Models row; it opens this screen with the sheet asked for, so a model can be chosen without
+        // hunting for the header chip.
+        try {
+            if (getIntent() != null && getIntent().getBooleanExtra("show_models", false)) {
+                getIntent().removeExtra("show_models");
+                chatTitle.post(this::showModelSheet);
+            }
+        } catch (Throwable ignored) {
+        }
         // Coming back from a sleep or a lock, Android may have taken the screen control away. The app
         // says so in plain words and puts the fix one tap away, instead of quietly failing every step.
         if (Screen.I == null && Prefs.hasKey() && !Prefs.clean()) {
@@ -411,8 +424,22 @@ public class MainActivity extends Activity {
             final android.view.View card = findViewById(R.id.setupCard);
             final android.widget.Button fix = findViewById(R.id.setupBtn);
             if (warn != null && card != null) {
-                warn.setText("Screen control is off, so the app cannot see or touch the screen. "
-                        + "Android can take it away when the phone sleeps.");
+                // Which of the two it is, said plainly: Android's own switch is off, or it is on and Android has not
+                // started the service. "Turn it on" without saying which is what left the owner guessing on a phone
+                // where a sideloaded app's accessibility is switched off by the system on some restarts.
+                boolean listed = Setup.screenOn(this);
+                long seen = Prefs.screenOnAt();
+                String when = seen <= 0 ? ""
+                        : " It was last on at " + new java.text.SimpleDateFormat("HH:mm", java.util.Locale.US)
+                        .format(new java.util.Date(seen)) + ".";
+                warn.setText((listed
+                        ? "Screen control is on in Android's list, but Android has not started it, so the app cannot "
+                        + "see or touch the screen yet. Open Freeslide once more; if it stays like this, turn the "
+                        + "switch off and on again."
+                        : "Screen control is off in Android's own list, so the app cannot see or touch the screen. "
+                        + "Android can take it away when the phone sleeps, and it must be turned on by hand: in that "
+                        + "list, find \"Freeslide screen control\" and turn it on.")
+                        + when);
                 card.setVisibility(android.view.View.VISIBLE);
                 if (fix != null) {
                     fix.setText("Turn screen control back on");
