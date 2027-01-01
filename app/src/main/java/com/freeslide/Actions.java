@@ -163,7 +163,27 @@ public final class Actions {
         return lines == null ? "" : String.join("\n", lines);
     }
 
+    /** The commands this step could not run at all, so the run can hand them back as a correction. */
+    private static final java.util.List<String> stepErrors = new java.util.ArrayList<>();
+
+    static void clearStepErrors() {
+        synchronized (stepErrors) {
+            stepErrors.clear();
+        }
+    }
+
+    static java.util.List<String> stepErrors() {
+        synchronized (stepErrors) {
+            return new java.util.ArrayList<>(stepErrors);
+        }
+    }
+
     private static void log(String shown, String result) {
+        if (result != null && (result.startsWith("error:") || result.startsWith("denied:"))) {
+            synchronized (stepErrors) {
+                if (stepErrors.size() < 6) stepErrors.add(shown + " -> " + result);
+            }
+        }
         String line = shown + " -> " + result;
         Journal.line(line);
         if (SessionService.overlayReady()) Overlay.showLine(SessionService.ctx(), shown);
@@ -314,8 +334,11 @@ public final class Actions {
 
         int id = 0;
         if (("press".equals(cmd) || "long".equals(cmd)) && !arg.isEmpty()) {
+            // "press #29" and "press element 29" are the same command as "press 29", and the run refused all three
+            // as "press needs an element number" while the number it wanted was right there in the line.
+            String first = arg.split("\\s+")[0].replaceAll("^[^0-9]+", "");
             try {
-                id = Integer.parseInt(arg.split("\\s+")[0]);
+                id = Integer.parseInt(first);
             } catch (Throwable ignored) {
             }
         }

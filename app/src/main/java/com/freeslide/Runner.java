@@ -279,6 +279,11 @@ public final class Runner implements Runnable {
         return out;
     }
 
+    /** True while the run has steps left, so a correction can still be acted on. */
+    private boolean stepsLeft() {
+        return Prefs.maxSteps() <= 0 || step < Prefs.maxSteps();
+    }
+
     /** True when a line does something on the phone, rather than talking about it. */
     static boolean isAction(String line) {
         if (line == null) return false;
@@ -783,6 +788,7 @@ public final class Runner implements Runnable {
                 step++;
                 Journal.step = step;
                 stepEpoch = Epoch.now();
+                Actions.clearStepErrors();
 
                 // Paused, by his button or because he took the phone back. The step has not started, so
                 // nothing is half done: it waits here and carries on from the same place.
@@ -974,6 +980,24 @@ public final class Runner implements Runnable {
                 Journal.line("step " + step + ": " + (stepMs / 1000.0) + "s on "
                         + (r.model == null || r.model.isEmpty() ? Prefs.model() : r.model));
 
+                // A reply the app could not run at all is not a step that failed on the phone: nothing was
+                // attempted. Handing the refusals back as a correction in the same run is what the owner asked for
+                // after a run wrote "press #29" three times, was refused three times, and was stopped by the guard
+                // with the task untouched.
+                java.util.List<String> refused = Actions.stepErrors();
+                if (!refused.isEmpty() && !stop && stepsLeft()) {
+                    Journal.line("refused " + refused.size() + " command(s) this step, so they are handed back: "
+                            + refused.get(0));
+                    StringBuilder rb = new StringBuilder("NONE OF THAT COULD BE RUN, so nothing on the phone changed. ")
+                            .append("The app refused the commands for these reasons:\n");
+                    for (String r : refused) rb.append("- ").append(r).append('\n');
+                    rb.append("Write the same intent again as commands the app accepts: press <number>, ")
+                            .append("type <number> <text>, keys <digits>, open <app name>. Use the numbers from the ")
+                            .append("element list you were given.");
+                    msgs.add(new Msg("user", rb.toString(), null));
+                    sameSig = 0;
+                    continue;
+                }
                 // A step that ran something is progress, so the talking-only count starts again.
                 if (!parsed.isEmpty() && acts[0] > 0) talkOnly = 0;
                 // Progress, not a step count, is what ends a run.
