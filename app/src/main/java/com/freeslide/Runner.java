@@ -1170,9 +1170,20 @@ public final class Runner implements Runnable {
                 sb.append("note: ").append(dialog).append('\n');
                 if (!dialog.equals(lastDialog)) {
                     Journal.line("dialog: " + dialog);
+                    // A dialog the phone is waiting on is the reason a run looks stuck: on the owner's phone a
+                    // "Let app always run in background?" dialog sat in front for three minutes and the run
+                    // showed "picked up a run that stopped at step 0" with no reason anywhere. Say it where he
+                    // is looking, and say it once per dialog.
+                    String shown = dialog.length() > 80 ? dialog.substring(0, 80) + "…" : dialog;
+                    Journal.setState(Journal.State.WAITING,
+                            "Android is asking: " + shown + " Answer it and the run carries on.");
                     lastDialog = dialog;
                 }
             } else {
+                if (!lastDialog.isEmpty() && Journal.state == Journal.State.WAITING) {
+                    Journal.setState(Journal.State.RUNNING, "step " + step + " of " + Math.max(step, Journal.maxStep));
+                    Journal.line("dialog: gone, so the run carries on");
+                }
                 lastDialog = "";
             }
             if (!lastApp.isEmpty() && !lastApp.equals(obs.foregroundPackage)) {

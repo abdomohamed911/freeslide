@@ -418,6 +418,9 @@ refusal, so the round can see which models answer.
 Fixed since: the run went looking for an add button on a screen that already showed preset chips and Start. The
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
+Fixed since: a run stalled for three minutes behind Android's "Let app always run in background?" dialog with nothing on
+screen saying why. A new dialog now sets the run to WAITING with "Android is asking: <dialog>. Answer it and the run
+carries on.", once per dialog, and the run goes back to RUNNING when it clears. test/DialogStallTest.java covers it.
 Fixed since: a live session ended when the connection dropped three seconds after a successful resume, because the
 reader's SocketException was treated as the session ending. Drop.transport/resume answer a transport failure with the
 same resume the stall watchdog uses, within the same bound of two per call; a close with a reason still ends the call.
@@ -468,7 +471,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.61 (128) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.62 (129) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.
