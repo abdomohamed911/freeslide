@@ -124,6 +124,13 @@ public final class Safety {
                 || c.equals("shot") || c.equals("screen") || c.equals("notifications")) {
             return FREE_READING;
         }
+        // The phone's own navigation controls are navigation whichever way they are pressed: by key, by name, or
+        // by pressing the Home button on the navigation bar. Asking permission for Home is asking for something he
+        // put in the free group in as many words, and it makes an unattended run impossible.
+        if (navigationControl(low, ar) || navigationControl(text == null ? "" : text.toLowerCase(Locale.ROOT),
+                Guard.normaliseArabic(text == null ? "" : text))) {
+            return FREE_NAVIGATION;
+        }
         boolean acts = c.equals("press") || c.equals("long") || c.equals("tap") || c.equals("enter")
                 || c.equals("type");
         if (!acts) return FREE_READING;
@@ -219,6 +226,28 @@ public final class Safety {
                             + ", so it cannot be placed in a group and is asked about");
         }
         return FREE_NAVIGATION;
+    }
+
+    /** True when the words name one of the phone's own navigation controls. */
+    static boolean navigationControl(String low, String ar) {
+        if (low == null) return false;
+        String t = low.trim();
+        if (t.isEmpty()) return false;
+        String[] en = {"home", "back", "recents", "recent apps", "overview", "back button", "home button",
+                "recents button", "navigate up", "navigate back"};
+        for (String w : en) {
+            if (t.equals(w) || t.contains(w)) return true;
+        }
+        String a = ar == null ? "" : ar;
+        String[] arabic = {"الرئيسيه", "الرئيسية", "رجوع", "التطبيقات الاخيره", "السابق"};
+        for (String w : a2(a)) {
+            if (!w.isEmpty() && (a.contains(w))) return true;
+        }
+        return false;
+    }
+
+    private static String[] a2(String ignored) {
+        return new String[]{"الرئيسيه", "الرئيسية", "رجوع", "التطبيقات الاخيره"};
     }
 
     /** A short, readable name for the control, never the whole of a long label. */

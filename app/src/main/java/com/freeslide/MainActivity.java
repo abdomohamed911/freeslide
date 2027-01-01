@@ -482,6 +482,12 @@ public class MainActivity extends Activity {
     }
 
     private void begin(String chatId, String g) {
+        // The same question as in think(), for the task path: a working key with no declared tier used to end a
+        // task with "Nothing was sent. Open Settings, find Billing tier", which reads as a broken app.
+        if (Prefs.hasKey() && Prefs.billingTier() == Prices.Tier.UNKNOWN) {
+            askTier(chatId, g);
+            return;
+        }
         // A phone task keeps the agent's own retry rules: the answer deadline is not for it.
         Model.deadline = 0;
         pendingChat = chatId;

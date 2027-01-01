@@ -418,6 +418,15 @@ refusal, so the round can see which models answer.
 Fixed since: the run went looking for an add button on a screen that already showed preset chips and Start. The
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
+Fixed since: navigation was escalated to an approval card. Pressing the phone's Home/Back/Recents buttons is navigation
+whichever way it is sent, so Safety classifies those labels (and their Arabic) as FREE before any ask branch, and
+bookkeeping commands (plan, note, say, observe, apps, notifications, read) are never gated at all - a "plan" line was
+being treated as an action, which sent the phone home and then raised a card for it. Stopping is no longer a denial: the
+card's answer is three-way (allow, deny, stopped) and a stop ends the run as STOPPED with "stopped by the owner while the
+question was up". A long reason can no longer become the card's body. The dialog is now also found by enumerating
+TYPE_SYSTEM windows, not only from the window event, because both dialogs in round 1 went unnamed. The task path asks the
+billing tier before it runs, so a working key with no declared tier no longer ends a task with the Settings sentence.
+test/NavClassificationTest.java covers all of it.
 Fixed since: the surfaces could disagree about what a run was doing. AgentState.surface is the one line the notification,
 the call screen and the run card show, and the notification's plain and rich forms read AgentState.label(Journal.agent)
 rather than the words "working" or "step N". The call screen shows the run's state whenever the run is not autonomous, so a
@@ -510,7 +519,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.68 (135) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.69 (136) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

@@ -626,9 +626,13 @@ public final class Overlay {
     }
 
     /** Blocks the agent thread until the owner answers, or denies after 120s. */
-    public static boolean confirm(Context ctx, String reason) {
+    /** Set when the owner stops the run while a question is up: stopping is not the same as saying no. */
+    private static volatile boolean stoppedWhileAsking = false;
+
+    public static int confirm(Context ctx, String reason) {
         final CountDownLatch l = new CountDownLatch(1);
         final AtomicBoolean yes = new AtomicBoolean(false);
+        stoppedWhileAsking = false;
         latch = l;
         answer = yes;
         MAIN.post(() -> {
@@ -687,12 +691,13 @@ public final class Overlay {
             if (askBox != null) askBox.setVisibility(View.GONE);
             dropAskWindow();
         });
-        return yes.get();
+        return stoppedWhileAsking ? -1 : (yes.get() ? 1 : 0);
     }
 
     public static void hide() {
         // A question that outlives its run is worse than no question: the card stays up, the next task
         // shows an ask nobody is waiting on, and the run that asked sits blocked. Everything goes here.
+        if (latch != null) stoppedWhileAsking = true;
         pending = null;
         final CountDownLatch waiting = latch;
         final AtomicBoolean answerNow = answer;

@@ -20,6 +20,8 @@ public final class Ask {
     public static String question(String reason) {
         String r = reason == null ? "" : reason.trim();
         if (r.isEmpty()) return "Do this?";
+        // A reason is a record, not a question: a long sentence from somewhere else must never become the card.
+        if (r.length() > 120) return "Do this?";
         int colon = r.indexOf(':');
         String head = (colon > 0 ? r.substring(0, colon) : r).toLowerCase(Locale.ROOT);
         String label = label(r);
@@ -82,6 +84,8 @@ public final class Ask {
 
     /** The record line: the question a person saw, and the raw reason the gate gave. */
     public static String journal(String question, String reason) {
-        return "ask: " + question + " [" + (reason == null ? "" : reason.trim()) + "]";
+        String raw = reason == null ? "" : reason.trim();
+        if (raw.length() > 90) raw = raw.substring(0, 90) + "\u2026";
+        return "ask: " + question + " [" + raw + "]";
     }
 }
