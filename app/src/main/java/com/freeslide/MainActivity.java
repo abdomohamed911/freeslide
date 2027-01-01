@@ -666,6 +666,12 @@ public class MainActivity extends Activity {
         paid.setOnClickListener(v -> {
             Prefs.setBillingTier(Prices.Tier.PAID);
             Chats.add(chatId, "owner", "My key is Paid");
+            // Declaring Paid while paid requests are switched off is a different state, and it says so rather than
+            // answering nothing: the tier is his, the switch is his, and the app does not turn one into the other.
+            if (!Prefs.paidEnabled()) {
+                Chats.add(chatId, "agent", "That is recorded. Paid requests are switched off in Settings, so only free "
+                        + "models will run until you turn that on. Nothing about your credits or limits has changed.");
+            }
             row.setVisibility(View.GONE);
             render();
             if (pending != null && !pending.trim().isEmpty()) think(chatId, pending);
