@@ -119,7 +119,13 @@ public final class Policy {
      */
     static boolean navigation(String l) {
         if (l == null) return false;
+        // The label the app passes is the rendered element line: '#28 [Button] "Continue as Duzz" @500,187 click'.
+        // Matching the whole line never matched, which is why a first-run button was still classified as a send after
+        // the words were added. The quoted words are the control's own, so they are what is matched.
         String s = l.trim().toLowerCase(Locale.ROOT);
+        int q1 = s.indexOf('"');
+        int q2 = q1 < 0 ? -1 : s.indexOf('"', q1 + 1);
+        if (q1 >= 0 && q2 > q1) s = s.substring(q1 + 1, q2).trim();
         if (s.isEmpty()) return false;
         for (String bad : new String[]{"send", "pay", "delete", "buy", "order", "share", "call", "ارسال", "ابعت",
                 "ادفع", "حذف"}) {
@@ -129,7 +135,7 @@ public final class Policy {
         // a guess about someone else's message, and that rule has to stand.
         return s.equals("continue") || s.startsWith("continue as") || s.startsWith("continue with")
                 || s.equals("get started") || s.equals("not now") || s.equals("got it")
-                || s.equals("no thanks");
+                || s.equals("no thanks") || s.contains("continue as ") || s.startsWith("continue,");
     }
 
     /** True when the owner has to say yes to this one, whatever the model says. */

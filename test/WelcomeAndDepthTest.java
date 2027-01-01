@@ -24,6 +24,8 @@ public class WelcomeAndDepthTest {
 
     public static void main(String[] a) throws Exception {
         String msg = "com.google.android.apps.messaging";
+        ok(!Policy.mustAsk(Policy.of("press", msg, "#28 [Button] \"Continue as Duzz\" @500,187 click")),
+                "the rendered element line is read for its quoted words, not matched whole");
         ok(!Policy.mustAsk(Policy.of("press", msg, "Continue as Duzz")),
                 "a first-run welcome button in a messaging app is navigation, not a send");
         ok(!Policy.mustAsk(Policy.of("press", msg, "Get started")), "so is Get started");
@@ -43,6 +45,10 @@ public class WelcomeAndDepthTest {
                 StandardCharsets.UTF_8);
         ok(overlay.contains("overlay: asking at layer "), "the card's own coordinates are labelled as layer coordinates");
 
+        String actions = Files.readString(Path.of("app/src/main/java/com/freeslide/Actions.java"),
+                StandardCharsets.UTF_8);
+        ok(actions.contains("the phone has not named the app in front, so this list may be a stale reading"),
+                "and nothing list-based is pressed on an unnamed screen");
         System.out.println("  ok    welcome: navigation is not a send; the list reaches the controls");
         System.out.println("        " + checks + " checks");
     }

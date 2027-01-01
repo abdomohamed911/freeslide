@@ -266,6 +266,15 @@ public final class Actions {
             }
             return blocked;
         }
+        // The phone has not named the app in front. Acting on the list then is acting on whatever text was last
+        // read: on the owner's phone a timer run pressed through a notification and a system update while Clock sat
+        // behind them, three steps of nothing, then the guard ended the task. Nothing list-based is pressed on an
+        // unnamed screen; the run reads it again instead.
+        if (Observe.fromList(cmd) && pkg != null && pkg.isEmpty()) {
+            Journal.line("refused " + cmd + ": the phone has not named the app in front");
+            return "hard:the phone has not named the app in front, so this list may be a stale reading. Press "
+                    + "nothing here: write observe, then act on the list that comes back";
+        }
         if (Observe.fromList(cmd) && Observe.outdated(promptFingerprint, svc.currentFingerprint())) {
             return "hard:the screen has changed since the list this command came from, so what it names "
                     + "may not be there any more: read the screen again and use the new numbers";
