@@ -69,6 +69,14 @@ public class WelcomeAndDepthTest {
         ok(main.contains("KEYCODE_BACK") && main.contains("d.dismiss();"),
                 "and on the back key, whatever the activity does with back");
         ok(main.contains("close.setText(\"Close\")"), "and on a control of its own, so it can never trap the owner");
+        ok(main.contains("if (modelSheet != null && modelSheet.isShowing())"),
+                "and the activity's back key closes it, whatever the dialog does with the key");
+        ok(Files.readString(Path.of("app/src/main/java/com/freeslide/Actions.java"), StandardCharsets.UTF_8)
+                        .contains("static boolean repeatsDigit(String raw)"),
+                "a digit pressed twice is not a repeat the guard may refuse");
+        ok(!Files.readString(Path.of("app/src/main/java/com/freeslide/Runner.java"), StandardCharsets.UTF_8)
+                        .contains("if (Repeat.refuse(tried, here, t)) {"),
+                "and the guard is not called without that exception");
         System.out.println("  ok    welcome: navigation is not a send; the list reaches the controls");
         System.out.println("        " + checks + " checks");
     }

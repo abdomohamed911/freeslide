@@ -766,6 +766,39 @@ public final class Actions {
                 || c.equals("done") || c.equals("fail") || c.equals("stop");
     }
 
+    /**
+     * True when the command presses a control whose own words are a digit.
+     *
+     * Pressing 0 twice on a keypad is how a number is entered, and the repeat guard refused it: on the owner's phone a
+     * timer run was blocked on "refused a repeat on the same screen: press 29" for every digit and ended with Clock at
+     * 00 00 00. A digit is not a loop.
+     */
+    static boolean repeatsDigit(String raw) {
+        try {
+            Screen svc = Screen.I;
+            if (svc == null || raw == null) return false;
+            String line = raw.trim();
+            int sp = line.indexOf(' ');
+            if (sp < 0) return false;
+            String verb = line.substring(0, sp).toLowerCase(java.util.Locale.ROOT);
+            if (!verb.equals("press") && !verb.equals("tap") && !verb.equals("long")) return false;
+            String first = line.substring(sp + 1).trim().split("\\s+")[0].replaceAll("^[^0-9]+", "");
+            int id;
+            try {
+                id = Integer.parseInt(first);
+            } catch (Throwable t) {
+                return false;
+            }
+            String low = svc.label(id).toLowerCase(java.util.Locale.ROOT);
+            int q1 = low.indexOf('"');
+            int q2 = q1 < 0 ? -1 : low.indexOf('"', q1 + 1);
+            String own = q1 >= 0 && q2 > q1 ? low.substring(q1 + 1, q2).trim() : "";
+            return own.matches("\\d{1,3}") || low.contains("digit");
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
     private static String shown(String cmd, String text) {
         if (cmd.equals("type")) return "type [" + text.length() + " chars]";
         return (cmd + " " + text).trim();

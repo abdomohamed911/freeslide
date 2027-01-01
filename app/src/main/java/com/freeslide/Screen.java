@@ -1848,7 +1848,10 @@ public class Screen extends AccessibilityService {
                 String alternative = installedAlternative(asked);
                 Journal.line("open " + asked + ": no app by that name is installed, so nothing was opened");
                 return "error: no app called " + asked + " is installed on this phone, so nothing was opened"
-                        + (alternative.isEmpty() ? "" : ". Apps that are installed and could do this: " + alternative)
+                        + (alternative.isEmpty()
+                        ? ". Nothing installed matches that name: use apps to see what is here, and do not install "
+                        + "anything"
+                        : ". Apps that are installed and could do this: " + alternative)
                         + ". Do not install anything: use an app that is already here";
             }
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);

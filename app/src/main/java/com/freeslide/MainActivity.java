@@ -472,8 +472,16 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** The model sheet while it is up, so the back key can close it whatever the dialog does with the key. */
+    private android.app.Dialog modelSheet;
+
     @Override
     public void onBackPressed() {
+        if (modelSheet != null && modelSheet.isShowing()) {
+            modelSheet.dismiss();
+            modelSheet = null;
+            return;
+        }
         if (drawerOpen) {
             openDrawer(false);
             return;
@@ -1901,6 +1909,8 @@ public class MainActivity extends Activity {
             }
             return false;
         });
+        modelSheet = sheet;
+        sheet.setOnDismissListener(d -> modelSheet = null);
         sheet.show();
         if (w != null) {
             w.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT,

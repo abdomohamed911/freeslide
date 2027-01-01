@@ -139,6 +139,9 @@ public final class Policy {
                 // Opening a conversation is navigation inside the app: no message leaves until Send is pressed.
                 || s.equals("start chat") || s.equals("new chat") || s.equals("new conversation")
                 || s.equals("new message") || s.equals("compose") || s.equals("start conversation")
+                // A search control in a messaging app searches; it does not send. The card was raised on
+                // "#13 [Button] desc=\"Search messag...\"" and the run never reached the Send press.
+                || s.startsWith("search") || s.contains("search")
                 || s.startsWith("start chat") || s.startsWith("new message") || s.startsWith("new conversation");
     }
 

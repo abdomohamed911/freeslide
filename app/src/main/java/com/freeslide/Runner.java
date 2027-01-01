@@ -213,7 +213,7 @@ public final class Runner implements Runnable {
             // Only an action on the phone can be stuck on a repeat. A refused "done" has to be
             // sayable again, "wait" has to be able to wait twice on a loading screen, and reading the
             // screen again is how a model checks what changed.
-            if (Repeat.refuse(tried, here, t)) {
+            if (Repeat.refuse(tried, here, t) && !Actions.repeatsDigit(t)) {
                 perTurn[0]++;
                 refusals[0]++;
                 Journal.line("refused a repeat on the same screen: " + t);
