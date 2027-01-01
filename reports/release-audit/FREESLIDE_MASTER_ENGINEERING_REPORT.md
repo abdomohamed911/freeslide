@@ -320,6 +320,9 @@ actually shown, what only a test has shown, and what nobody knows yet.
 | The gate refusing an action on FreeSlide's own screen | 1.44.59 | **DUZZ DEVICE TEST PASSED** as evidence of the fault | "blocked: this is Freeslide's own screen..." fired at 12:22:56, then the same run escaped with the home key |
 | Log paging | 1.44.70 | **DUZZ DEVICE TEST PASSED** | "page 1 of 2", "page 2 of 2 (30 line(s) newer)", a complete journal from screenshots |
 | Live voice ending on a dropped connection | 1.44.59 | **DUZZ DEVICE TEST FAILED** | reader threw `SocketException` three seconds after a successful resume |
+| The connection test while the tier is Unknown | 1.44.73 | **DUZZ DEVICE TEST PASSED** | "paid requests are switched off, so nothing was spent" |
+| A stop under an approval card | 1.44.73 | **DUZZ DEVICE TEST PASSED** | "stopped by the owner, which is not a denial", BLOCKED STOPPED |
+| A new chat's chip shows its own state | 1.44.73 | **DUZZ DEVICE TEST PASSED** | a new chat showed idle, with nothing carried over |
 
 ### Code complete with a test, and no device verdict
 
