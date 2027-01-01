@@ -29,7 +29,7 @@ public class NotifSvc extends NotificationListenerService {
             if (live == null) return;
             int added = 0;
             for (StatusBarNotification sbn : live) {
-                if (sbn == null || getPackageName().equals(sbn.getPackageName())) continue;
+                if (sbn == null) continue;
                 String line = lineOf(sbn);
                 if (line.isEmpty()) continue;
                 synchronized (RECENT) {
@@ -52,9 +52,26 @@ public class NotifSvc extends NotificationListenerService {
             // A running timer is often a custom layout with no title and no text at all. Dropping it is how a
             // question about a timer answered "no new notifications" with one counting down on the screen.
             if (line.isEmpty()) line = "(no words in it)";
-            return sbn.getPackageName() + "  " + clip(line, 120);
+            NotifSvc s = I;
+            String pkg = sbn.getPackageName();
+            // This app's own notification is not noise: when the owner asks what is on his phone, the one his own
+            // agent posted is the one he may need to act on. It is listed and marked, not hidden.
+            if (s != null && s.getPackageName().equals(pkg)) {
+                return "Freeslide (this app, its own run notice)  " + clip(line, 120);
+            }
+            return label(pkg) + "  " + clip(line, 120);
         } catch (Throwable t) {
             return "";
+        }
+    }
+
+    /** The app's name as a person reads it, falling back to the package when there is nothing better. */
+    private static String label(String pkg) {
+        try {
+            String human = AppNames.human(pkg);
+            return human.isEmpty() ? pkg : human;
+        } catch (Throwable t) {
+            return pkg;
         }
     }
 
@@ -155,7 +172,6 @@ public class NotifSvc extends NotificationListenerService {
                 if (live != null) {
                     for (StatusBarNotification sbn : live) {
                         if (sbn == null || sbn.getNotification() == null) continue;
-                        if (s.getPackageName().equals(sbn.getPackageName())) continue;
                         out.add(lineOf(sbn));
                     }
                 }
@@ -191,7 +207,9 @@ public class NotifSvc extends NotificationListenerService {
         java.util.List<String> now = live();
         if (now.isEmpty()) return "(nothing on the shade right now)";
         StringBuilder sb = new StringBuilder();
-        for (String s : now) sb.append(s).append('\n');
+        sb.append("the shade right now, ").append(now.size())
+                .append(now.size() == 1 ? " notification:" : " notifications:").append('\n');
+        for (String s : now) sb.append("- ").append(s).append('\n');
         return sb.toString().trim();
     }
 }

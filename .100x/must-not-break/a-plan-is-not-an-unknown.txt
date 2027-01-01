@@ -1,0 +1,13 @@
+Failure: a run that did exactly what it said read UNCERTAIN on every line. The journal showed "the quick check did not
+run: IllegalStateException: no credits for the second opinion" and "plan open Clock app -> UNCERTAIN: plan set", so the
+card carried UNCERTAIN 1 for a clean run and the answer looked less certain the more he used the app.
+Expected result: a plan line and a note are not screen actions with an unknown result. They classify as SUCCESS, the
+quick check being off is said once per run instead of every step, and prose with no verdict stays UNCERTAIN rather than
+being called a success.
+Check: test/PlanVerdictTest.java
+Failing run, 1.44.51 before the fix:
+Exception in thread "main" java.lang.AssertionError: setting the plan line is a success
+TESTS FAILED
+Passing run, 1.44.52:
+PlanVerdictTest ok: 4 checks
+TESTS PASSED

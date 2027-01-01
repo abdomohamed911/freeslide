@@ -9,5 +9,5 @@ Failing run, 1.44.46 before the fix:
 Exception in thread "main" java.lang.AssertionError: the shade is read at the moment of the question
 TESTS FAILED
 Passing run, 1.44.47:
-ShadeNowTest ok: 5 checks
+ShadeNowTest ok: 6 checks
 TESTS PASSED

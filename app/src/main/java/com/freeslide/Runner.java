@@ -411,6 +411,9 @@ public final class Runner implements Runnable {
                     + "is not there.\n"
                     + "- Most apps have a search field. Typing the name of the setting you want into it is faster and far more "
                     + "reliable than walking down menus. In Android Settings the search field is at the top.\n"
+                    + "- A timer, an alarm and an alarm that was silenced are three different things, and the owner relies "
+                    + "on the difference. When a question asks what is on the phone, report what the list actually says; if "
+                    + "the list holds no timer, say there is no timer rather than describing alarms as if they were one.\n"
                     + "- Read the list of everything you have run so far. If you see the same command twice, or the same screen "
                     + "coming back, do not run it again: change approach or write fail and say what is blocking you.\n"
                     + "- If a result says \"no change on screen\" the phone did not react. Do not repeat that command. Read the "
@@ -555,6 +558,7 @@ public final class Runner implements Runnable {
         // A run starts with every model allowed again: a model that was out of quota yesterday, or in the
         // run before this one, is tried again rather than skipped for good.
         Model.clearOutForTheDay();
+        Decider.reset();
         final long startedAt = System.currentTimeMillis();
         // A new goal: anything left in flight from the last one may not count.
         Screen.invalidateGestures();

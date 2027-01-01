@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.51 (code 118) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.52 (code 119) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,18 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The shade answer includes this app's own notice and names the app (1.44.52). The reader dropped its own package, which
+on that device was the only notification in the shade: the owner asking what is on his phone should hear about the one he
+may need to stop. It is listed and marked "Freeslide (this app, its own run notice)", and the list is named by the app's
+own label rather than the package, with a count line above it. The prompt says a timer, an alarm and a silenced alarm are
+three different things, and that a list with no timer gets "there is no timer" rather than alarms described as one.
+
+A plan line is not an unknown (1.44.52). A run that did exactly what it said read UNCERTAIN on every line: the quick
+check was skipped for want of credits, and "plan set" fell through the outcome classifier to UNCERTAIN, so the card
+showed UNCERTAIN 1 for a clean run. plan and note are SUCCESS now, the skip is written once per run instead of every
+step, and prose with no verdict is still UNCERTAIN. Held by must-not-break/a-plan-is-not-an-unknown.txt
+(test/PlanVerdictTest.java).
 
 The wizard's switch page says why it fell back, and Save stays reachable (1.44.51). OPEN THE SWITCH landed on the
 accessibility list again on 1.44.50 after working on 1.44.45, and the catch in openScreenDetail swallowed the reason, so

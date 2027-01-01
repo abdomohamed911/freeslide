@@ -43,6 +43,13 @@ public final class Decider {
     private static volatile Say latest;
     private static volatile int fails = 0;
     private static volatile long offUntil = 0;
+    /** Whether the plain sentence about the quick check being off has been said in this run. */
+    private static volatile boolean saidWhy = false;
+
+    /** A new run starts able to say it again. */
+    public static void reset() {
+        saidWhy = false;
+    }
 
     private static final String PROMPT =
             "You answer three questions about an Android phone task. Answer with one JSON object and nothing else, "
@@ -95,7 +102,12 @@ public final class Decider {
                 Journal.line("the quick check did not run: " + t.getClass().getSimpleName()
                         + (why.isEmpty() ? "" : ": " + why));
                 if (known) {
-                    Journal.line(SecondOpinion.line(why));
+                    // Said once per run: written on every step, the journal filled with the same sentence and the
+                    // owner could not tell how often his own verification was switching itself off.
+                    if (!saidWhy) {
+                        saidWhy = true;
+                        Journal.line(SecondOpinion.line(why));
+                    }
                 } else {
                     Journal.line(Crash.stack(t));
                 }

@@ -23,6 +23,8 @@ public class ShadeNowTest {
         ok(svc.contains("getActiveNotifications()"), "and it asks the system for what is on the shade now");
         ok(svc.contains("onNotificationRemoved"), "a dismissed notification leaves the list");
         ok(svc.contains("(no words in it)"), "a notification with no words is listed, not dropped");
+        ok(svc.contains("Freeslide (this app, its own run notice)"),
+                "this app's own notification is listed and marked, not hidden");
         ok(svc.contains("public static String dump()") && svc.contains("java.util.List<String> now = live();"),
                 "what the run is given is the live shade, not the list seeded at connect");
 

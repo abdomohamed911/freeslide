@@ -25,6 +25,10 @@ public final class Outcome {
         // fall through to the last line and come back UNCERTAIN, so a clean run reported "done ... UNCERTAIN" and
         // every action line on the card said COMPLETED UNCERTAIN. A finish is not an unknown.
         if (r.equals("done")) return Kind.SUCCESS;
+        // A plan line and a note are not screen actions with a result to read. They were falling through to
+        // UNCERTAIN, and because the quick check was being skipped for want of credits the whole card read
+        // UNCERTAIN for a run that had done exactly what it said.
+        if (r.equals("plan set") || r.equals("noted")) return Kind.SUCCESS;
         if (r.equals("fail")) return Kind.FAILED;
         if (r.contains("timed out") || r.contains("no answer") || r.contains("did not answer")) {
             return Kind.TIMED_OUT;
