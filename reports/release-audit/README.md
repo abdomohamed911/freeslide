@@ -6,12 +6,12 @@ line or screenshot. Nothing is marked passed from source alone.
 
 | File | State |
 | --- | --- |
-| `FREESLIDE_MASTER_ENGINEERING_REPORT.md` | started: scope, branch note, Phase 1 index, Phase 2 Jarvis comparison from the Jarvis source. Phases 3 and 4 and the audit sections pending |
+| `FREESLIDE_MASTER_ENGINEERING_REPORT.md` | written: all 33 sections, with "not measured" and "no device evidence yet" where that is the truth. Verdict NOT READY FOR RELEASE |
 | `FREESLIDE_FEATURE_MATRIX.md` | written from source at 249e167, device column from the rounds to 1 Jan 11:43 |
 | `FREESLIDE_ARCHITECTURE_GUIDE.md` | written from source at 249e167 |
-| `FREESLIDE_DUZZ_QA_REPORT.md` | not started: device sections stay empty until the tester's evidence arrives |
-| `FREESLIDE_BUG_TRACKER.md` | not started |
-| `FREESLIDE_RELEASE_CHECKLIST.md` | not started |
+| `FREESLIDE_DUZZ_QA_REPORT.md` | started: the rows a round has reported, with counts that add up; NOT TESTED rows listed rather than dropped |
+| `FREESLIDE_BUG_TRACKER.md` | written: 17 entries with evidence and state, totals at the end |
+| `FREESLIDE_RELEASE_CHECKLIST.md` | written: 16 items, no store approval claimed |
 
 Branch: everything here is `feature/ui-chatgpt`, the branch every published build and every tester round has used.
 `main` and `feature/realtime-agent` are untouched.
