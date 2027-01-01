@@ -33,6 +33,16 @@ public final class Nav {
         return a.equals("home") || a.equals("back") || a.equals("recents") || a.equals("app_switch");
     }
 
+    /** True when the gate refused this because the phone would not name the app in front. */
+    public static boolean unknownRefusal(String reason) {
+        return reason != null && reason.startsWith("hard:the app in front is unknown");
+    }
+
+    /** True when the refusal is about a screen nothing may be pressed on: ours, or one that cannot be named. */
+    public static boolean unpressableRefusal(String reason) {
+        return ownScreenRefusal(reason) || unknownRefusal(reason);
+    }
+
     /** True when the gate refused this because the screen in front is this app's own. */
     public static boolean ownScreenRefusal(String reason) {
         return reason != null && reason.startsWith("hard:this is Freeslide's own screen");
@@ -56,7 +66,10 @@ public final class Nav {
      */
     public static boolean shouldGoHome(String reason, String cmd, String arg, boolean stableOwn,
                                        long sinceLastActionMs) {
-        if (!ownScreenRefusal(reason)) return false;
+        // A screen that cannot be named is as unpressable as our own: the resumed run that sat on "no application
+        // window answered yet" for four minutes was this case, and it was refused on every step without ever being
+        // given the one move that is always legal.
+        if (!unpressableRefusal(reason)) return false;
         if (navigation(cmd, arg)) return false;
         if (!stableOwn) return false;
         return sinceLastActionMs >= SETTLE_MS;
@@ -64,6 +77,14 @@ public final class Nav {
 
     /** How long after an action the windows are still allowed to be settling. */
     public static final long SETTLE_MS = 800;
+
+    /** What the model is told after the app took the phone home from a screen it could not name. */
+    public static String wentHomeUnknown(String cmd) {
+        String what = cmd == null || cmd.trim().isEmpty() ? "that" : cmd.trim();
+        return "The phone would not name the app in front, so nothing could be pressed safely. I went home before "
+                + "running " + what + ": the phone is on the home screen now. Open the app the task is about and read "
+                + "the screen";
+    }
 
     /** What the model is told after the app took the phone home on its own. */
     public static String wentHome(String cmd) {

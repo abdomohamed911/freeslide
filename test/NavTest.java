@@ -52,6 +52,18 @@ public class NavTest {
         ok(com.freeslide.Nav.shouldGoHome(own, "tap", "1 1", true, com.freeslide.Nav.SETTLE_MS),
                 "a settled own screen does send the phone home");
 
+        // The resumed run that sat on "no application window answered yet": a screen that cannot be named is as
+        // unpressable as our own, and gets the same way out.
+        String unknown = "hard:the app in front is unknown, so nothing is pressed. Open the app the task is about, or go "
+                + "home, and then read the screen";
+        ok(com.freeslide.Nav.unknownRefusal(unknown), "an unknown screen's refusal is recognised");
+        ok(com.freeslide.Nav.shouldGoHome(unknown, "tap", "1 1", true, 10000),
+                "an unknown screen is answered with home too");
+        ok(!com.freeslide.Nav.shouldGoHome(unknown, "key", "back", true, 10000),
+                "navigation from an unknown screen is left alone");
+        ok(com.freeslide.Nav.wentHomeUnknown("tap").contains("would not name the app in front"),
+                "the model is told why it went home");
+
         System.out.println("NavTest: " + checks + " checks ok");
     }
 }

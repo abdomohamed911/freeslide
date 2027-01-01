@@ -418,6 +418,10 @@ refusal, so the round can see which models answer.
 Fixed since: the run went looking for an add button on a screen that already showed preset chips and Start. The
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
+Fixed since: a resumed run never left FreeSlide. The gate refuses every action when the phone will not name the app in
+front ("no application window answered yet"), and the way out only existed for our own screen, so a resumed run was
+refused on every step for four minutes. Nav.unpressableRefusal covers both, Screen.unpressableStable requires the same
+kind twice 150 ms apart, and the model is told the phone would not name the app and has gone home. NavTest 26 checks.
 Fixed since: a system dialog was never read, so a run could sit behind one for a minute saying nothing. The service
 already declared flagRetrieveInteractiveWindows and getWindows() was already called, so the flag was not the cause: the
 dialog is its own window and the active window stayed FreeSlide's or the launcher's, so no read ever saw it. Screen now
@@ -501,7 +505,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.66 (133) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.67 (134) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

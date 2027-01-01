@@ -202,15 +202,17 @@ public final class Actions {
             // agent apologising on the owner's phone: every step hit the same refusal and nothing ever moved.
             boolean stable = false;
             try {
-                stable = svc.ownScreenStable();
+                stable = svc.unpressableStable();
             } catch (Throwable t) {
                 Journal.line("nav: the screen could not be read twice, so it is not acted on: " + Crash.firstLine(t));
             }
             if (Nav.shouldGoHome(blocked, cmd, arg, stable, System.currentTimeMillis() - lastAtMs)) {
                 boolean went = svc.key(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
-                Journal.line("nav: the screen was Freeslide's own, so " + cmd
-                        + " was not run and the phone was sent home (" + (went ? "home" : "home did not go through") + ")");
-                return Nav.wentHome(cmd);
+                Journal.line("nav: the screen was "
+                        + (Nav.unknownRefusal(blocked) ? "one the phone would not name" : "Freeslide's own")
+                        + ", so " + cmd + " was not run and the phone was sent home ("
+                        + (went ? "home" : "home did not go through") + ")");
+                return Nav.unknownRefusal(blocked) ? Nav.wentHomeUnknown(cmd) : Nav.wentHome(cmd);
             }
             return blocked;
         }

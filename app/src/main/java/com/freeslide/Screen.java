@@ -293,6 +293,20 @@ public class Screen extends AccessibilityService {
         return second != null && second.kind == Windows.Kind.OWN;
     }
 
+    /**
+     * True when the screen in front has read the same way twice, 150 ms apart, and that way is one nothing may be
+     * pressed on: our own screen, or one the phone will not name. A resumed run sat on "no application window answered
+     * yet" for four minutes and was refused on every step; the same way out applies to both.
+     */
+    public boolean unpressableStable() {
+        Windows.Where first = where();
+        if (first == null) return false;
+        if (first.kind == Windows.Kind.OTHER) return false;
+        Screen.sleep(150);
+        Windows.Where second = where();
+        return second != null && second.kind == first.kind;
+    }
+
     /** Every window the phone shows, with the package behind it when one answers. */
     private void collectWindows(java.util.List<Windows.Win> list) {
         try {
