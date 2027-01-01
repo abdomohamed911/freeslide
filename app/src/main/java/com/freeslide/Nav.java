@@ -43,8 +43,27 @@ public final class Nav {
      * screen, and the action was not itself navigation.
      */
     public static boolean shouldGoHome(String reason, String cmd, String arg) {
-        return ownScreenRefusal(reason) && !navigation(cmd, arg);
+        return shouldGoHome(reason, cmd, arg, true, 10000);
     }
+
+    /**
+     * The same decision, with the two things that make it safe to move the phone on our own.
+     *
+     * Sending the phone home is a visible act on the owner's device, so one reading of "our screen" is not
+     * enough to act on: right after an app is opened, or while a transition is running, the windows can report
+     * this app as active for a moment. Acting on that would yank him to the launcher mid-task. So the screen
+     * has to have read as ours twice in a row, and the last action must not have been a moment ago.
+     */
+    public static boolean shouldGoHome(String reason, String cmd, String arg, boolean stableOwn,
+                                       long sinceLastActionMs) {
+        if (!ownScreenRefusal(reason)) return false;
+        if (navigation(cmd, arg)) return false;
+        if (!stableOwn) return false;
+        return sinceLastActionMs >= SETTLE_MS;
+    }
+
+    /** How long after an action the windows are still allowed to be settling. */
+    public static final long SETTLE_MS = 800;
 
     /** What the model is told after the app took the phone home on its own. */
     public static String wentHome(String cmd) {

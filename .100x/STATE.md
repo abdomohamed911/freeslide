@@ -418,6 +418,10 @@ refusal, so the round can see which models answer.
 Fixed since: the run went looking for an add button on a screen that already showed preset chips and Start. The
 instructions say the screen in front of it is the truth and a named control that does the job is used rather than
 one it expects the app to have, with the Clock Timers case named.
+Fixed since: the auto-home that answers the navigation deadlock is gated so it cannot yank the owner out of an app:
+Screen.ownScreenStable reads the windows twice 150 ms apart and both must be ours, and Nav.SETTLE_MS (800 ms) keeps it
+from acting in the moment after an action, when a transition can still report this app. A reading that is not stable
+returns the ordinary refusal and moves nothing.
 Fixed since: the navigation deadlock on the owner's phone. From this app's own screen the gate allowed only open, home
 and key home, so back and recents were refused with "hard:this is Freeslide's own screen...", and every tap or press was
 refused with the same sentence - including a tap on the phone's own Home button, which is listed in the tree. A live
@@ -458,7 +462,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.59 (126) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.60 (127) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

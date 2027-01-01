@@ -43,6 +43,15 @@ public class NavTest {
         ok(said.contains("open the app"), "the model is told what to do next");
         ok(!said.toLowerCase().contains("restart"), "the model is never told to restart the app");
 
+        // One reading of our own screen is not enough to move the owner's phone: a transition reports this app
+        // for a moment after another is opened, and going home then would yank him out of the app mid-task.
+        ok(!com.freeslide.Nav.shouldGoHome(own, "tap", "1 1", false, 10000),
+                "an unstable reading never sends the phone home");
+        ok(!com.freeslide.Nav.shouldGoHome(own, "tap", "1 1", true, 100),
+                "the moment after an action is never acted on");
+        ok(com.freeslide.Nav.shouldGoHome(own, "tap", "1 1", true, com.freeslide.Nav.SETTLE_MS),
+                "a settled own screen does send the phone home");
+
         System.out.println("NavTest: " + checks + " checks ok");
     }
 }

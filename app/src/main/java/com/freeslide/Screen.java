@@ -205,6 +205,20 @@ public class Screen extends AccessibilityService {
         return Windows.where(list, ownPackage());
     }
 
+    /**
+     * True when this app's own screen has read as the one in front twice, 150 ms apart.
+     *
+     * One reading is not enough to move the owner's phone: a transition can report this app for a moment after
+     * another one is opened, and acting on that would send him to the launcher mid-task.
+     */
+    public boolean ownScreenStable() {
+        Windows.Where first = where();
+        if (first == null || first.kind != Windows.Kind.OWN) return false;
+        Screen.sleep(150);
+        Windows.Where second = where();
+        return second != null && second.kind == Windows.Kind.OWN;
+    }
+
     /** Every window the phone shows, with the package behind it when one answers. */
     private void collectWindows(java.util.List<Windows.Win> list) {
         try {

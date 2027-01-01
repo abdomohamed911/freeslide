@@ -190,7 +190,13 @@ public final class Actions {
         if (blocked != null) {
             // Our own screen is a known state with a known way out, not a wall. Refusing alone is what left the
             // agent apologising on the owner's phone: every step hit the same refusal and nothing ever moved.
-            if (Nav.shouldGoHome(blocked, cmd, arg)) {
+            boolean stable = false;
+            try {
+                stable = svc.ownScreenStable();
+            } catch (Throwable t) {
+                Journal.line("nav: the screen could not be read twice, so it is not acted on: " + Crash.firstLine(t));
+            }
+            if (Nav.shouldGoHome(blocked, cmd, arg, stable, System.currentTimeMillis() - lastAtMs)) {
                 boolean went = svc.key(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_HOME);
                 Journal.line("nav: the screen was Freeslide's own, so " + cmd
                         + " was not run and the phone was sent home (" + (went ? "home" : "home did not go through") + ")");
