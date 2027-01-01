@@ -239,11 +239,7 @@ public class NotifSvc extends NotificationListenerService {
 
     /** The newest few, for answering a question about what just arrived. */
     public static String digest(int n) {
-        java.util.List<String> now = live();
-        if (now.isEmpty()) return "(nothing on the shade right now)";
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < now.size() && i < n; i++) sb.append(now.get(i)).append('\n');
-        return sb.toString().trim();
+        return answerText(n, "the chat question asked");
     }
 
     /**
@@ -254,7 +250,20 @@ public class NotifSvc extends NotificationListenerService {
      * cannot tell those apart looks like it worked.
      */
     public static String dump() {
+        return answerText(50, "the run asked");
+    }
+
+    /**
+     * The notification text handed to the model, for whichever path is asking.
+     *
+     * There are two: the chat question ("what notifications are on my phone") builds its facts in
+     * MainActivity.think and calls digest(), and a run's notifications command calls dump(). A fix that landed on
+     * one of them looked like it did nothing on the device, twice. Both go through here now, and the journal names
+     * the caller and the count, so the next round can point at the line that wrote the answer it read.
+     */
+    public static String answerText(int max, String who) {
         java.util.List<String> now = live();
+        if (now.size() > max) now = now.subList(0, max);
         StringBuilder sb = new StringBuilder();
         String dnd = doNotDisturb();
         if (!dnd.isEmpty()) {
@@ -273,9 +282,9 @@ public class NotifSvc extends NotificationListenerService {
                 .append(now.size() == 1 ? " notification, one per line:" : " notifications, one per line:").append('\n');
         for (int i = 0; i < now.size(); i++) sb.append(i + 1).append(". ").append(now.get(i)).append('\n');
         String out = sb.toString().trim();
-        // The exact list the model is given, in the journal. Without it there was no way to tell a reader that
-        // drops an item from an answer that drops one, and the round was spent guessing which.
-        Journal.line("notifications: handing the model " + now.size() + " line(s):\n" + out);
+        // The exact list the model is given, in the journal, with which path asked for it. Without it there was no
+        // way to tell a reader that drops an item from an answer that drops one.
+        Journal.line("notifications: " + who + ", handing the model " + now.size() + " line(s):\n" + out);
         return out;
     }
 
