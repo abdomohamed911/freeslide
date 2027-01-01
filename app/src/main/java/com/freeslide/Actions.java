@@ -192,6 +192,17 @@ public final class Actions {
         if (isBookkeeping(cmd)) return null;
         // The dispatcher's own rule, before any other check: nothing is dispatched unless the run may act. A view
         // that says "working" while the state is waiting is the bug this stops at the source.
+        // Checked here as well as on every observation: a run waiting on a model call is not observing, so a consent
+        // dialog that appears in that gap used to be invisible until the next step, and the card said running.
+        String askingNow = "";
+        try {
+            askingNow = Runner.permissionInFront(java.util.Collections.<String>emptyList(), "");
+        } catch (Throwable ignored) {
+        }
+        if (!askingNow.isEmpty()) {
+            Runner.notePermission(askingNow);
+            return Permission.refused(askingNow);
+        }
         if (!AgentState.mayDispatch(Journal.agent)) {
             return "hard:the run is " + Journal.agent.name().toLowerCase(java.util.Locale.ROOT)
                     + ", so nothing is pressed until that is answered";
@@ -216,7 +227,10 @@ public final class Actions {
                         + (Nav.unknownRefusal(blocked) ? "one the phone would not name" : "Freeslide's own")
                         + ", so " + cmd + " was not run and the phone was sent home ("
                         + (went ? "home" : "home did not go through") + ")");
-                return Nav.unknownRefusal(blocked) ? Nav.wentHomeUnknown(cmd) : Nav.wentHome(cmd);
+                // The gate's answer has exactly two shapes: "hard:" is a refusal, "confirm:" is a question. A bare
+                // sentence fell through to the question branch, which is why the same press was refused and then
+                // asked about, with the sentence itself as the card's body.
+                return "hard:" + (Nav.unknownRefusal(blocked) ? Nav.wentHomeUnknown(cmd) : Nav.wentHome(cmd));
             }
             return blocked;
         }
@@ -482,6 +496,9 @@ public final class Actions {
         }
         // The note on disk says an action is in flight, so a crash here is recoverable without guessing.
         saveCheckpoint(line, Safety.of(cmd, svc.foreground(), id > 0 ? svc.label(id) : "", text).group.name());
+        // Written down where a round can see it: "no note on the disk" was the whole reason a kill test could not
+        // tell a missing note from a note that had already been cleared by a run that finished.
+        Journal.line("checkpoint: in flight " + trim(line, 60) + " at step " + step);
         String result = run(svc, cmd, text, id, arg);
 
         if (acting && !result.startsWith("error") && !result.startsWith("blocked") && !result.startsWith("denied")) {

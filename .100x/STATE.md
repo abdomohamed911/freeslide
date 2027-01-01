@@ -426,6 +426,15 @@ card's answer is three-way (allow, deny, stopped) and a stop ends the run as STO
 question was up". A long reason can no longer become the card's body. The task path asks the
 billing tier before it runs, so a working key with no declared tier no longer ends a task with the Settings sentence.
 test/NavClassificationTest.java covers all of it.
+Fixed since: a home press was refused and then asked about, with the refusal sentence as the card's body. The gate's answer
+has exactly two shapes ("hard:" a refusal, "confirm:" a question) and the auto-home branch returned a bare sentence, which
+fell through to the question branch. It returns "hard:" now. test/GateAnswerShapeTest.java covers the shapes and the branch.
+Fixed since: a consent dialog that appeared while the run was inside a model call was invisible, and the card said running.
+The dispatcher now asks permissionInFront before it presses anything and records the state, and a parked run polls the same
+check once a second instead of waiting for an event.
+Fixed since: "there is no note on the disk" could not be told apart from a note a finished run had already cleared, so every
+action now journals "checkpoint: in flight <action> at step N" when the note is written. Screen control coming back off after
+a relaunch is said in the chat as well as on the setup screen, and the goal is kept.
 Fixed since: a run parked on a checkpoint sat behind a system dialog for minutes with nothing said, because no screen was
 read until the run started stepping. The dialog check is now one method, permissionInFront, called from every observation
 AND from the checkpoint pickup right after the fresh read, so a dialog that is up while a run is parked is named at once
@@ -556,7 +565,7 @@ changes on a guess.
 Branch and heads: feature/ui-chatgpt is where all UI work goes, and only there. feature/realtime-agent
 carries the agent engine and stays at 1bef68c. main stays at c4e3064. Never push UI work to either.
 
-Version: 1.44.73 (140) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
+Version: 1.44.74 (141) in app/src/main/java/com/freeslide/Version.java, which holds NAME and CODE, and build.sh reads them, so
 the manifest, the file name and the app cannot disagree. A release is one bump plus one commit plus
 one prerelease, and the release body carries the fresh-clone exit codes and the sha256 of the asset as
 downloaded.

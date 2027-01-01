@@ -503,7 +503,14 @@ public class MainActivity extends Activity {
         }
         if (!Setup.screenOn(this)) {
             // Only when it is really off. The setup screen says so in one line.
+            // Said in the chat as well as on the setup screen: after a relaunch the service can come back off, and a
+            // toast that disappears leaves the owner with a goal that never ran and no reason why.
             Journal.setState(Journal.State.IDLE, "Screen control is off. Turn it on once, then send again.");
+            Chats.add(chatId, "agent", "Android has screen control switched off for FreeSlide right now, so I cannot "
+                    + "touch anything. The switch is in Settings, Accessibility, FreeSlide. Turn it on and send that "
+                    + "again; I have kept what you asked for.");
+            Journal.line("setup: the goal was kept because screen control is off");
+            render();
             startActivity(new Intent(this, SetupActivity.class));
             return;
         }

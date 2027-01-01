@@ -513,6 +513,17 @@ public final class Runner implements Runnable {
      * read the screen until it started stepping. This is the same check, called from the pickup as well as from every
      * observation.
      */
+    /** Records that a dialog is in front, so the state and the card agree with what is on the screen. */
+    static void notePermission(String asking) {
+        if (asking == null || asking.isEmpty()) return;
+        if (!asking.equals(permissionUp)) {
+            Journal.line("permission: " + asking + " is being asked for");
+            lastPermission = asking;
+        }
+        permissionUp = asking;
+        Journal.setState(Journal.State.WAITING, Permission.say(asking));
+    }
+
     static String permissionInFront(java.util.List<String> labels, String foregroundPackage) {
         String[] win = null;
         try {
@@ -1147,11 +1158,23 @@ public final class Runner implements Runnable {
 
     private boolean awaitResume(long ms) {
         long end = System.currentTimeMillis() + ms;
+        long lastLook = 0;
         while (System.currentTimeMillis() < end) {
             if (stop) return false;
             if (resume) {
                 resume = false;
                 return true;
+            }
+            // A parked run polls the dialog every second. Waiting for an event alone is what let a consent prompt sit
+            // over a run for two minutes with the card saying running: the run was parked, so nothing looked.
+            long now = System.currentTimeMillis();
+            if (now - lastLook > 1000) {
+                lastLook = now;
+                try {
+                    String asking = permissionInFront(java.util.Collections.<String>emptyList(), "");
+                    if (!asking.isEmpty()) notePermission(asking);
+                } catch (Throwable ignored) {
+                }
             }
             Screen.sleep(250);
         }
