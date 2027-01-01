@@ -26,6 +26,9 @@ public class ShadeDndTest {
         ok(svc.contains("Do Not Disturb is on ("), "and says so at the top of the answer");
         ok(svc.contains("rv.apply(c,") && svc.contains("instanceof android.widget.TextView"),
                 "a notification with no words in its fields has its own layout read");
+        ok(svc.contains("pausedInShade()"), "the phone's own paused notice counts as Do Not Disturb");
+        ok(svc.contains("handing the model "), "the exact list handed to the model is written to the journal");
+        ok(svc.contains("notifications, one per line:"), "and it is a numbered list, one item per line");
 
         String service = Files.readString(Path.of("app/src/main/java/com/freeslide/SessionService.java"),
                 StandardCharsets.UTF_8);

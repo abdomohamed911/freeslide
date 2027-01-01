@@ -1,0 +1,14 @@
+Failure: the answer to "what is on my phone" kept coming back one item short, and the two items missing were different
+each time: a hand-started timer named as "alarms that were automatically silenced", the app's own notice left out of a
+list of four. Do Not Disturb was on and was never mentioned at all, and the count moved between asks on the same shade.
+Expected result: the list handed to the model is one numbered line per notification with the app and its own words, the
+exact payload is written to the journal so a short answer can be told from a short list, and the prompt says the list is
+the answer with no merging or dropping. Do Not Disturb is named at the top, from the interruption filter, zen_mode, or
+the phone's own "paused by Do Not Disturb" notice in the shade, which is not counted as one of his notifications.
+Check: test/ShadeDndTest.java
+Failing run, 1.44.53 before the fix:
+Exception in thread "main" java.lang.AssertionError: the exact list handed to the model is written to the journal
+TESTS FAILED
+Passing run, 1.44.54:
+ShadeDndTest ok: 10 checks
+TESTS PASSED

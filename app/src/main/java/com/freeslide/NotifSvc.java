@@ -218,6 +218,10 @@ public class NotifSvc extends NotificationListenerService {
                 if (live != null) {
                     for (StatusBarNotification sbn : live) {
                         if (sbn == null || sbn.getNotification() == null) continue;
+                        // The phone's own "notifications are paused" notice is said at the top of the answer, so it is
+                        // not counted again as if it were one of his notifications.
+                        String words = words(sbn.getNotification()).toLowerCase(java.util.Locale.US);
+                        if (words.contains("paused by do not disturb")) continue;
                         out.add(lineOf(sbn));
                     }
                 }
@@ -266,13 +270,42 @@ public class NotifSvc extends NotificationListenerService {
             return sb.toString().trim();
         }
         sb.append("the shade right now, ").append(now.size())
-                .append(now.size() == 1 ? " notification:" : " notifications:").append('\n');
-        for (String s : now) sb.append("- ").append(s).append('\n');
-        return sb.toString().trim();
+                .append(now.size() == 1 ? " notification, one per line:" : " notifications, one per line:").append('\n');
+        for (int i = 0; i < now.size(); i++) sb.append(i + 1).append(". ").append(now.get(i)).append('\n');
+        String out = sb.toString().trim();
+        // The exact list the model is given, in the journal. Without it there was no way to tell a reader that
+        // drops an item from an answer that drops one, and the round was spent guessing which.
+        Journal.line("notifications: handing the model " + now.size() + " line(s):\n" + out);
+        return out;
+    }
+
+    /**
+     * The system's own notice that it is holding notifications, which is what a Modes tile leaves in the shade.
+     *
+     * On Android 16 Do Not Disturb is a mode, and the interruption filter can read as unknown while a mode is
+     * active, so the phone's own sentence is the surest signal available to a listener.
+     */
+    private static String pausedInShade() {
+        NotifSvc s = I;
+        if (s == null) return "";
+        try {
+            StatusBarNotification[] live = s.getActiveNotifications();
+            if (live == null) return "";
+            for (StatusBarNotification sbn : live) {
+                if (sbn == null || sbn.getNotification() == null) continue;
+                String words = words(sbn.getNotification()).toLowerCase(java.util.Locale.US);
+                if (words.contains("paused by do not disturb")) return "the phone says so in the shade";
+                if (words.contains("do not disturb")) return "the phone says so in the shade";
+            }
+        } catch (Throwable ignored) {
+        }
+        return "";
     }
 
     /** Whether Do Not Disturb is on, in words, or empty when it is off. */
     public static String doNotDisturb() {
+        String fromShade = pausedInShade();
+        if (!fromShade.isEmpty()) return fromShade;
         NotifSvc s = I;
         if (s != null) {
             try {

@@ -14,7 +14,7 @@ grounded result may only be shown together with its search suggestions, up to fi
 app does not draw them yet, so Grounded.SUGGESTIONS_RENDERED is false and questions go down the dated
 feed path (newest first, dates in the prompt, ten messages of history, no sentence cap, streaming on the
 grounded call ready to use). The ChatGPT-style redesign is complete in code. At
-1.44.53 (code 120) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
+1.44.54 (code 121) on feature/ui-chatgpt. The 100x layout is in place: .100x/STATE.md, .100x/must-not-break/
 and .100x/decisions.tsv, held by test/StateDocTest.java and test/MustNotBreakTest.java. Nothing has been rendered: there is no device and no
 screenshot round, so every visual item is NOT RUN.
 
@@ -35,6 +35,15 @@ line and the journal now say which basis was used.
 
 Device evidence, first real run (Pixel 6a, Android 16, v1.44.13): installs, launches, no crash. The four
 wording and guidance fixes from that report are in.
+
+The notification list is handed over as a numbered list and written to the journal (1.44.54). Answers kept being one
+item short, and the two things missing were different each time, which is the shape of an answer that compresses rather
+than a read that fails. The payload is now one numbered line per notification with the app and its own words, the exact
+text handed to the model is written to the journal ("notifications: handing the model N line(s)"), and the prompt says the
+list is the answer: every item, one per line, no merging, no dropping, no calling an item empty when its words are given.
+Do Not Disturb is also read from the phone's own "paused by Do Not Disturb" notice in the shade, because on Android 16 it
+is a mode and the interruption filter can read unknown while a mode is active; that notice is not counted as one of his
+notifications.
 
 The shade answer says when Do Not Disturb is hiding it, and reads a timer's own layout (1.44.53). Do Not Disturb was
 on by default on the test image, so the shade reported "Notifications paused by Do Not Disturb" and hid everything: the
