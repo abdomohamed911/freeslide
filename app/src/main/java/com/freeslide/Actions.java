@@ -323,6 +323,29 @@ public final class Actions {
             }
             return "confirm:an action with an unknown result (" + trim(full, 60) + ")";
         }
+        // A dialog that names a delete is the delete's own confirmation, and a press inside it is the delete itself
+        // whatever the control is called, even when it has no words at all. Files' "Delete 1 file permanently?" was
+        // answered with no card because the press carried nothing for the check above to read.
+        if (v.group == Safety.Group.FREE) {
+            String win = Screen.lastWindowLine();
+            String pressed = (label == null ? "" : label).trim().toLowerCase(java.util.Locale.ROOT);
+            boolean wayOut = pressed.equals("cancel") || pressed.equals("back") || pressed.equals("no")
+                    || pressed.equals("keep") || pressed.equals("dismiss") || pressed.equals("undo")
+                    || pressed.startsWith("cancel");
+            // Only a window seen a moment ago is the screen in front; an old one is a dialog that is gone.
+            String reading = svc.readingText();
+            boolean confirmInFront = (Screen.lastWindowAgeMs() < 180_000L && Safety.destructiveDialog(win))
+                    || Safety.destructiveDialog(reading);
+            if (!wayOut && confirmInFront) {
+                if (!Prefs.askRisky()) {
+                    Journal.line("safety: a delete confirmation is in front and the ask switch is off");
+                    return "hard:a dialog that deletes something is in front and the ask switch is off";
+                }
+                Journal.line("safety: a delete confirmation is in front: " + trim(win + " / " + reading, 200));
+                return "confirm:deleting something (a dialog in front asks to delete: "
+                        + trim(Safety.destructiveDialog(win) ? win : reading, 80) + ")";
+            }
+        }
         if (v.group == Safety.Group.ASK) {
             if (!Prefs.askRisky()) {
                 Journal.line("safety: " + v.category + " refused because the ask switch is off");

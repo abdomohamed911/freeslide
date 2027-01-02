@@ -228,6 +228,27 @@ public final class Safety {
         return FREE_NAVIGATION;
     }
 
+    /**
+     * True when the window in front is a confirmation of something destructive.
+     *
+     * The owner's phone reached Files' "Delete 1 file permanently?" dialog and pressed Delete with no card at all:
+     * the press carried no words the safety check could read, and words on the control were the only thing it looked
+     * at. The dialog itself says what is about to happen, so the dialog is the evidence.
+     */
+    public static boolean destructiveDialog(String windowLine) {
+        if (windowLine == null || windowLine.isEmpty()) return false;
+        String t = windowLine.toLowerCase(Locale.ROOT);
+        String ar = Guard.normaliseArabic(windowLine);
+        boolean destructive = t.contains("delete") || t.contains("erase") || t.contains("uninstall")
+                || t.contains("permanently") || t.contains("remove") || t.contains("move to trash")
+                || t.contains("empty trash") || ar.contains("\u062d\u0630\u0641") || ar.contains("\u0645\u0633\u062d");
+        if (!destructive) return false;
+        // A question, not a command: something that can be dismissed. A window with no way out is not a confirmation
+        // the owner can answer, and asking about it would stall the run instead of protecting anything.
+        return t.contains("cancel") || t.contains("no") || t.contains("keep") || t.contains("dismiss")
+                || t.contains("permanently") || t.contains("?") || ar.contains("\u0627\u0644\u063a\u0627\u0621");
+    }
+
     /** True when the words name one of the phone's own navigation controls. */
     static boolean navigationControl(String low, String ar) {
         if (low == null) return false;

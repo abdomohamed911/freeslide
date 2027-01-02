@@ -209,6 +209,11 @@ public class Screen extends AccessibilityService {
         return lastWindowLine;
     }
 
+    /** How long ago the newest window line arrived, so a stale one cannot be mistaken for the screen in front. */
+    public static long lastWindowAgeMs() {
+        return seenAt <= 0 ? Long.MAX_VALUE : System.currentTimeMillis() - seenAt;
+    }
+
     /** The newest window that reads as a dialog, which is the one worth carrying into a run. */
     private static volatile String lastDialogLine = "";
 
@@ -1185,6 +1190,23 @@ public class Screen extends AccessibilityService {
         Observation o = lastObs;
         if (o != null) return o.fingerprint;
         return Observation.fingerprintOf(labels);
+    }
+
+    /**
+     * The words of the reading in hand, joined, for a check that has to read the screen rather than a control.
+     *
+     * The window event stream is one source of "what is in front" and it can miss a dialog raised inside another app;
+     * the element list in hand is the other, and a delete confirmation's own title and buttons are in it.
+     */
+    public String readingText() {
+        StringBuilder sb = new StringBuilder();
+        java.util.List<String> from = labels;
+        if (from != null) {
+            for (String line : from) {
+                if (line != null && !line.isEmpty()) sb.append(line).append(' ');
+            }
+        }
+        return sb.toString().trim();
     }
 
     /** How many of the elements in hand carry words, which is what decides whether a picture is needed. */

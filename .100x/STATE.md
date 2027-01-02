@@ -554,7 +554,9 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.3: the done check only accepts the countdown of a timer started a moment ago (the run's whole elapsed time is no longer slack, so an older timer of the same length cannot answer for it), an expired countdown is refused by name, and Permission.name only reads capture words from a system window, so a file list can no longer be called a screen sharing dialog.
 
-Next step: the timer row on a screen with a single timer, then the delete row card wording.
+1.45.4: a press while a delete confirmation is in front is asked about whatever the pressed control says, and even when it has no words: the confirmation is read from the window event and from the reading in hand. A way out (Cancel, Keep, Back) is still navigation. This closes the bypass where Files' "Delete 1 file permanently?" was answered with no card.
+
+Next step: the delete row card wording on a screen, then the timer row with a single timer.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a
