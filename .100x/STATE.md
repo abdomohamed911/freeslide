@@ -568,6 +568,8 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.10: a card never outlives screen control. When the accessibility service goes (onDestroy or onUnbind) the card is taken away and the notice says where the question can still be answered, and Stop is now offered in the notice at every level, so a run can always be ended and a question always answered in the app even with the overlay gone.
 
+1.45.11: a question ends with the run when screen control stays off. Two seconds of grace first, because Android hands the service back by itself often enough; after that the card is taken away, the wait is released with its own answer code and the run stops with the app's own sentence. A card with screen control on and an owner who has not answered still gets the full 120 seconds.
+
 Next step: the seven minute timer with notification access, then the app-side answer on a screen.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

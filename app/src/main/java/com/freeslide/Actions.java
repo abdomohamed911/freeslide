@@ -550,6 +550,16 @@ public final class Actions {
                 Runner.stop();
                 return r;
             }
+            if (answer == -2) {
+                // Screen control went off with the card up: nothing can be pressed, and waiting would only delay an
+                // ending that is already decided.
+                Actions.closing = Setup.recovery(svc);
+                String r = "screen control went off while the question was up, so nothing was pressed";
+                log(shown(cmd, text), r);
+                end(a, r, "BLOCKED", Action.State.BLOCKED);
+                Runner.stop();
+                return r;
+            }
             if (!ok && unanswered) {
                 String r = "no answer from the owner in 120s, so nothing was pressed";
                 log(shown(cmd, text), r);

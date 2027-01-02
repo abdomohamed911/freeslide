@@ -548,19 +548,30 @@ public final class Overlay {
      */
     public static void screenControlGone() {
         if (latch == null) return;
-        final String words = pending;
+        // Two seconds of grace: Android hands the service back by itself after a restart often enough that ending a
+        // question on the first callback would be wrong. If it is still gone after that, the card can never be
+        // answered, so the run ends now rather than sitting for two minutes in front of a picture of a question.
         try {
-            MAIN.post(Overlay::dropAskWindow);
+            MAIN.postDelayed(() -> {
+                if (Screen.I != null) {
+                    Journal.line("ask: screen control came back inside the grace, so the card stays up");
+                    return;
+                }
+                final CountDownLatch l = latch;
+                if (l == null) return;
+                screenGoneWhileAsking = true;
+                Journal.line("ask: screen control stayed off with the card up, so the question ends and the run stops");
+                try {
+                    dropAskWindow();
+                } catch (Throwable ignored) {
+                }
+                l.countDown();
+                try {
+                    com.freeslide.SessionService.refreshNotice();
+                } catch (Throwable ignored) {
+                }
+            }, 2000L);
         } catch (Throwable ignored) {
-        }
-        Journal.line("ask: screen control went off while the card was up, so the card was taken away");
-        try {
-            com.freeslide.SessionService.refreshNotice();
-        } catch (Throwable ignored) {
-        }
-        if (words != null && !words.isEmpty()) {
-            Journal.status = "Screen control is off, so the card cannot be answered on screen. Answer it in the "
-                    + "Freeslide app, or from this notification: " + words;
         }
     }
 
@@ -663,8 +674,12 @@ public final class Overlay {
     /** Set when the card was never answered, so the journal can say that instead of calling it a denial. */
     public static volatile boolean askTimedOut = false;
 
+    /** Set when screen control stayed off with a card up: the question cannot be answered, so the run ends. */
+    public static volatile boolean screenGoneWhileAsking = false;
+
     public static int confirm(Context ctx, String reason) {
         askTimedOut = false;
+        screenGoneWhileAsking = false;
         final CountDownLatch l = new CountDownLatch(1);
         final AtomicBoolean yes = new AtomicBoolean(false);
         stoppedWhileAsking = false;
@@ -741,6 +756,7 @@ public final class Overlay {
             if (askBox != null) askBox.setVisibility(View.GONE);
             dropAskWindow();
         });
+        if (screenGoneWhileAsking) return -2;
         return stoppedWhileAsking ? -1 : (yes.get() ? 1 : 0);
     }
 
