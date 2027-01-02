@@ -564,7 +564,9 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.8: a preset that names a length the goal did not ask for is refused instead of pressed (the 15:58 run started a 5 minute timer on a 7 minute goal); an unanswered card is journalled as no answer in 120s and never as a denial; and the timer column read-back uses the marker the tree actually writes, journals what it saw and never presses twice on an empty read, because Clock does not carry the active column.
 
-Next step: the timer row with a clean device and notification access, then answering a card on a screen.
+1.45.9: the card has a second way to answer it. The session notice now carries Allow once and Deny while a card is up, wired to the same answer, so a card whose accessibility window refuses injected taps can still be answered from the shade. A run also stops at the step boundary with a plain sentence when screen control goes off under it, instead of pressing a screen it cannot touch.
+
+Next step: answering a card from the shade on a screen, then the timer row.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

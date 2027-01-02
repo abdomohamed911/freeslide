@@ -22,6 +22,9 @@ public class SessionService extends Service {
     public static final String ACTION_STOP = "stop";
     public static final String ACTION_RESUME = "resume";
     public static final String ACTION_PAUSE = "pause";
+    /** The card's own answers, reachable from the shade, so a card that cannot be tapped still has a way out. */
+    public static final String ACTION_ALLOW = "allow";
+    public static final String ACTION_DENY = "deny";
     public static final String EXTRA_GOAL = "goal";
 
     private static volatile SessionService instance;
@@ -155,6 +158,12 @@ public class SessionService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? "" : String.valueOf(intent.getAction());
+        if (ACTION_ALLOW.equals(action) || ACTION_DENY.equals(action)) {
+            boolean yes = ACTION_ALLOW.equals(action);
+            Journal.line("ask: " + (yes ? "allow once" : "deny") + " came from the notification");
+            com.freeslide.Overlay.answerAsk(yes);
+            return START_STICKY;
+        }
         if (ACTION_STOP.equals(action)) {
             Runner.stop();
             // Whatever the service thinks, the owner's stop ends the run and leaves no note for recovery to
@@ -311,6 +320,18 @@ public class SessionService extends Service {
                     PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Pause", pause).build());
         }
+        if (com.freeslide.Overlay.asking()) {
+            // The overlay card is an accessibility window and a tap injected by another service may not reach it.
+            // The shade is an ordinary notification, and its buttons are answered by the app itself.
+            PendingIntent allow = PendingIntent.getService(this, 6,
+                    new Intent(this, SessionService.class).setAction(ACTION_ALLOW),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            PendingIntent deny = PendingIntent.getService(this, 7,
+                    new Intent(this, SessionService.class).setAction(ACTION_DENY),
+                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Allow once", allow).build());
+            b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Deny", deny).build());
+        }
         if (l == 1) {
             PendingIntent say = PendingIntent.getBroadcast(this, 4,
                     new Intent(this, SayReceiver.class).setAction("say"),
@@ -331,6 +352,17 @@ public class SessionService extends Service {
         if (s == null) return "";
         String t = s.replace('\n', ' ').trim();
         return t.length() <= n ? t : t.substring(0, n - 1) + "\u2026";
+    }
+
+    /** Rebuild the notice now, so a card that just went up shows its Allow once and Deny in the shade at once. */
+    public static void refreshNotice() {
+        SessionService s = instance;
+        if (s == null) return;
+        s.lastNotify = 0;
+        try {
+            s.updateNotification();
+        } catch (Throwable ignored) {
+        }
     }
 
     private long lastNotify = 0;

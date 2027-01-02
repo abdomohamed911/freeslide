@@ -826,6 +826,22 @@ public final class Runner implements Runnable {
                         break;
                     }
                 }
+                // Screen control can be switched off under a run: Android does it, or the owner does, and the run then
+                // keeps pressing a screen it cannot touch until the no-progress guard ends it. A run at 16:31 spent
+                // ten minutes doing that. Saying so at the step boundary is honest and costs one sentence.
+                if (Screen.I == null) {
+                    for (int i = 0; i < 20 && Screen.I == null; i++) Screen.sleep(100);
+                }
+                if (Screen.I == null) {
+                    // The words live in one place: Setup.recovery is what the app's own screen shows for the same
+                    // state, and a second copy is how a sentence drifts apart from itself.
+                    Actions.closing = Setup.recovery(ctx());
+                    Journal.line("screen control went off at step " + step + ", so the run stopped instead of pressing "
+                            + "a screen it cannot touch");
+                    outcome = Actions.closing;
+                    end = Journal.State.FAILED;
+                    break;
+                }
                 step++;
                 Journal.step = step;
                 stepEpoch = Epoch.now();

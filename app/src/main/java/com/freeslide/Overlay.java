@@ -538,6 +538,11 @@ public final class Overlay {
     }
 
     /** The question a run is waiting on, in the same words the card shows, or null when nothing waits. */
+    /** True while a card is up and waiting for an answer. */
+    public static boolean asking() {
+        return latch != null && pending != null;
+    }
+
     public static String pendingAsk() {
         return latch != null ? pending : null;
     }
@@ -649,6 +654,9 @@ public final class Overlay {
             if (askBox != null) askBox.setVisibility(View.VISIBLE);
             pending = reason;
             raise(ctx, reason);
+            // The shade carries the same two answers, because the card is an accessibility window and a tap injected
+            // by another service may never reach it. A notification's buttons are answered by the app itself.
+            com.freeslide.SessionService.refreshNotice();
             if (root != null) {
                 // A card that is waiting for an answer and is not on screen is the worst of both: the
                 // task stops and the owner sees nothing. Record where it is so that can be checked.
