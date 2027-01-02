@@ -57,8 +57,8 @@ public class WelcomeAndDepthTest {
                 "and nothing list-based is pressed on an unnamed screen");
         ok(screen.contains("public synchronized String timerColumn()"),
                 "the active timer column is read from the tree, not guessed");
-        ok(actions.contains("the seconds column of the timer is active and the goal asks for minutes"),
-                "and a digit into the wrong column is refused with what to do instead");
+        ok(actions.contains("the minutes column, before the digit"),
+                "and the app presses the minutes column itself before the digit, instead of asking the model to");
         ok(screen.contains("no app called \" + asked + \" is installed on this phone, so nothing was opened"),
                 "an app that is not installed is a refusal, not a browser search");
         ok(!screen.contains("was opened to search for it instead"),

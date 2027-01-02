@@ -255,12 +255,20 @@ public final class Actions {
                 int want = Timers.asked(goal);
                 if (want >= 60 && !"minutes".equals(col)) {
                     int minuteId = svc.timerColumnId("minute");
-                    Journal.line("timer: refused a digit while the " + col + " column was active and the goal asks for "
-                            + "minutes (the minute column is element " + minuteId + ")");
-                    return "hard:the seconds column of the timer is active and the goal asks for minutes, so a digit "
-                            + "here would set seconds. "
-                            + (minuteId > 0 ? "Press " + minuteId + " first (the minute column), then the digits, then Start"
-                            : "Press the minute column first (its label does not say disabled), then the digits, then Start");
+                    if (minuteId > 0) {
+                        // Done, not refused: the model cannot see which column has focus, and telling it to press the
+                        // right one first is a guess it got wrong in five rounds. The app presses the column itself and
+                        // then lets the digit land where the goal asked for.
+                        svc.press(minuteId, false);
+                        Journal.line("timer: pressed " + minuteId + " itself, the minutes column, before the digit (the "
+                                + col + " column was active and the goal asks for minutes)");
+                    } else {
+                        Journal.line("timer: refused a digit while the " + col + " column was active and the goal asks "
+                                + "for minutes, and no minute column is on this screen");
+                        return "hard:the " + col + " column of the timer is active and the goal asks for minutes, so a "
+                                + "digit here would set " + col + ". Press the minute column first (its label does not "
+                                + "say disabled), then the digits, then Start";
+                    }
                 }
             }
         } catch (Throwable ignored) {
@@ -432,7 +440,7 @@ public final class Actions {
             if (!Runner.running && !Live.active) return "stopped";
             // The owner reads a question, not an element dump. The raw reason stays in the journal, and
             // the same words go to the card, the bar and the notification, so all three agree.
-            String askWords = Ask.question(reason);
+            String askWords = Ask.question(reason, goal);
             Journal.line(Ask.journal(askWords, reason));
             Overlay.showStatus(svc, askWords);
             SessionMachine.apply(SessionMachine.Event.APPROVAL_NEEDED, askWords);

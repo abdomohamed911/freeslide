@@ -18,7 +18,19 @@ public final class Ask {
 
     /** The question, from the reason the gate produced. Never an id, an index or a coordinate. */
     public static String question(String reason) {
+        return question(reason, "");
+    }
+
+    /**
+     * The same, naming what is about to happen when the control itself has no words.
+     *
+     * A delete control in Files is an overflow item whose own label is an ellipsis, so the card read "Delete this? The
+     * control says "...". " and the owner could not tell which file was about to go. When the control says nothing, the
+     * card says what the owner asked for, which is the only other thing that is certainly true.
+     */
+    public static String question(String reason, String goal) {
         String r = reason == null ? "" : reason.trim();
+        String asked = goal == null ? "" : goal.trim();
         if (r.isEmpty()) return "Do this?";
         // A reason is a record, not a question: a long sentence from somewhere else must never become the card.
         if (r.length() > 120) return "Do this?";
@@ -34,15 +46,18 @@ public final class Ask {
         else if (head.contains("permission")) verb = "Allow";
         else if (head.contains("uninstall")) verb = "Uninstall";
         else verb = "Do";
-        if (verb.equals("Do")) return label.isEmpty() ? "Do this?" : "Do this: " + label + "?";
-        if (label.isEmpty()) return verb + " this?";
-        return verb + " this? The control says \"" + label + "\".";
+        String words = (label == null || label.trim().isEmpty() || label.trim().matches("[\\p{Punct}\\s\u2026]+"))
+                ? "" : label.trim();
+        String you = asked.isEmpty() ? ""
+                : " You asked: \"" + (asked.length() > 70 ? asked.substring(0, 70) + "\u2026" : asked) + "\".";
+        if (verb.equals("Do")) {
+            if (!words.isEmpty()) return "Do this: " + words + "?";
+            return you.isEmpty() ? "Do this?" : "Do this?" + you;
+        }
+        if (!words.isEmpty()) return verb + " this? The control says \"" + words + "\".";
+        return verb + " this?" + you;
     }
 
-    /**
-     * The control's own words: the first quoted label in the raw line that reads like words rather than
-     * machine detail. A line can carry several quoted pieces, and the first one is not always the label.
-     */
     public static String label(String raw) {
         if (raw == null) return "";
         int from = 0;
