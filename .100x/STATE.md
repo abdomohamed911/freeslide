@@ -560,6 +560,8 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.6: a model that asks the provider for a long wait (five minutes or more) is skipped for the rest of the run before it is called merely busy, so a 429 with a nineteen hour delay cannot be asked again; a keypad key is recognised by its number as well as by the word digit, and the minutes column is read back after the press and pressed again when the press did not take.
 
+1.45.7: a say that asks for confirmation presses the screen's one destructive control instead, so the app's card answers instead of the chat; the minutes column is pressed before any press on a timer screen of a minutes goal, not only before a digit; and Android's background question is only believed when a system window is in front, so the app's own status line can no longer stop a run.
+
 Next step: the timer row with the session to itself, then the delete card wording on a screen.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

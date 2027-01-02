@@ -253,7 +253,12 @@ public final class Actions {
             // "7" and the guard, which only looked for the word "digit", let it through into the seconds column.
             boolean digitKey = lab.contains("digit") || lab.matches("\\d{1,2}")
                     || lab.matches("\"?\\d{1,2}\"?");
-            if (Timers.asks(goal) && ("press".equals(cmd) || "tap".equals(cmd)) && digitKey) {
+            // Any press on a timer screen of a minutes goal puts the minutes column first: the run at 15:18 refused to
+            // press a digit because it had decided the keypad enters seconds, and gave up with the timer at 7 seconds.
+            // The column is pressed here whether the control is a digit, a delete key or Start, so no later press can
+            // land in the wrong unit.
+            if (Timers.asks(goal) && ("press".equals(cmd) || "tap".equals(cmd))
+                    && (digitKey || svc.timerColumnId("minute") > 0)) {
                 int want = Timers.asked(goal);
                 int minuteId = svc.timerColumnId("minute");
                 if (want >= 60 && minuteId > 0) {
@@ -374,6 +379,31 @@ public final class Actions {
         return null;
     }
 
+    /**
+     * The one control on the screen that deletes something, or 0 when there is none or more than one.
+     *
+     * More than one is not pressed: Files shows a toolbar with Share and Move to Trash, and a menu may hold Delete as
+     * well, so a choice the app cannot make is left to the model.
+     */
+    static int destructiveControl(Screen svc) {
+        if (svc == null) return 0;
+        java.util.List<String> lines = svc.snapshot();
+        if (lines == null) return 0;
+        int found = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            String l = lines.get(i) == null ? "" : lines.get(i).toLowerCase(java.util.Locale.ROOT);
+            if (!l.contains("\"")) continue;
+            boolean destructive = l.contains("move to trash") || l.contains("delete") || l.contains("erase")
+                    || l.contains("remove") || l.contains("uninstall");
+            boolean wayOut = l.contains("cancel") || l.contains("undo") || l.contains("keep");
+            if (destructive && !wayOut) {
+                if (found > 0) return 0;
+                found = i + 1;
+            }
+        }
+        return found;
+    }
+
     private static String trim(String s, int n) {
         return s.length() <= n ? s : s.substring(0, n) + "…";
     }
@@ -434,17 +464,17 @@ public final class Actions {
         // task starts on some phones. A run that treats it as a screen to work in presses the wrong thing
         // or stalls with nothing said; it is the person's question, so the bar says so and the run waits.
         java.util.List<String> screenNow = svc.snapshot();
-        if (Prompt.background(screenNow == null ? "" : String.join("\n", screenNow))) {
+        if (Prompt.background(screenNow == null ? "" : String.join("\n", screenNow), svc.foreground())) {
             Journal.line("waiting: Android is asking whether the app may run in the background");
             Overlay.showStatus(svc, "Answer Android: let the app run in the background, then it carries on");
-            for (int i = 0; i < 60 && Prompt.background(text(svc.snapshot())); i++) {
+            for (int i = 0; i < 60 && Prompt.background(text(svc.snapshot()), svc.foreground()); i++) {
                 try {
                     Thread.sleep(500);
                 } catch (InterruptedException ignored) {
                     break;
                 }
             }
-            boolean still = Prompt.background(text(svc.snapshot()));
+            boolean still = Prompt.background(text(svc.snapshot()), svc.foreground());
             Journal.line(still
                     ? "still on screen after 30s, so the run stops rather than pressing on it"
                     : "answered, so the run carries on");
@@ -1069,10 +1099,24 @@ public final class Actions {
                 Screen.sleep(ms);
                 return "waited " + ms + "ms";
             }
-            case "say":
+            case "say": {
+                // A confirmation belongs to the app's card, not to the chat. Three builds ended with the model asking
+                // the owner in chat and never pressing the control, so the card never went up. When the line asks for
+                // confirmation and the screen holds exactly one destructive control, the app presses it: the gate
+                // raises the card and the owner answers there.
+                String lowSay = text == null ? "" : text.toLowerCase(java.util.Locale.ROOT);
+                boolean asking = lowSay.contains("confirm") || lowSay.contains("your approval")
+                        || lowSay.contains("allow me") || lowSay.contains("permission to");
+                int target = asking ? destructiveControl(svc) : 0;
                 Overlay.showStatus(svc, trim(text, 90));
                 Journal.said("Agent: " + trim(text, 200));
+                if (target > 0) {
+                    Journal.line("say: the line asked for a confirmation, so " + target
+                            + " is pressed and the card answers it instead of the chat");
+                    return exec("press " + target);
+                }
                 return "shown to the owner";
+            }
             case "plan":
                 Journal.plan = trim(text, 120);
                 Journal.line("plan: " + trim(text, 120));
