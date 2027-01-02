@@ -38,8 +38,15 @@ public final class Permission {
      */
     public static String name(String pkg, List<String> labels) {
         String p = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
-        boolean consent = has(labels, "allow once", "start recording", "start capturing", "screen capture",
-                "cast", "record or cast");
+        // Only a system window can be asking for the screen. This ran over the labels of whatever was in front, and
+        // the owner's phone stopped twice with "Please dismiss the screen sharing dialog" while Files was the only
+        // window and no dialog existed: a word in a file list was enough. A normal app's own labels are never a
+        // capture request.
+        boolean systemWindow = p.isEmpty() || p.equals("android") || p.contains("systemui")
+                || p.contains("permissioncontroller") || p.contains("packageinstaller")
+                || p.contains("permission") || p.contains("settings");
+        boolean consent = systemWindow && has(labels, "allow once", "start recording", "start capturing",
+                "screen capture", "cast", "record or cast");
         if (consent) return "sharing your screen";
         if (has(labels, "allow all the time", "while using the app", "only this time")
                 && has(labels, "deny", "don't allow", "dont allow")) {

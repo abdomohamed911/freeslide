@@ -552,7 +552,9 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.2: done is refused while Clock still shows the setup sheet. The spaced digits Clock writes ("00 07 00") are now read as a duration, and a screen with a Start button and no countdown row is refused with "press Start, then read the countdown back". A system window that only mentions a screen is no longer called a screen sharing dialog, and a systemui window with no dialog class and no allow/deny button is no longer called a decision.
 
-Next step: the timer row on a screen, then the delete row (no Android screen sharing dialog appears on Duzz, so consent cannot be granted up front there).
+1.45.3: the done check only accepts the countdown of a timer started a moment ago (the run's whole elapsed time is no longer slack, so an older timer of the same length cannot answer for it), an expired countdown is refused by name, and Permission.name only reads capture words from a system window, so a file list can no longer be called a screen sharing dialog.
+
+Next step: the timer row on a screen with a single timer, then the delete row card wording.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

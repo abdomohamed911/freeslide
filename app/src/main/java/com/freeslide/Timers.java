@@ -137,9 +137,16 @@ public final class Timers {
             return "The timer reads " + words(got) + " but it has not been started: the Start button is still on the "
                     + "screen. Press Start, then read the countdown back, and only then write done.";
         }
+        // The value has to belong to the timer the owner asked for, started a moment ago. Allowing the whole run's
+        // elapsed time as slack let any older timer of the same length count: the owner's phone held a 7m timer at
+        // 04:59 from an earlier attempt and the done line passed on it while the run was pressing a 5 minute preset.
         int high = want + 5;
-        int low = Math.max(0, want - Math.max(0, elapsedSec) - 30);
+        int low = Math.max(0, want - 45);
         if (got <= high && got >= low) return "";
+        if (flat.contains("expired") || flat.contains("\u221200:") || flat.contains("-00:")) {
+            return "The screen shows an expired or finished countdown, not the " + words(want) + " timer the owner asked "
+                    + "for. Start one timer of exactly that length and read its countdown back before writing done.";
+        }
         return "The owner asked for " + words(want) + " and the screen shows " + words(got)
                 + ". That is not the duration he asked for. Set it again so the timer reads what he asked for, read"
                 + " the number back, and only then start it. If the app cannot be made to take the number, write fail"

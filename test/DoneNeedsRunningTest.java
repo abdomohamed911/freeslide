@@ -33,6 +33,16 @@ public class DoneNeedsRunningTest {
         ok(Timers.problem("set a 7 minute timer", "[text] 00 07 00", 20).isEmpty(),
                 "digits with no button and no row are still accepted");
 
+        ok(!Timers.problem("set a 7 minute timer", "7m Timer 04:59 1:07 -00:51", 120).isEmpty(),
+                "an older 7m timer at 04:59 is not the timer just started");
+        ok(!Timers.problem("set a 7 minute timer", "7m Timer 04:59 Expired", 20).isEmpty(),
+                "an expired countdown is not the timer");
+        ok(Permission.name("com.google.android.documentsui",
+                java.util.Arrays.asList("[1] Downloads", "[2] Screen capture notes", "[3] cast.txt")).isEmpty(),
+                "a file list is not a capture request");
+        ok(!Permission.name("com.android.systemui",
+                java.util.Arrays.asList("[1] Start recording or casting with Files?", "[2] Cancel", "[3] Start now"))
+                .isEmpty(), "a real capture dialog still is");
         ok(Permission.fromWindow("com.android.systemui", "android.widget.FrameLayout",
                 "Screen sharing is off", "").isEmpty(),
                 "a system window that only mentions a screen is not a capture request");
