@@ -269,6 +269,16 @@ public final class SetupWizardActivity extends Activity {
             if (Setup.state(this) == Setup.LIVE) pass("It can see the screen.");
         } else if (page == PAGE_BATTERY && Setup.batteryFree(this)) {
             pass("Unrestricted. The phone will not stop a long task.");
+        } else if (page == PAGE_KEY) {
+            // The key step kept saying "No key yet" after the key had been saved and tested on the next step, because
+            // its line was only written when the step opened. It is written again every time the step comes back, so
+            // the person who just saved a key is not told they have not.
+            result.setText(Prefs.hasKey()
+                    ? (Prefs.billingTier() == Prices.Tier.UNKNOWN
+                    ? "A key is saved. Tap the button to say which project it belongs to."
+                    : "A key is saved and it is on a " + Prefs.billingTier().name().toLowerCase(java.util.Locale.ROOT)
+                    + " project. Tap to test it again.")
+                    : "No key yet. Open Settings and paste one, then come back and test it.");
         } else if (page == PAGE_LISTENER) {
             result.setText("Right now: " + (NotifSvc.ready()
                     ? "on. It can read what just arrived when you ask."

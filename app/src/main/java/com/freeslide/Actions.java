@@ -243,32 +243,26 @@ public final class Actions {
             }
         } catch (Throwable ignored) {
         }
-        // Clock's timer has three columns and the digits land in whichever one is active. A run asked for a seven
-        // minute timer pressed 7 into the seconds column, the screen read "Timer for 7 seconds", and the task ended on
-        // the no-progress guard. The active column is readable from the tree, so a digit into the wrong one is refused
-        // with what to do instead of being spent.
+        // Clock's timer has three columns and a digit lands in whichever one is active. Detecting the active column
+        // from the tree kept being one press late (the digit landed in seconds, then the app pressed minutes), so the
+        // column is pressed before the digit, every time, when the goal asks for minutes: pressing the column that is
+        // already active costs nothing, and pressing the right one first is the whole task.
         try {
-            String col = svc.timerColumn();
             String lab = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT);
-            if (Timers.asks(goal) && !col.isEmpty() && ("press".equals(cmd) || "tap".equals(cmd))
-                    && lab.contains("digit")) {
+            if (Timers.asks(goal) && ("press".equals(cmd) || "tap".equals(cmd)) && lab.contains("digit")) {
                 int want = Timers.asked(goal);
-                if (want >= 60 && !"minutes".equals(col)) {
-                    int minuteId = svc.timerColumnId("minute");
-                    if (minuteId > 0) {
-                        // Done, not refused: the model cannot see which column has focus, and telling it to press the
-                        // right one first is a guess it got wrong in five rounds. The app presses the column itself and
-                        // then lets the digit land where the goal asked for.
+                int minuteId = svc.timerColumnId("minute");
+                if (want >= 60 && minuteId > 0) {
+                    String col = svc.timerColumn();
+                    if (!"minutes".equals(col)) {
                         svc.press(minuteId, false);
                         Journal.line("timer: pressed " + minuteId + " itself, the minutes column, before the digit (the "
-                                + col + " column was active and the goal asks for minutes)");
-                    } else {
-                        Journal.line("timer: refused a digit while the " + col + " column was active and the goal asks "
-                                + "for minutes, and no minute column is on this screen");
-                        return "hard:the " + col + " column of the timer is active and the goal asks for minutes, so a "
-                                + "digit here would set " + col + ". Press the minute column first (its label does not "
-                                + "say disabled), then the digits, then Start";
+                                + (col.isEmpty() ? "active" : col) + " column was active and the goal asks for minutes)");
                     }
+                } else if (want >= 60 && minuteId <= 0) {
+                    Journal.line("timer: a digit was about to be pressed for minutes, and no minute column is on screen");
+                    return "hard:the goal asks for minutes and this screen has no minute column, so a digit here would "
+                            + "set the wrong unit. Open Clock's timer screen, or use a preset that matches";
                 }
             }
         } catch (Throwable ignored) {
