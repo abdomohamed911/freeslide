@@ -572,6 +572,8 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.12: the bar's own Allow once and Deny are wired. The question was drawn in the bar as well as in its own window, and the bar's copy of the two buttons had no click listener at all: STOP in the same bar worked, which is what proved the window and the input path were fine and the buttons were dead.
 
+1.45.13: a card cannot outlive the app's ability to read the screen. A watchdog runs while the card waits (three misses two seconds apart) because a run parked in WAITING_APPROVAL never reaches a step boundary and Android can disable the service without destroying it. The card's own window is also NOT_TOUCH_MODAL now, so taps meant for the app underneath are not swallowed.
+
 Next step: answering the card on a screen, then the seven minute timer with notification access.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

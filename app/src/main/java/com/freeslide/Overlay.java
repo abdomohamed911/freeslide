@@ -544,6 +544,49 @@ public final class Overlay {
 
     /** The question a run is waiting on, in the same words the card shows, or null when nothing waits. */
     /**
+     * Watches the card while it waits: if the app can no longer read the screen, the card cannot be answered.
+     *
+     * Three misses two seconds apart, so a single moment with no named window during a transition is not enough.
+     */
+    private static void startWatchdog(final CountDownLatch waiting) {
+        final int[] misses = {0};
+        Runnable check = new Runnable() {
+            public void run() {
+                if (latch != waiting) return;
+                boolean canSee = Screen.I != null;
+                String front = "";
+                try {
+                    front = canSee ? Screen.I.foreground() : "";
+                } catch (Throwable ignored) {
+                }
+                if (canSee && front != null && !front.isEmpty()) {
+                    misses[0] = 0;
+                } else {
+                    misses[0]++;
+                }
+                if (misses[0] >= 3) {
+                    screenGoneWhileAsking = true;
+                    Journal.line("ask: the screen cannot be read any more with the card up, so the question ends and the "
+                            + "run stops");
+                    try {
+                        dropAskWindow();
+                        if (askBox != null) askBox.setVisibility(View.GONE);
+                    } catch (Throwable ignored) {
+                    }
+                    waiting.countDown();
+                    try {
+                        com.freeslide.SessionService.refreshNotice();
+                    } catch (Throwable ignored) {
+                    }
+                    return;
+                }
+                MAIN.postDelayed(this, 2000L);
+            }
+        };
+        MAIN.postDelayed(check, 2000L);
+    }
+
+    /**
      * Screen control went away while a card was up.
      *
      * A TYPE_ACCESSIBILITY_OVERLAY window dies with the service: the card stays drawn, stops taking touches, and taps
@@ -648,6 +691,7 @@ public final class Overlay {
                     android.view.WindowManager.LayoutParams.WRAP_CONTENT,
                     android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                     android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                            | android.view.WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
                             | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                     PixelFormat.TRANSLUCENT);
             lp.gravity = Gravity.CENTER;
@@ -748,6 +792,11 @@ public final class Overlay {
                 l.countDown();
             });
         });
+        // A watchdog, because neither a service callback nor a step boundary is reached while a card is up. On the
+        // owner's phone screen control was switched off with the card up, and the card sat there for thirty-four
+        // seconds: the run was parked in WAITING_APPROVAL, which never passes a step boundary, and Android disabling
+        // the service does not have to destroy it.
+        startWatchdog(l);
         try {
             // No answer is not a denial. The owner may be away, or the card may not be reachable at all, and the
             // journal said "deny" for both, which reads as him having refused something he never saw.
