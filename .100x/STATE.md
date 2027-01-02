@@ -570,7 +570,9 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.11: a question ends with the run when screen control stays off. Two seconds of grace first, because Android hands the service back by itself often enough; after that the card is taken away, the wait is released with its own answer code and the run stops with the app's own sentence. A card with screen control on and an owner who has not answered still gets the full 120 seconds.
 
-Next step: the seven minute timer with notification access, then the app-side answer on a screen.
+1.45.12: the bar's own Allow once and Deny are wired. The question was drawn in the bar as well as in its own window, and the bar's copy of the two buttons had no click listener at all: STOP in the same bar worked, which is what proved the window and the input path were fine and the buttons were dead.
+
+Next step: answering the card on a screen, then the seven minute timer with notification access.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

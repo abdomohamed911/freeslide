@@ -261,8 +261,13 @@ public final class Overlay {
         btns.setOrientation(LinearLayout.HORIZONTAL);
         Button yes = pill(ctx, "Allow once", R.color.accent);
         yes.setContentDescription("Allow this action once");
+        // These two were drawn and never wired: the question was shown in the bar as well as in its own window, and
+        // the bar's copy of Allow once and Deny did nothing at all. A tap on STOP in the same bar worked, which is
+        // what showed the window was fine and the buttons were not.
+        yes.setOnClickListener(v -> answerAsk(true));
         Button no = pill(ctx, "Deny", R.color.danger);
         no.setContentDescription("Deny this action");
+        no.setOnClickListener(v -> answerAsk(false));
         btns.addView(yes, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT));
         btns.addView(no, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
