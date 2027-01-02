@@ -73,6 +73,24 @@ public final class Timers {
             } catch (Throwable ignored) {
             }
         }
+        // Clock's setup screen writes the digits apart: "00 07 00" is 0 hours 7 minutes 0 seconds, and the colon
+        // pattern below never saw it. A screen holding a typed 7 minutes therefore read as no timer at all, and the
+        // run closed with "a 7 minute timer is set and running" over a setup sheet with Start untouched. The spaced
+        // form is only read on a screen that is about a timer or carries a Start button, so an alarm list or the
+        // clock face cannot supply the number.
+        if (low.contains("timer") || low.contains("start")) {
+            java.util.regex.Matcher spaced = java.util.regex.Pattern
+                    .compile("(?<!\\d)(\\d{1,2})\\s+(\\d{2})\\s+(\\d{2})(?!\\d)").matcher(screenText);
+            int spacedBest = 0;
+            while (spaced.find()) {
+                int h = Integer.parseInt(spaced.group(1));
+                int m = Integer.parseInt(spaced.group(2));
+                int sec = Integer.parseInt(spaced.group(3));
+                int v = h * 3600 + m * 60 + sec;
+                if (v > spacedBest) spacedBest = v;
+            }
+            if (spacedBest > 0) return spacedBest;
+        }
         java.util.regex.Matcher clock = java.util.regex.Pattern
                 .compile("(\\d{1,2}):(\\d{2})(?::(\\d{2}))?").matcher(screenText);
         int best = 0;
@@ -107,6 +125,18 @@ public final class Timers {
         if (want <= 0) return "";
         int got = shown(screenText);
         if (got <= 0) return "";
+        // The digits being right is not the timer running. On the owner's phone the run typed 00 07 00, left Start
+        // untouched, and reported "7 minute timer is set and running" with the setup screen still up and the button
+        // still saying Start. A setup screen has a Start button and no countdown row; a running timer has its own row
+        // and no Start.
+        String flat = screenText == null ? "" : screenText.toLowerCase(Locale.US);
+        boolean startShown = flat.contains("\"start\"") || flat.contains(" start ") || flat.endsWith(" start")
+                || flat.contains("[button] \"start");
+        boolean runningRow = flat.contains("timer for ") || flat.contains("pause") || flat.contains("resume");
+        if (startShown && !runningRow) {
+            return "The timer reads " + words(got) + " but it has not been started: the Start button is still on the "
+                    + "screen. Press Start, then read the countdown back, and only then write done.";
+        }
         int high = want + 5;
         int low = Math.max(0, want - Math.max(0, elapsedSec) - 30);
         if (got <= high && got >= low) return "";

@@ -550,7 +550,9 @@ ended. That is what killed live voice the moment another app came to the front. 
 gates every callback and the setup send on the socket still being the live one, and a failed resume no longer
 ends the call: the session only ends when no open socket is left. test/SocketsTest.java fails if the guard goes.
 
-Next step: publish 1.45.1 (the minutes column is pressed before every digit on a minutes goal, and the wizard's key step re-reads whether a key is saved), then the timer row.
+1.45.2: done is refused while Clock still shows the setup sheet. The spaced digits Clock writes ("00 07 00") are now read as a duration, and a screen with a Start button and no countdown row is refused with "press Start, then read the countdown back". A system window that only mentions a screen is no longer called a screen sharing dialog, and a systemui window with no dialog class and no allow/deny button is no longer called a decision.
+
+Next step: the timer row on a screen, then the delete row (no Android screen sharing dialog appears on Duzz, so consent cannot be granted up front there).
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

@@ -82,14 +82,24 @@ public final class Permission {
         if (c.contains("dialog") && !all.trim().isEmpty()) {
             return "something Android needs you to decide";
         }
-        if (p.contains("systemui") && (all.contains("cast") || all.contains("record") || all.contains("screen")
-                || all.contains("allow once") || all.contains("do this"))) {
-            return "sharing your screen";
-        }
+        // Only when the window is a dialog and its own words are about capturing: the word "screen" alone appears on
+        // the status bar, in notifications and in ordinary app text, and matching it made a run stop for a dialog that
+        // was not on the screen at all.
+        boolean captureWords = all.contains("allow once") || all.contains("start now")
+                || all.contains("record or cast") || all.contains("start recording")
+                || all.contains("start capturing");
+        if (c.contains("dialog") && captureWords) return "sharing your screen";
+        if (p.contains("systemui") && captureWords) return "sharing your screen";
         if (p.contains("permissioncontroller") || p.contains("packageinstaller")) {
             return "a phone permission the app behind it is asking for";
         }
-        if (p.equals("android") || p.contains("systemui")) {
+        // A system window on its own is not a question. The status bar, the navigation bar and notifications all come
+        // from the same package, and calling every one of them a decision is how a run stopped for a dialog that was
+        // never on the phone. A decision has a dialog class, or it has buttons to press.
+        if (p.equals("android") && (c.contains("dialog") || all.contains("allow") || all.contains("deny"))) {
+            return "something Android needs you to decide";
+        }
+        if (p.contains("systemui") && (c.contains("dialog") || all.contains("allow") || all.contains("deny"))) {
             return "something Android needs you to decide";
         }
         return "";
