@@ -1837,11 +1837,17 @@ public class Screen extends AccessibilityService {
         return 0;
     }
 
-    /** Which timer column is active: the one whose own label does not say disabled. Empty when this is not a timer. */
+    /**
+     * Which timer column is active: the first one whose label is not marked unavailable.
+     *
+     * The label marks an unavailable node with a trailing " n", not the word "disabled", so the old test never skipped
+     * anything and every column looked available. Clock does not carry the active column in the tree at all, so this
+     * answers only when there is one column to answer with, and the caller must not treat "" as a failure.
+     */
     public synchronized String timerColumn() {
         for (String l : labels) {
             String low = l == null ? "" : l.toLowerCase(java.util.Locale.ROOT);
-            if (low.contains(" disabled")) continue;
+            if (low.endsWith(" n") || low.contains(" n ") || low.contains(" disabled")) continue;
             if (low.contains("hour_text")) return "hours";
             if (low.contains("minute_text")) return "minutes";
             if (low.contains("second_text")) return "seconds";

@@ -33,9 +33,10 @@ public class QuotaBeforeBusyTest {
         String actions = new String(Files.readAllBytes(Path.of("app/src/main/java/com/freeslide/Actions.java")),
                 StandardCharsets.UTF_8);
         ok(actions.contains("boolean digitKey = lab.contains(\"digit\")"), "a keypad key is recognised by its number");
-        ok(actions.contains("svc.observe();") && actions.contains("the column press did not take"),
+        ok(actions.contains("svc.observe();") && actions.contains("the minutes column was pressed; the read-back says"),
                 "and the minutes column is read back after the press");
-        ok(actions.contains("so it was pressed a second time"), "a press that did not take is pressed again");
+        ok(!actions.contains("so it was pressed a second time"),
+                "and a press that reads nothing back is not pressed again, because Clock never reports the column");
 
         System.out.println("QuotaBeforeBusyTest ok: " + checks + " checks");
     }

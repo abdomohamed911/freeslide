@@ -254,6 +254,28 @@ public final class Timers {
     }
 
     /** Seconds as the words a person reads: 7 minutes, 8 minutes 13 seconds. */
+    /**
+     * The length a control's own words name, in seconds, or 0 when it names none.
+     *
+     * "Start 5 minutes timer", "5m", "10 min" and "1 hour" are the shapes Clock uses on its presets. A control that
+     * names a length is a preset, and a preset that does not match the goal sets a timer nobody asked for.
+     */
+    public static int named(String label) {
+        if (label == null || label.isEmpty()) return 0;
+        String low = label.toLowerCase(Locale.US);
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("(\\d{1,4})\\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\\b").matcher(low);
+        if (!m.find()) return 0;
+        try {
+            int n = Integer.parseInt(m.group(1));
+            String u = m.group(2);
+            int each = u.startsWith("h") ? 3600 : u.startsWith("m") ? 60 : 1;
+            return n * each;
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
     public static String words(int seconds) {
         if (seconds <= 0) return "no time";
         int h = seconds / 3600;

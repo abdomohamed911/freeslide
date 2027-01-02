@@ -243,6 +243,19 @@ public final class Actions {
             }
         } catch (Throwable ignored) {
         }
+        // A preset sets exactly what it says. The run at 15:58 fell back to "Start 5 minutes timer" on a 7 minute goal
+        // and left a timer nobody asked for running, which is a wrong action, not a harmless one.
+        try {
+            int named = Timers.named(label);
+            int wanted = Timers.asked(goal);
+            if (named > 0 && wanted > 0 && named != wanted && ("press".equals(cmd) || "tap".equals(cmd))) {
+                Journal.line("timer: refused a control that sets " + named + "s on a goal that asks for " + wanted + "s");
+                return "hard:that control sets " + Timers.words(named) + " and the owner asked for " + Timers.words(wanted)
+                        + ". Pressing it would start a timer he did not ask for. Set the length he asked for on the keypad"
+                        + " instead, or write fail and say the app could not set it";
+            }
+        } catch (Throwable ignored) {
+        }
         // Clock's timer has three columns and a digit lands in whichever one is active. Detecting the active column
         // from the tree kept being one press late (the digit landed in seconds, then the app pressed minutes), so the
         // column is pressed before the digit, every time, when the goal asks for minutes: pressing the column that is
@@ -269,15 +282,13 @@ public final class Actions {
                                 + (col.isEmpty() ? "active" : col) + " column was active and the goal asks for minutes)");
                         // The press has to take. Pressing and hoping is what put the 7 in the seconds column: the
                         // minutes column was pressed, the screen did not move, and the digit went where it was before.
+                        // Read it back for the journal only. Clock does not carry the active column in its tree, so an
+                        // empty read is the normal answer and pressing again on it made two presses and a line that
+                        // reads like a failure. The press itself is what moves the column.
                         try {
                             svc.observe();
-                            String after = svc.timerColumn();
-                            if (!"minutes".equals(after)) {
-                                svc.press(minuteId, false);
-                                svc.observe();
-                                Journal.line("timer: the column press did not take (it reads " + (after.isEmpty() ? "nothing" : after)
-                                        + "), so it was pressed a second time and now reads " + svc.timerColumn());
-                            }
+                            Journal.line("timer: the minutes column was pressed; the read-back says "
+                                    + (svc.timerColumn().isEmpty() ? "nothing, which is normal on Clock" : svc.timerColumn()));
                         } catch (Throwable t) {
                             Journal.line("timer: the column could not be read back: " + Crash.firstLine(t));
                         }
@@ -521,7 +532,9 @@ public final class Actions {
             a.move(Action.State.WAITING_APPROVAL, System.currentTimeMillis());
             int answer = Overlay.confirm(svc, askWords);
             boolean ok = answer == 1;
-            Journal.line("ask: the answer came back " + (answer == 1 ? "allow once" : (answer == -1 ? "stopped" : "deny"))
+            boolean unanswered = answer == 0 && Overlay.askTimedOut;
+            Journal.line("ask: the answer came back " + (answer == 1 ? "allow once"
+                    : (answer == -1 ? "stopped" : (unanswered ? "nothing at all, the card was not answered in 120s" : "deny")))
                     + " (front is now " + (svc.foreground().isEmpty() ? "nothing" : svc.foreground()) + ")");
             SessionMachine.apply(ok ? SessionMachine.Event.APPROVED : SessionMachine.Event.REFUSED);
             // A live call is a run: it has an owner in front of it, so it can be asked. Answering
@@ -535,6 +548,12 @@ public final class Actions {
                 Journal.line("ask: stopped by the owner, which is not a denial");
                 end(a, r, "STOPPED", Action.State.BLOCKED);
                 Runner.stop();
+                return r;
+            }
+            if (!ok && unanswered) {
+                String r = "no answer from the owner in 120s, so nothing was pressed";
+                log(shown(cmd, text), r);
+                end(a, r, "BLOCKED", Action.State.BLOCKED);
                 return r;
             }
             if (!ok) {

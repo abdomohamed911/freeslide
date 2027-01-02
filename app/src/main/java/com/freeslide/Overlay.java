@@ -629,7 +629,11 @@ public final class Overlay {
     /** Set when the owner stops the run while a question is up: stopping is not the same as saying no. */
     private static volatile boolean stoppedWhileAsking = false;
 
+    /** Set when the card was never answered, so the journal can say that instead of calling it a denial. */
+    public static volatile boolean askTimedOut = false;
+
     public static int confirm(Context ctx, String reason) {
+        askTimedOut = false;
         final CountDownLatch l = new CountDownLatch(1);
         final AtomicBoolean yes = new AtomicBoolean(false);
         stoppedWhileAsking = false;
@@ -691,7 +695,9 @@ public final class Overlay {
             });
         });
         try {
-            l.await(120, TimeUnit.SECONDS);
+            // No answer is not a denial. The owner may be away, or the card may not be reachable at all, and the
+            // journal said "deny" for both, which reads as him having refused something he never saw.
+            if (!l.await(120, TimeUnit.SECONDS)) askTimedOut = true;
         } catch (InterruptedException ignored) {
         }
         latch = null;

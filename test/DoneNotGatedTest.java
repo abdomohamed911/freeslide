@@ -33,7 +33,8 @@ public class DoneNotGatedTest {
 
         // Stopping under a card is a stop, not a denial, and the journal says which.
         ok(actions.contains("answer == -1 || Runner.stopped()"), "a stop under the card is a stop");
-        ok(actions.contains("\"stopped\" : \"deny\""), "the journal distinguishes them");
+        ok(actions.contains("nothing at all, the card was not answered in 120s"),
+                "the journal distinguishes a denial, a stop and no answer at all");
 
         // The connection test is the one request allowed while the tier is unknown.
         String model = Files.readString(Path.of("app/src/main/java/com/freeslide/Model.java"),
