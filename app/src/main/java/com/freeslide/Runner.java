@@ -758,6 +758,11 @@ public final class Runner implements Runnable {
                     } catch (Throwable ignored) {
                     }
                     int showing = Timers.timerRow(readback);
+                    boolean canSee = false;
+                    try {
+                        canSee = NotifSvc.ready();
+                    } catch (Throwable ignored) {
+                    }
                     Journal.line("timer: after the system request the screen shows " + showing + "s of "
                             + timerSeconds + "s asked");
                     if (showing <= 0 && !canSee) {
@@ -769,11 +774,6 @@ public final class Runner implements Runnable {
                         // timer on the screen instead.
                         Journal.line("timer: the system request produced no timer on this phone, so it is set on the "
                                 + "Clock screen instead");
-                    }
-                    boolean canSee = false;
-                    try {
-                        canSee = NotifSvc.ready();
-                    } catch (Throwable ignored) {
                     }
                     msgs.add(new Msg("user", Timers.afterIntent(timerSeconds, showing, canSee), null));
                 }
