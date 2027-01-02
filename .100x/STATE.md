@@ -580,6 +580,8 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.16: the pending question is a row in the chat list with the app's own Allow once and Deny, inside the scrollable list so no overlay can be drawn over it, and the root-level card that spilled above the toolbar is gone. This is the answer route that survives screen control being off.
 
+1.45.17: the hand timer sequence reads the display before Start. If Clock shows a length other than the one asked for, the digits are cleared, the minutes column and the digits are entered once more, and if the display still disagrees Start is not pressed and the sequence reports failure instead of starting a timer nobody asked for.
+
 Next step: answering the question from the chat row on a screen, then the seven minute timer.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory

@@ -58,9 +58,33 @@ public final class ClockTimer {
                 svc.press(id, false);
                 Journal.line("timer: pressed " + id + ", digit " + digit + " in the minutes column");
             }
+            // The display decides, not the presses. On the owner's phone the column press and the digits left Clock at
+            // "Timer for 7 seconds" for a seven minute goal, and the old code pressed Start on it. Read it here, and if
+            // it is wrong, clear the digits and do the whole sequence once more before giving up.
+            int showing = reading(svc);
+            Journal.line("timer: after the column and the digits the display reads " + showing + "s of " + seconds + "s asked");
+            if (showing != seconds) {
+                int clear = svc.idFor("delete");
+                if (clear > 0) {
+                    svc.press(clear, false);
+                    Journal.line("timer: pressed " + clear + " to clear the digits and try again");
+                }
+                svc.press(column, false);
+                for (char digit : String.valueOf(minutes).toCharArray()) {
+                    int id = svc.idFor(String.valueOf(digit));
+                    if (id > 0) svc.press(id, false);
+                }
+                Screen.sleep(400);
+                showing = reading(svc);
+                Journal.line("timer: the second attempt reads " + showing + "s of " + seconds + "s asked");
+            }
             int start = svc.idFor("Start");
             if (start <= 0) {
                 Journal.line("timer: no Start button on Clock's timer screen");
+                return false;
+            }
+            if (showing != seconds) {
+                Journal.line("timer: the display does not read the length asked for, so Start is not pressed");
                 return false;
             }
             svc.press(start, false);
@@ -69,6 +93,18 @@ public final class ClockTimer {
         } catch (Throwable t) {
             Journal.line("timer: setting it on the screen failed: " + Crash.firstLine(t));
             return false;
+        }
+    }
+
+    /** What the timer display on the screen reads now, in seconds, or 0 when it cannot be read. */
+    private static int reading(Screen svc) {
+        try {
+            java.util.List<String> lines = svc.snapshot();
+            StringBuilder sb = new StringBuilder();
+            if (lines != null) for (String l : lines) if (l != null) sb.append(l).append('\n');
+            return Timers.timerRow(sb.toString());
+        } catch (Throwable t) {
+            return 0;
         }
     }
 
