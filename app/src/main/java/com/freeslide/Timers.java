@@ -164,8 +164,26 @@ public final class Timers {
      * no-progress guard. The line has to match the screen, not the intent.
      */
     public static String afterIntent(int wanted, int shown) {
+        return afterIntent(wanted, shown, true);
+    }
+
+    /**
+     * The same, told whether the app can see the timer at all.
+     *
+     * The device round on 1.44.97 showed two real 7-minute timers, started at the exact moments the app asked the
+     * system for them, while the app logged "the screen shows 0s of 420s asked" and set a second one by hand. The
+     * request works; the read-back did not have a way to see it. When the app cannot see the timer, it says so and
+     * tells the run not to duplicate it.
+     */
+    public static String afterIntent(int wanted, int shown, boolean canSee) {
         if (wanted <= 0) return "";
         if (shown == wanted) return told(wanted);
+        if (!canSee) {
+            return "The system was asked for " + words(wanted) + " and the request went out. This phone gives the app "
+                    + "no way to read the timer back (notification access is off), so do not set a second one: open "
+                    + "Clock, look at the Timers list, and if a " + words(wanted) + " timer is counting down there, "
+                    + "that is the one, and report done with the number you read.";
+        }
         if (shown <= 0) {
             return "The system request did not put a duration in the timer: the screen still shows 00:00:00. Set it "
                     + "on the keypad now, for " + words(wanted) + ", and press Start only after the digits are in. "

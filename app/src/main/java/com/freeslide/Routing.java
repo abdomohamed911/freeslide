@@ -26,11 +26,22 @@ public final class Routing {
         java.util.List<String> out = new java.util.ArrayList<>();
         if (chain == null || chain.isEmpty()) return out;
         if (tier != Prices.Tier.FREE) return new java.util.ArrayList<>(chain);
+        // The first entry is the model the owner chose in the sheet, and it stays first. Reordering it behind the
+        // stronger ones is what made a run say "this run is on gemini-3.6-flash, the strongest allowlisted model,
+        // instead of the lite one" a minute after he picked the lite one, and the strongest is the model that keeps
+        // timing out on a free allowance. Only the rest of the chain is ordered.
+        String chosen = "";
+        for (String m : chain) {
+            if (m == null || m.trim().isEmpty()) continue;
+            chosen = m.trim();
+            break;
+        }
         java.util.List<String> strong = new java.util.ArrayList<>();
         java.util.List<String> lite = new java.util.ArrayList<>();
         for (String m : chain) {
             if (m == null || m.trim().isEmpty()) continue;
             String id = m.trim();
+            if (id.equals(chosen)) continue;
             if (Prices.costsNothing(id, endpoint, tier) && !id.contains("lite")) strong.add(id);
             else lite.add(id);
         }
@@ -38,6 +49,7 @@ public final class Routing {
         // Every stronger allowlisted model is tried before any lite one. A 503 from the strongest is not a
         // reason to drop to the weakest: the picker holds several allowlisted models and the next strongest
         // is untried. Lite is where the chain lands when they have all refused.
+        if (!chosen.isEmpty()) out.add(chosen);
         out.addAll(strong);
         out.addAll(lite);
         return out;

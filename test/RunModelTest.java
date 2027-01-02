@@ -28,9 +28,12 @@ public class RunModelTest {
         List<String> c = chain("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.1-flash-lite");
 
         List<String> run = Routing.runChain(c, Prices.Tier.FREE, google);
-        ok(run.get(0).equals("gemini-3.6-flash"), "the strongest allowlisted model leads the run: " + run);
+        // The owner's pick leads now. Reordering it behind the stronger models is what made a run say "this run is on
+        // gemini-3.6-flash, the strongest allowlisted model, instead of the lite one" a minute after he chose lite, and
+        // the strongest is the model that keeps timing out on a free allowance.
+        ok(run.get(0).equals("gemini-3.5-flash-lite"), "the model the owner chose leads the run: " + run);
         ok(run.size() == c.size(), "no model is lost: " + run);
-        ok(run.contains("gemini-3.5-flash-lite"), "the lite model stays behind it as a fallback");
+        ok(run.indexOf("gemini-3.6-flash") > 0, "the stronger model stays behind it as a fallback: " + run);
         ok(c.get(0).equals("gemini-3.5-flash-lite"), "the owner's own order is not modified in place");
 
         // Already strong: nothing changes.
@@ -57,8 +60,8 @@ public class RunModelTest {
         List<String> walked = Routing.runChain(mixed, Prices.Tier.FREE, google);
         ok(walked.indexOf("gemini-3.6-flash") < walked.indexOf("gemini-helium"), "the stronger one comes first");
         ok(walked.indexOf("gemini-helium") < walked.indexOf("gemini-4-hydrogen"), "then the next strongest");
-        ok(walked.indexOf("gemini-4-hydrogen") < walked.indexOf("gemini-3.5-flash-lite"),
-                "and lite only after every stronger one: " + walked);
+        ok(walked.indexOf("gemini-4-hydrogen") < walked.indexOf("gemini-3.1-flash-lite"),
+                "and the other lite model only after every stronger one: " + walked);
         ok(walked.size() == mixed.size(), "nothing is lost by walking by strength");
 
         System.out.println("RunModelTest ok: " + checks + " checks");

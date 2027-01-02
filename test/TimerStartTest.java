@@ -28,6 +28,12 @@ public class TimerStartTest {
         ok(Timers.wanted("Open the Clock app and start a 7 minute timer") == 420,
                 "and the run's own entry point asks for it");
 
+        ok(Timers.afterIntent(420, 0, false).contains("do not set a second one"),
+                "when the app cannot read the timer back, the run is told not to duplicate it");
+        ok(Timers.afterIntent(420, 0, false).contains("Timers list"),
+                "and where to look to confirm the one the system started");
+        ok(Timers.afterIntent(420, 0, true).contains("00:00:00"),
+                "while a readable screen that shows nothing still means the request did not take");
         ok(Timers.afterIntent(420, 420).contains("do not set it again"),
                 "when the screen shows the duration, the run is told it is set");
         String empty = Timers.afterIntent(420, 0);
@@ -53,8 +59,8 @@ public class TimerStartTest {
 
         String runner = Files.readString(Path.of("app/src/main/java/com/freeslide/Runner.java"),
                 StandardCharsets.UTF_8);
-        ok(runner.contains("Timers.afterIntent(timerSeconds, showing)"),
-                "the run asks what to say from the screen it just read, not from the intent");
+        ok(runner.contains("Timers.afterIntent(timerSeconds, showing, canSee)"),
+                "the run asks what to say from the screen it just read, and whether it could read at all");
         ok(runner.contains("Timers.onScreen(timerSeconds)"), "and says so when the system path was unavailable");
         String clock = Files.readString(Path.of("app/src/main/java/com/freeslide/ClockTimer.java"),
                 StandardCharsets.UTF_8);
