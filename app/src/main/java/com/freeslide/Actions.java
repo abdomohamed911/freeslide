@@ -248,8 +248,12 @@ public final class Actions {
         // column is pressed before the digit, every time, when the goal asks for minutes: pressing the column that is
         // already active costs nothing, and pressing the right one first is the whole task.
         try {
-            String lab = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT);
-            if (Timers.asks(goal) && ("press".equals(cmd) || "tap".equals(cmd)) && lab.contains("digit")) {
+            String lab = label == null ? "" : label.trim().toLowerCase(java.util.Locale.ROOT);
+            // A keypad key is a digit whether or not the phone calls it one: the owner's phone showed the press as
+            // "7" and the guard, which only looked for the word "digit", let it through into the seconds column.
+            boolean digitKey = lab.contains("digit") || lab.matches("\\d{1,2}")
+                    || lab.matches("\"?\\d{1,2}\"?");
+            if (Timers.asks(goal) && ("press".equals(cmd) || "tap".equals(cmd)) && digitKey) {
                 int want = Timers.asked(goal);
                 int minuteId = svc.timerColumnId("minute");
                 if (want >= 60 && minuteId > 0) {
@@ -258,6 +262,20 @@ public final class Actions {
                         svc.press(minuteId, false);
                         Journal.line("timer: pressed " + minuteId + " itself, the minutes column, before the digit (the "
                                 + (col.isEmpty() ? "active" : col) + " column was active and the goal asks for minutes)");
+                        // The press has to take. Pressing and hoping is what put the 7 in the seconds column: the
+                        // minutes column was pressed, the screen did not move, and the digit went where it was before.
+                        try {
+                            svc.observe();
+                            String after = svc.timerColumn();
+                            if (!"minutes".equals(after)) {
+                                svc.press(minuteId, false);
+                                svc.observe();
+                                Journal.line("timer: the column press did not take (it reads " + (after.isEmpty() ? "nothing" : after)
+                                        + "), so it was pressed a second time and now reads " + svc.timerColumn());
+                            }
+                        } catch (Throwable t) {
+                            Journal.line("timer: the column could not be read back: " + Crash.firstLine(t));
+                        }
                     }
                 } else if (want >= 60 && minuteId <= 0) {
                     Journal.line("timer: a digit was about to be pressed for minutes, and no minute column is on screen");

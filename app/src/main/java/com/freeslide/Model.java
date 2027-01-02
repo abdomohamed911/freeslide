@@ -760,16 +760,19 @@ public final class Model {
                 last = model + ": " + a.reason;
                 // A model that answered with an error, a 429 or a 5xx is busy, not broken: retrying it is
                 // cheap, and demoting it for an hour pushed every run onto a slower model.
-                if (a.modelProblem) Prefs.markBad(model);
-                if (a.modelProblem) break;
+                // The provider's own wait comes first. A 429 that asks for nineteen hours is the day's allowance
+                // gone, and treating it as "busy" is what kept the chain landing on the same exhausted model: the
+                // owner's phone took a 503, then a 429 with a 69020 second delay on hydrogen, and the next step
+                // asked hydrogen again before falling back to a lite model that then stalled.
                 if (outForTheDay(a.retryAfterMs)) {
-                    // The journal says it once, and the chain never asks this model again in this run.
                     if (OUT_FOR_THE_DAY.add(model)) {
                         Journal.line("model: " + model + " is out for the day (the provider asked for "
                                 + Math.max(1, a.retryAfterMs / 60000) + " minutes), so it is skipped from here on");
                     }
                     break;
                 }
+                if (a.modelProblem) Prefs.markBad(model);
+                if (a.modelProblem) break;
                 if (attempt < 2) {
                     // Waiting on a busy model is the run standing still: the tester measured one step every five
                     // minutes while a 503 retried underneath a chain that had other models to try. Two seconds is
