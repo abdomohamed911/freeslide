@@ -40,6 +40,9 @@ public class MainActivity extends Activity {
     private Button setupTierFree, setupTierPaid;
     private LinearLayout setupTier;
     /** The question a run is waiting on, in the app, so a tap in the shade can answer it. */
+    /** True while the app is in front. A question waiting here can be answered here, so it must not be ended. */
+    public static volatile boolean open = false;
+
     private LinearLayout askCard;
     private TextView askCardText;
     /** The note from a run that died with the process, kept so Resume can carry it on. */
@@ -428,6 +431,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        open = true;
         Journal.addListener(refresh);
         recheckScreenControl();
         // A question waiting while the app is open belongs to the app's own buttons, not to the overlay drawn over them.
@@ -487,6 +491,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        open = false;
         Journal.removeListener(refresh);
         super.onPause();
     }

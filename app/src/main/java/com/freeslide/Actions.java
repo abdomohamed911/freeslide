@@ -569,6 +569,15 @@ public final class Actions {
                 Runner.stop();
                 return r;
             }
+            if (answer == -2 && MainActivity.open) {
+                // The question was ended because the app could not read the screen, but the app is in front: that is
+                // the answering surface, not a lost screen. Nothing was pressed, and the run says so plainly.
+                String r = "the question was still waiting when the app came to the front, so nothing was pressed; ask "
+                        + "again and answer it on the app's own row";
+                log(shown(cmd, text), r);
+                end(a, r, "BLOCKED", Action.State.BLOCKED);
+                return r;
+            }
             if (answer == -2) {
                 // Screen control went off with the card up: nothing can be pressed, and waiting would only delay an
                 // ending that is already decided.

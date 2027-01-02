@@ -582,7 +582,9 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.17: the hand timer sequence reads the display before Start. If Clock shows a length other than the one asked for, the digits are cleared, the minutes column and the digits are entered once more, and if the display still disagrees Start is not pressed and the sequence reports failure instead of starting a timer nobody asked for.
 
-Next step: answering the question from the chat row on a screen, then the seven minute timer.
+1.45.18: a question waiting while the app is in front is not a screen that cannot be read. The watchdog ignores misses while the app is open or in front, so the chat row it stepped aside for survives long enough to be answered, and a question that does end with the app in front says so instead of claiming screen control went off.
+
+Next step: answering the question from the chat row on a screen, then the seven minute timer with the display read-back.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

@@ -559,7 +559,17 @@ public final class Overlay {
                     front = canSee ? Screen.I.foreground() : "";
                 } catch (Throwable ignored) {
                 }
-                if (canSee && front != null && !front.isEmpty()) {
+                // The app being in front is not a screen that cannot be read: it is the screen where the question can
+                // be answered. Counting it as a miss ended the question the app had just stepped aside for, twice on
+                // the owner's phone, with the run stopping under the owner's finger.
+                boolean appInFront = com.freeslide.MainActivity.open;
+                String own = "";
+                try {
+                    own = canSee ? Screen.I.ownPackage() : "";
+                } catch (Throwable ignored) {
+                }
+                boolean ownFront = own != null && !own.isEmpty() && front != null && front.startsWith(own);
+                if (appInFront || ownFront || (canSee && front != null && !front.isEmpty())) {
                     misses[0] = 0;
                 } else {
                     misses[0]++;
