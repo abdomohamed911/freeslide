@@ -253,9 +253,9 @@ public final class Actions {
             if (Timers.asks(goal) && !col.isEmpty() && ("press".equals(cmd) || "tap".equals(cmd))
                     && lab.contains("digit")) {
                 int want = Timers.asked(goal);
-                if (want >= 60 && "seconds".equals(col)) {
+                if (want >= 60 && !"minutes".equals(col)) {
                     int minuteId = svc.timerColumnId("minute");
-                    Journal.line("timer: refused a digit while the seconds column was active and the goal asks for "
+                    Journal.line("timer: refused a digit while the " + col + " column was active and the goal asks for "
                             + "minutes (the minute column is element " + minuteId + ")");
                     return "hard:the seconds column of the timer is active and the goal asks for minutes, so a digit "
                             + "here would set seconds. "

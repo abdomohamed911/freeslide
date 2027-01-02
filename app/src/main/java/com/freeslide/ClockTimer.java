@@ -27,6 +27,51 @@ public final class ClockTimer {
      * EXTRA_SKIP_UI is false on purpose: the screen comes up so the run can read the timer back. True when the
      * request was launched, false when this phone has nothing to answer it, and the caller falls back to the screen.
      */
+    /**
+     * Sets the timer on Clock's own screen, by pressing the column and the digits in the right order.
+     *
+     * The device rounds kept showing the same thing: the run pressed a digit, it landed in the seconds column, and
+     * seven minutes became seven seconds. The column is readable from the tree (the one whose label does not say
+     * disabled) and so are the digit buttons, so the sequence is done here rather than asked of a model that cannot see
+     * which column has focus.
+     *
+     * True when the whole sequence was pressed: the minutes column, the digits of the minutes, then Start.
+     */
+    public static boolean setOnScreen(Screen svc, int seconds) {
+        if (svc == null || seconds <= 0) return false;
+        try {
+            int minutes = seconds / 60;
+            if (minutes <= 0 || minutes > 999) return false;
+            int column = svc.timerColumnId("minute");
+            if (column <= 0) {
+                Journal.line("timer: Clock's timer screen is not in front, so it is not set by hand here");
+                return false;
+            }
+            svc.press(column, false);
+            Journal.line("timer: pressed " + column + ", the minutes column");
+            for (char digit : String.valueOf(minutes).toCharArray()) {
+                int id = svc.idFor(String.valueOf(digit));
+                if (id <= 0) {
+                    Journal.line("timer: no button for digit " + digit + " on Clock's keypad");
+                    return false;
+                }
+                svc.press(id, false);
+                Journal.line("timer: pressed " + id + ", digit " + digit + " in the minutes column");
+            }
+            int start = svc.idFor("Start");
+            if (start <= 0) {
+                Journal.line("timer: no Start button on Clock's timer screen");
+                return false;
+            }
+            svc.press(start, false);
+            Journal.line("timer: pressed " + start + ", Start");
+            return true;
+        } catch (Throwable t) {
+            Journal.line("timer: setting it on the screen failed: " + Crash.firstLine(t));
+            return false;
+        }
+    }
+
     public static boolean set(Context c, int seconds) {
         if (c == null || seconds <= 0) {
             Journal.line("timer: no context or no duration, so the system was not asked (" + seconds + "s)");

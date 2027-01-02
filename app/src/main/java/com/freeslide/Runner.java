@@ -775,6 +775,22 @@ public final class Runner implements Runnable {
                         Journal.line("timer: the system request produced no timer on this phone, so it is set on the "
                                 + "Clock screen instead");
                     }
+                    if (showing != timerSeconds) {
+                        // The system request did not put a readable timer in front, so the same length is set on
+                        // Clock's own screen here: the column first, then the digits, then Start. Asking a model to
+                        // do it is what turned seven minutes into seven seconds in five separate rounds.
+                        boolean byHand = false;
+                        try {
+                            byHand = ClockTimer.setOnScreen(Screen.I, timerSeconds);
+                        } catch (Throwable ignored) {
+                        }
+                        if (byHand) {
+                            Screen.sleep(800);
+                            showing = Timers.timerRow(screenText() + "\n" + String.join("\n", NotifSvc.live()));
+                            Journal.line("timer: set on Clock's screen by hand, and it now reads " + showing + "s of "
+                                    + timerSeconds + "s asked");
+                        }
+                    }
                     msgs.add(new Msg("user", Timers.afterIntent(timerSeconds, showing, canSee), null));
                 }
             }
