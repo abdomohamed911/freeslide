@@ -538,6 +538,32 @@ public final class Overlay {
     }
 
     /** The question a run is waiting on, in the same words the card shows, or null when nothing waits. */
+    /**
+     * Screen control went away while a card was up.
+     *
+     * A TYPE_ACCESSIBILITY_OVERLAY window dies with the service: the card stays drawn, stops taking touches, and taps
+     * fall through to the app underneath. The owner then sees an approval question he cannot answer and a STOP he
+     * cannot press, which is the worst state this app can be in. So the card is taken away and the notice says where
+     * the question can still be answered.
+     */
+    public static void screenControlGone() {
+        if (latch == null) return;
+        final String words = pending;
+        try {
+            MAIN.post(Overlay::dropAskWindow);
+        } catch (Throwable ignored) {
+        }
+        Journal.line("ask: screen control went off while the card was up, so the card was taken away");
+        try {
+            com.freeslide.SessionService.refreshNotice();
+        } catch (Throwable ignored) {
+        }
+        if (words != null && !words.isEmpty()) {
+            Journal.status = "Screen control is off, so the card cannot be answered on screen. Answer it in the "
+                    + "Freeslide app, or from this notification: " + words;
+        }
+    }
+
     /** True while a card is up and waiting for an answer. */
     public static boolean asking() {
         return latch != null && pending != null;

@@ -308,9 +308,9 @@ public class SessionService extends Service {
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
                 .setContentIntent(open);
-        if (l >= 2) {
-            b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build());
-        }
+        // Stop is offered at every level. With screen control off the overlay bar and its STOP are gone, so the notice
+        // is the only thing left that can end a run, and a card waiting for an answer must never be unanswerable.
+        b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Stop", stop).build());
         if (l <= 2 && Journal.state == Journal.State.PAUSED) {
             b.addAction(new Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_stat), "Resume", resume).build());
         } else if (l <= 2) {

@@ -572,6 +572,8 @@ public class Screen extends AccessibilityService {
     public boolean onUnbind(Intent intent) {
         try {
             if (I == this) I = null;
+            // The card goes with the service, so it is taken away here too, not only in onDestroy.
+            Overlay.screenControlGone();
             // What the phone thinks of this process when the service is taken away tells apart the two
             // causes: the system dropping the client, or the process itself going down.
             String importance = "?";
@@ -605,6 +607,7 @@ public class Screen extends AccessibilityService {
             // this line is what tells them apart in the log.
             Journal.line("screen control destroyed by the system");
             if (I == this) I = null;
+            Overlay.screenControlGone();
             super.onDestroy();
         } catch (Throwable t) {
             callbackThrew("onDestroy", t);
