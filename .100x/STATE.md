@@ -556,7 +556,9 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.4: a press while a delete confirmation is in front is asked about whatever the pressed control says, and even when it has no words: the confirmation is read from the window event and from the reading in hand. A way out (Cancel, Keep, Back) is still navigation. This closes the bypass where Files' "Delete 1 file permanently?" was answered with no card.
 
-Next step: the delete row card wording on a screen, then the timer row with a single timer.
+1.45.5: the delete confirmation is read from the reading only when a quoted title asks to delete and a way out sits beside it, so Clock's setup screen can no longer raise the card on an ordinary digit press; the prompt no longer says the 1m/5m/10m/15m chips are the whole job (that line sent a 7 minute goal to the 5m chip), and it now says the app's own card answers deletes, so never ask in the chat before pressing.
+
+Next step: the timer row with the session to itself, then the delete card wording on a screen.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

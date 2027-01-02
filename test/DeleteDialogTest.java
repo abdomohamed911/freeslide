@@ -44,9 +44,16 @@ public class DeleteDialogTest {
                 StandardCharsets.UTF_8);
         ok(screen.contains("public static long lastWindowAgeMs()"), "the window's age can be read");
         ok(screen.contains("public String readingText()"), "the reading in hand can be read as words");
-        ok(src.contains("Safety.destructiveDialog(reading)"), "and the confirmation is looked for there too");
-        ok(Safety.destructiveDialog("[3] \"Delete 1 file permanently?\" [4] \"Cancel\" [5] \"Delete\""),
+        ok(src.contains("Safety.destructiveReading(reading)"), "and the confirmation is looked for there too");
+        ok(Safety.destructiveReading("[3] \"Delete 1 file permanently?\" [4] \"Cancel\" [5] \"Delete\""),
                 "a reading that holds the confirmation is one");
+        ok(Safety.destructiveReading("[1] \"Uninstall app?\" [2] \"Cancel\" [3] \"OK\""),
+                "and an uninstall confirmation");
+        ok(!Safety.destructiveReading("[9] \"00\" [10] \"0 minutes\" [11] \"Start\" [12] \"Cancel\" "
+                        + "[13] \"Delete\" [14] \"7\" [15] \"Alarm\""),
+                "Clock's setup screen is not a delete confirmation, whatever words it holds");
+        ok(!Safety.destructiveReading("[1] \"Delete me.txt\" [2] \"Cancel\""),
+                "a file whose name says delete is not a confirmation");
 
         System.out.println("DeleteDialogTest ok: " + checks + " checks");
     }

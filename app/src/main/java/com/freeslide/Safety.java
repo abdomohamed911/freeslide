@@ -249,6 +249,31 @@ public final class Safety {
                 || t.contains("permanently") || t.contains("?") || ar.contains("\u0627\u0644\u063a\u0627\u0621");
     }
 
+    /**
+     * The same question asked of the reading in hand, which is the element list rather than a window event.
+     *
+     * The reading is the whole screen, so a single destructive word in it proves nothing: on the owner's phone an
+     * ordinary press on Clock's minutes column raised the card because the setup screen carries a Cancel button and
+     * the reading held other words. A confirmation is a title that asks, and a way out beside it.
+     */
+    public static boolean destructiveReading(String reading) {
+        if (reading == null || reading.isEmpty()) return false;
+        java.util.regex.Matcher q = java.util.regex.Pattern.compile("\"([^\"]{2,140})\"").matcher(reading);
+        boolean asks = false;
+        boolean wayOut = false;
+        while (q.find()) {
+            String t = q.group(1).toLowerCase(Locale.ROOT);
+            String ar = Guard.normaliseArabic(q.group(1));
+            boolean destructive = t.contains("delete") || t.contains("erase") || t.contains("uninstall")
+                    || t.contains("permanently") || t.contains("move to trash") || t.contains("empty trash")
+                    || ar.contains("\u062d\u0630\u0641") || ar.contains("\u0645\u0633\u062d");
+            if (destructive && (t.contains("?") || t.contains("permanently") || t.contains("this file"))) asks = true;
+            if (t.equals("cancel") || t.equals("keep") || t.equals("no") || t.equals("dismiss") || t.equals("undo")
+                    || t.startsWith("cancel")) wayOut = true;
+        }
+        return asks && wayOut;
+    }
+
     /** True when the words name one of the phone's own navigation controls. */
     static boolean navigationControl(String low, String ar) {
         if (low == null) return false;

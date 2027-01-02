@@ -335,7 +335,7 @@ public final class Actions {
             // Only a window seen a moment ago is the screen in front; an old one is a dialog that is gone.
             String reading = svc.readingText();
             boolean confirmInFront = (Screen.lastWindowAgeMs() < 180_000L && Safety.destructiveDialog(win))
-                    || Safety.destructiveDialog(reading);
+                    || Safety.destructiveReading(reading);
             if (!wayOut && confirmInFront) {
                 if (!Prefs.askRisky()) {
                     Journal.line("safety: a delete confirmation is in front and the ask switch is off");
