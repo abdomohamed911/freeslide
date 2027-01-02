@@ -430,6 +430,8 @@ public class MainActivity extends Activity {
         super.onResume();
         Journal.addListener(refresh);
         recheckScreenControl();
+        // A question waiting while the app is open belongs to the app's own buttons, not to the overlay drawn over them.
+        if (Overlay.asking()) Overlay.stepAsideForApp();
         // Settings has a Models row; it opens this screen with the sheet asked for, so a model can be chosen without
         // hunting for the header chip.
         try {
@@ -1515,11 +1517,10 @@ public class MainActivity extends Activity {
 
         // The question a run is waiting on, in the app. The notification opens this, so a tap in the
         // shade lands on the same words with the same two answers.
-        String ask = Overlay.pendingAsk();
-        if (askCard != null) {
-            askCard.setVisibility(ask == null ? View.GONE : View.VISIBLE);
-            if (ask != null) askCardText.setText(ask);
-        }
+        // The question is drawn as a row inside the chat list instead. The card that used to live at the top of the
+        // root spilled above the app's own toolbar, and its buttons sat under the floating strip, so the only Allow
+        // once on the chat screen belonged to the overlay and a tap on it went to the overlay.
+        if (askCard != null) askCard.setVisibility(View.GONE);
 
         // The task card holds the plan, the steps and the Resume and Stop buttons. Nothing called it, so
         // the interrupted bubble promised two buttons that were never drawn anywhere on the screen.
@@ -1605,6 +1606,48 @@ public class MainActivity extends Activity {
         ((android.view.ViewGroup) findViewById(R.id.root)).addView(jumpLatest);
     }
 
+    /**
+     * The pending question as an ordinary row in the chat list, with the app's own two buttons.
+     *
+     * This is the answer route that survives screen control being off: it is drawn by the app, in the app's window,
+     * and it needs no accessibility service at all. It sits inside the scrollable list so nothing can be drawn over
+     * it by an overlay.
+     */
+    private LinearLayout askRowView(String words) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackgroundResource(R.drawable.bg_card);
+        int p = dp(12);
+        box.setPadding(p, p, p, p);
+        TextView t = new TextView(this);
+        t.setText(words);
+        t.setTextSize(14f);
+        t.setTextColor(getColor(R.color.text));
+        box.addView(t);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        Button yes = new Button(this);
+        yes.setText("Allow once");
+        yes.setContentDescription("Allow this action once");
+        yes.setOnClickListener(v -> {
+            Journal.line("ask: the owner answered in the app: allow once");
+            Overlay.answerAsk(true);
+            render();
+        });
+        Button no = new Button(this);
+        no.setText("Deny");
+        no.setContentDescription("Deny this action");
+        no.setOnClickListener(v -> {
+            Journal.line("ask: the owner answered in the app: deny");
+            Overlay.answerAsk(false);
+            render();
+        });
+        row.addView(yes);
+        row.addView(no);
+        box.addView(row);
+        return box;
+    }
+
     private void renderChat() {
         // While an answer streams, the live bubble is the newest line; rebuilding the list under it
         // would throw the half-written answer away on every state change.
@@ -1613,8 +1656,11 @@ public class MainActivity extends Activity {
         StringBuilder sig = new StringBuilder();
         for (Chats.Msg m : msgs) sig.append(m.at).append(m.who).append(m.text.length()).append('|');
         if (sig.toString().equals(chatLines)) return;
+        String askNow = Overlay.pendingAsk();
+        sig.append("|ask:").append(askNow == null ? "" : askNow);
         chatLines = sig.toString();
         chatList.removeAllViews();
+        if (askNow != null) chatList.addView(askRowView(askNow));
         if (msgs.isEmpty()) {
             chatList.addView(emptyState());
             return;

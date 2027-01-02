@@ -574,7 +574,13 @@ ends the call: the session only ends when no open socket is left. test/SocketsTe
 
 1.45.13: a card cannot outlive the app's ability to read the screen. A watchdog runs while the card waits (three misses two seconds apart) because a run parked in WAITING_APPROVAL never reaches a step boundary and Android can disable the service without destroying it. The card's own window is also NOT_TOUCH_MODAL now, so taps meant for the app underneath are not swallowed.
 
-Next step: answering the card on a screen, then the seven minute timer with notification access.
+1.45.14: opening the app while a question waits takes the overlay question away, so the app's own Allow once and Deny are the buttons that get the tap. The question is not lost: it is still waiting and the app draws it with the same two answers. The bar's own pair were wired in 1.45.12, and the question window is NOT_TOUCH_MODAL as of 1.45.13.
+
+1.45.15: Start is refused when the display does not read the length the owner asked for. The run at 17:48 read "Timer for 7 seconds" and started it on a 7 minute goal; the display is now read before the button that starts a timer, and a mismatch is a hard refusal naming both lengths.
+
+1.45.16: the pending question is a row in the chat list with the app's own Allow once and Deny, inside the scrollable list so no overlay can be drawn over it, and the root-level card that spilled above the toolbar is gone. This is the answer route that survives screen control being off.
+
+Next step: answering the question from the chat row on a screen, then the seven minute timer.
 device round with YouTube in front. The matrix round on a phone is running (cursor overlay, approvals for send/pay/delete,
 notification reader, Quick Settings tile, Control API refusals, live voice, landscape, chat storage, memory
 lessons, first-run wizard, recovery after a kill). Fix what it finds, batch into one build, publish a

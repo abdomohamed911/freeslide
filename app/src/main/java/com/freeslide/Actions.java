@@ -256,6 +256,25 @@ public final class Actions {
             }
         } catch (Throwable ignored) {
         }
+        // Start is the last place a wrong timer can be stopped. The run at 17:48 read "Timer for 7 seconds" and started
+        // it on a 7 minute goal, twice. Whatever the keypad did, the display is the truth, and it is read here before
+        // the button that starts it is pressed.
+        try {
+            String lab2 = label == null ? "" : label.toLowerCase(java.util.Locale.ROOT);
+            if (("press".equals(cmd) || "tap".equals(cmd)) && lab2.contains("start") && Timers.asks(goal)) {
+                int wanted = Timers.asked(goal);
+                String scr = text(svc.snapshot());
+                int got = Timers.shown(scr);
+                if (wanted > 0 && got > 0 && got != wanted) {
+                    Journal.line("timer: refused Start, the display reads " + got + "s and the goal asks for " + wanted + "s");
+                    return "hard:the timer on the screen reads " + Timers.words(got) + " and the owner asked for "
+                            + Timers.words(wanted) + ", so Start is not pressed. Clear the digits and set "
+                            + Timers.words(wanted) + " so the display reads that, or write fail and say the app could not "
+                            + "set it";
+                }
+            }
+        } catch (Throwable ignored) {
+        }
         // Clock's timer has three columns and a digit lands in whichever one is active. Detecting the active column
         // from the tree kept being one press late (the digit landed in seconds, then the app pressed minutes), so the
         // column is pressed before the digit, every time, when the goal asks for minutes: pressing the column that is

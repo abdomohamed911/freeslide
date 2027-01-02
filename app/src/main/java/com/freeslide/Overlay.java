@@ -814,6 +814,26 @@ public final class Overlay {
         return stoppedWhileAsking ? -1 : (yes.get() ? 1 : 0);
     }
 
+    /**
+     * The app is open in front of a question: take the overlay away so the app's own buttons can be pressed.
+     *
+     * The floating card and its question window are accessibility windows, and a tap that lands on them is a tap the
+     * app never sees. On the owner's phone the tester opened Freeslide with a question waiting and tapped the app's own
+     * Allow once, and nothing happened: the overlay was still drawn over the same strip of screen. The question is not
+     * lost here. It is still waiting, and the app draws it with the same two answers.
+     */
+    public static void stepAsideForApp() {
+        if (latch == null) return;
+        try {
+            MAIN.post(() -> {
+                dropAskWindow();
+                if (askBox != null) askBox.setVisibility(View.GONE);
+            });
+            Journal.line("ask: the app is in front, so the overlay question stepped aside for the app's own buttons");
+        } catch (Throwable ignored) {
+        }
+    }
+
     public static void hide() {
         // A question that outlives its run is worse than no question: the card stays up, the next task
         // shows an ask nobody is waiting on, and the run that asked sits blocked. Everything goes here.
